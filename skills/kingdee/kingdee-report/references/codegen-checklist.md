@@ -20,7 +20,7 @@
 | 请求隔离 | 插件实例或静态字段是否保存请求数据 | 改用本次调用的局部变量或参数 |
 | BigDecimal | 搜 `double`/`float` 运算 | 改 BigDecimal 运算 |
 | AlgoKey 唯一 | 每个 queryDataSet 调用 | `getClass().getName()+"_suffix"` |
-| 空值安全 | 用缺值样例核对取数结果 | 按该列的计算和展示口径处理 |
+| 空值安全 | 用缺值样例核对取数结果 | [金额空值兜零](mental-model.md#4-bigdecimal-财务计算)，展示按列口径处理 |
 | NULL 比较 | 表达式中 `= null` | 改 `IS NULL` |
 | 日志 | catch 块 | `logger.error("...", e)` |
 | 只读 | 搜 `SaveServiceHelper`/`OperationServiceHelper` | 报表禁写库,移除 |

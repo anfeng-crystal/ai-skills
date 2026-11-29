@@ -37,6 +37,7 @@
 - 禁 `double`/`float` 运算。
 - 运算 `.add()/.subtract()/.multiply()/.divide(scale, RoundingMode)`。
 - 比较永远用 `.compareTo()`,禁 `==` / `.equals()`。
+- 空值统一辅助方法返回 `BigDecimal.ZERO`。
 
 ## 5. DataSet 单次消费
 - DataSet 单次消费:遍历后即被消费。需遍历后再复用时先 `.copy()`(遍历副本,原 DataSet 仍可返回)。
