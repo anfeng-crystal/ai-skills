@@ -6,7 +6,7 @@
 **何时用**:数据来自 ORM 实体,可表达为 查询→关联→聚合 流水线,无复杂行级转换。
 **步骤**:查询各数据源 DataSet → 按保留行要求选择 `leftJoin`/`join` → `groupBy().sum()/max()/min().finish()` → `addField()` 计算列 → 返回。
 
-本例 A 提供维度与 `q1`，B 提供 `q2`，并约定 B 的 `keycol` 唯一；右侧一对多会放大左侧数量，需先按业务统计粒度处理。只选下游需要的列，聚合后的表达式只能使用分组列和聚合输出，不能继续引用已被投影移除的字段。
+本例 A 提供维度与 `q1`，B 提供 `q2`，并约定 B 的 `keycol` 唯一。本例计算差额时将缺失数量计零。右侧一对多会放大左侧数量，需先按业务统计粒度处理。只选下游需要的列，聚合后的表达式只能使用分组列和聚合输出，不能继续引用已被投影移除的字段。
 
 ```java
 public DataSet query(ReportQueryParam param, Object o) throws Throwable {
@@ -29,7 +29,7 @@ public DataSet query(ReportQueryParam param, Object o) throws Throwable {
 **何时用**:需逐行复杂转换(单位换算查表、条件分支价格、运行时动态列),DataSet 表达式表达不了。
 **步骤**:查询源 DataSet → 逐行转换为独立 `Object[]` → 按输出列的顺序与类型定义 `RowMeta` → 从集合构造返回 DataSet。每个输出列都要赋值；业务允许的空值应明确保留，不能用未赋值数组槽位代替字段映射。
 
-本例约定 `sourceDs` 由本方法独占，`amount`、`unitprice` 已按目标报表口径准备好，只换算 `baseqty`；重新计价须另行确认单位、精度与舍入规则。用 `try-with-resources` 关闭已消费的输入，覆盖转换中途异常；返回的新 DataSet 留给调用方消费。确需保留源数据供其他分支复用时才遍历命名的 `copy()`，并同样保证其关闭，不能无条件复制或提前关闭待返回的数据。
+本例约定 `sourceDs` 由本方法独占，`amount`、`unitprice` 已按目标报表口径准备好，`baseqty` 与换算因子都有值，只换算 `baseqty`。重新计价须另行确认单位、精度与舍入规则。用 `try-with-resources` 关闭已消费的输入，覆盖转换中途异常；返回的新 DataSet 留给调用方消费。确需保留源数据供其他分支复用时才遍历命名的 `copy()`，并同样保证其关闭，不能无条件复制或提前关闭待返回的数据。
 
 ```java
 String[] fields = {"dim1", "dim2", "qty", "amount", "unitprice"};
