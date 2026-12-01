@@ -1,0 +1,103 @@
+# 苍穹平台 CLI 的 AI 操作手册
+
+## 运行与取证
+
+1. 使用本 Skill 的 `scripts/kingdee-dev.py` 或 `scripts/kingdee-dev-menu.py`。用相应子命令的 `--help` 查看参数。原生表单命令由 CLI 复用同一 DEV 数据中心的登录会话，调用方直接读取命令结果。
+2. 先按要完成的开发操作或验收点选择命令，从同环境回读唯一业务编码、表单、菜单或实例。普通应用用菜单脚本的位置参数 `表单标识`；有歧义时补充 `--app`、`--parent`、`--name`。集成、调度用下表的菜单命令。在线执行前核对任务许可、数据源指向、目标对象和原状态。
+3. 解析 stdout 的 JSON 和进程退出码。按编码、内码、发布版本、任务号或实例回读终态。指定预期时要检查断言字段；纯查询成功仍需比对业务预期。原生步骤的 `step` 和 `traceIds` 可用于关联查询。
+4. 命令超时或连接中断，先以同一标识查询运行、导入结果或目标记录，恢复后从已确认的步骤继续。日志使用 `logs query` 并指定带时区的起止时间和行数；按服务或类名收窄时使用 `kingdee-observability/scripts/monitor-logs.py`。只保留脱敏的断言和定位依据。
+
+## 结果判断
+
+| 动作 | 可核对的结果 |
+| --- | --- |
+| 元数据导出、回导 | ZIP 内部的应用、分组、定义、语言和校验值。导入汇总、设计态和运行态回读及再次导出。原包用来回退 |
+| 单据导入、导出与 PDF | 原生工作簿技术列、业务编码和内码，导出文件的格式与内容。PDF 核对选中的模板、页数及内容 |
+| 值转换 | `test --expect` 比对实际返回值，映射、缓存和引用管理按相关编码回读 |
+| 数据集成 | 根据启动方案和执行内码核对成功数量或分批结果，并读回目标单据及关系。定时触发核对对应作业 |
+| 服务流程 | `release` 核对新的发布版本，`run` 或 `wait` 核对实例归属与终态。需要输出值时提供 `--expect-values`，并确认 `service-flow-output-verified`。资源写入回读 `service-flow-resources` 中的顺序、类别、别名、引用内码和来源 |
+| API 文件导入 | `--parse-only` 应到 `READY/PARSED`，覆盖导入核对任务终态和主资源状态，再回读登记并重导出比较。对已有编码按需显式传 `--replace` |
+| 调度试运行 | 隔离计划和作业的新运行记录，终态为 `COMPLETED`。并发产生多条新运行时须唯一关联本次 TraceId |
+
+输出路径使用已有目录下的新文件名。一般下载省略 `--output` 时只验证产物。元数据导出在 `--output` 与 `--discard` 中选择一项。
+
+## 输入文件
+
+### 数据集成方案
+
+以下示例将验收用基础资料同步为验收单据。先确认两个对象已初始化、源记录存在，且目标样本在本次授权范围内。方案使用新的编码。
+
+```json
+{
+  "name": "基础资料同步验收",
+  "source_system": "示例系统编码",
+  "target_system": "示例系统编码",
+  "source_entity": "isc_unittest_demo_base",
+  "target_entity": "isc_unittest_demo_bill",
+  "mode": "BreakOnError",
+  "mappings": [
+    {"source": "number", "target": "billno", "candidate": true},
+    {"target": "billstatus", "fixed": "A"}
+  ],
+  "filters": [
+    {"field": "number", "comparison": "=", "value": "DEVCLI-EXAMPLE-BASE"}
+  ]
+}
+```
+
+示例的 `BreakOnError` 模式已用于基础资料到单据的同步验收。目标操作参数值为字符串。定时频率数值表示每小时次数。事件参数可重复提供，使用源对象登记的事件编码。启用增量同步后核对目标单据实际更新。
+
+### 服务流程
+
+创建流程的 `--parameters` 读取有序 JSON 数组。每行提供 `name` 与平台简单类型 `type`，可加字符串 `description`、`default` 以及布尔 `input`、`output`、`array`。
+
+```json
+[
+  {"name": "fixtureText", "type": "string", "default": "测试", "input": true},
+  {"name": "fixtureDone", "type": "boolean", "output": true}
+]
+```
+
+`--properties` 是对象，每次只提供要替换的字段。现有属性为 `name`、`comment`、`proc_digest`、`priority`、`auto_save_time` 和 `classification`。分类使用已启用目录编码。运行的 `--input`、`--expressions`、`--expect-values` 分别是按变量名索引的 JSON 对象。表达式的值为原生表达式字符串。变量名和多值属性须匹配发布定义。
+
+资源文件由 `category`、`code` 和 `alias` 组成，例如
+
+```json
+[
+  {"category": "isc_data_source", "code": "示例系统编码", "alias": "currentDev"}
+]
+```
+
+`resource-add` 顺序追加。`resource-insert --before` 在唯一已有别名前插入。`resource-update --alias` 只接受一条替换配置。`resource-delete` 支持重复传入 `--alias`。别名与类别加引用内码的组合均须唯一。用 `resources` 回读结果。
+
+### API 配置
+
+| 登记命令 | 配置要点及字段依据 |
+| --- | --- |
+| `webapi create-native`、`update` | 源编码 `source`、`name`、`url`、`method`、`timeout`、字符集、开关及 `query`、`headers`、`body`、`response`、`assertions`。更新只提交要改的字段，分录按名称更新或追加 |
+| `custom-api create` | 名称、脚本、输入输出分录、引用资源、分类与发布设置 |
+| `mservice-api create` | 服务类别、云和应用定位、服务名、方法名以及有序的参数分录 |
+| `external-api create` | 已有数据源编码、外部服务标识、入参和出参、REST 或 Web 服务相关选项 |
+| `flow-api create` | `flow` 使用已发布的服务流程编码，填写名称、版本及登记设置，保存后回读流程引用、版本和摘要 |
+
+## 命令索引
+
+下表省略测试 Skill 的脚本入口。同一单元格以逗号列出可选子命令。参数拼写、必填、默认值、互斥关系和枚举以该子命令的 `--help` 为准。菜单巡检和读配置命令适合发现入口和取样。
+
+| 命令族 | 操作与子命令 |
+| --- | --- |
+| `metadata` | `inspect`、`import`、`export` |
+| `bill`、`template` | 单据 `check`、`import`、`export`、`preview`。`check --expect present` 或 `--expect absent` 为每个编码断言一条或零条，返回 `counts`、`passed` 与相应退出码。模板 `list`、`show`、`configure`、`download`、`copy-print`、`export-print` |
+| `integration-menu`、`platform-menu disp` | 原生菜单路径、表单标识、设计参数及页面加载 |
+| `resource`、`test-fixture` | 只读取样，或创建与回读隔离单据和附件 |
+| `conversion-check`、`workflow-check` | 核对指定字段映射、流程设计与发布定义 |
+| `schedule-program`、`schedule-detect` | 核对计划、作业和执行程序，触发原生试运行 |
+| `integration-object` | `show-entity`、`ensure-entity` |
+| `value-rule` | `create-script`、`create-sql`、`create-constant`、`create-composite`、`create-java`、`create-mapping`、`create-candidate`、`show`、`test`、`export`、`usages`、`cache-show`、`cache-delete`、`mapping-sync`、`mapping-add`、`mapping-auto` |
+| `data-integration` | `wizard-check`、`create`、`wizard-create`、`show`、`export`。启动方案用 `trigger-create-manual`、`trigger-create-auto`、`trigger-create-event`、`trigger-show`、`trigger-enable`、`trigger-disable`、`trigger-run`、`trigger-wait`、`trigger-executions`、`trigger-export`。结果用 `trigger-batches`、`execution-attachments`、`execution-relations`、`execution-oid-mapping` |
+| `service-flow` | `create`、`show`、`link-start-end`、`update`、`copy`、`release`、`enable`、`disable`、`run`、`wait`、`instances`、`export`、`resources`、`resource-add`、`resource-insert`、`resource-update`、`resource-delete` |
+| `integration-tool convert-code` | Curl 与集成云脚本互转，按需输出文件或准备原生测试页 |
+| `webapi` | `create-native`、`update`、`show`、`enable`、`disable`、`copy`、`classify`、`category-create`、`category-show`、`export`、`export-zip`、`import-curl`、`import-swagger`、`import-dts`、`import-results`、`history`、`history-compare`、`history-restore` |
+| `custom-api` | `create`、`show`、`enable`、`disable`、`export`、`document` |
+| `mservice-api`、`external-api`、`flow-api` | 共同有 `create`、`show`、`enable`、`disable`、`document`、`export`、`export-zip`、`import-dts`、`import-results`、`history`、`history-compare`。微服务和外部系统另有 `history-restore`，外部系统另有 `copy`、`classify` |
+| `logs` | `query`、`watch` 根据 TraceId 查询平台容器日志 |

@@ -1,7 +1,7 @@
 interface:
   display_name: "Kingdee Testing"
-  short_description: "金蝶云苍穹单测、回归诊断与任务范围内运行验证"
-  default_prompt: "使用 $kingdee-testing 诊断失败、补齐测试，并按显式模式和任务契约完成验证。"
+  short_description: "苍穹平台 CLI 操作、限定只读回查、Gradle 单测与回归诊断"
+  default_prompt: "使用 $kingdee-testing 按目标环境和授权执行平台 CLI 操作或 Gradle 测试，按业务预期核对实际结果。"
 
 policy:
   allow_implicit_invocation: true

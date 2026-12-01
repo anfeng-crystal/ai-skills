@@ -7,6 +7,14 @@
 
 只读调查不改配置、权限或数据。写入另按 [数据变更契约](approved-data-change.md)。
 
+## PostgreSQL 回读
+
+使用 `scripts/kingdee-readonly-query.py`，通过 `--env` 选目标环境，或传入与该环境匹配的 `--config`。连接在只读事务内执行。
+
+- `--entity 实体 --metadata-only` 核对元数据和映射。需要另行指定映射时用 `--mapping`。
+- 查询时加 `--sql-file 文件 --params JSON数组 --limit 行数 --timeout-ms 毫秒`。已知业务库可传 `--business-db` 和 `--table`。映射不足时先补证，按同一单据或实例核对字段值。
+- PostgreSQL 驱动为 `psycopg2`。若当前解释器缺包，使用已有安装该依赖的解释器或元数据分析 Skill 的 Python 引导器。
+
 ## 旧工具资产
 
 旧 `db-query/libs` 的 JDBC/PowerShell、class 和 DTS 运行时未随 Skill 迁移。普通查询复用已有工具；若另行迁移，核对以下资产、JDK、连接模板及 OpenAPI scope/凭据合同。这些指纹不代表工具已安装。

@@ -22,9 +22,9 @@ metadata:
 | 元数据修改；页面 JS/CSS；独立控件 | `kingdee-metadata-change`；`kingdee-frontend-script`；`kingdee-custom-control` |
 | KingScript；ISCB；外部 OpenAPI 客户端 | `kingdee-kingscript`；`iscb-script`；`kingdee-openapi-client` |
 | 报表、DataSet/Algo、GroupbyDataSet、FilterInfo 与报表 API | `kingdee-report` |
-| 工程骨架/COSMIC_HOME；鉴权；KSQL/数据；Trace/性能；测试 | `kingdee-cosmic-devtools`；`kingdee-cosmic-login`；`kingdee-sql-and-data`；`kingdee-observability`；`kingdee-testing` |
+| 工程骨架/COSMIC_HOME；鉴权；KSQL/数据；Trace/性能；平台开发操作及测试 | `kingdee-cosmic-devtools`；`kingdee-cosmic-login`；`kingdee-sql-and-data`；`kingdee-observability`；`kingdee-testing` |
 
-本地启动、模块构建和部署沿用当前仓库流程，不因涉及 Gradle 就转工程骨架 Skill。
+涉及已授权的平台操作时，先按 `kingdee-testing` 的命令索引选择对应 CLI；需要验证按钮、控件或页面反馈时再走 `kingdee-ui-testing`。本地启动、模块构建和部署沿用当前仓库流程，不因涉及 Gradle 就转工程骨架 Skill。
 
 ## 工作边界
 

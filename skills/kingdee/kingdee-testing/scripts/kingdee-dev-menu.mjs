@@ -1,0 +1,206 @@
+// Run by kingdee-dev-menu.py inside the authenticated ego-browser session.
+const { mode, plan, menu, base } = input;
+const { app, form, target } = plan;
+const timeout = 9000;
+const css = (selector) => "loc=css:" + selector;
+const literal = (value) => JSON.stringify(value);
+const exact = (name) => "text=" + literal(name);
+const modal = ".kd-cq-modal-body";
+const editor = modal + ":has(#menuname)";
+const picker = modal + ':has([title="通用表单选择"])';
+
+async function openEntry(page, formId) {
+    await page.goto(base + "?formId=" + formId);
+    const response = await page.fetch(new URL("api/login/getUserLanguage.do", base).pathname, { timeout });
+    const body = typeof response.body === "string" ? response.body : JSON.stringify(response.body);
+    const account = body?.match(/"accountId"\s*:\s*"?([0-9]+)"?/)?.[1];
+    if (!response.ok || account !== input.account) throw new Error("菜单会话的数据中心与 DEV 配置不符");
+}
+
+async function refreshCache(page) {
+    await openEntry(page, "pc_devportal_main");
+    const selector = '[data-form-id="bos_devportal_bizapplist"][data-page-id]';
+    await page.waitForSelector(css(selector), { state: "visible", timeout });
+    const pageId = await page.evaluate(selector => document.querySelector(selector)?.getAttribute("data-page-id"), selector);
+    if (!pageId) throw new Error("未取得开发平台应用管理会话");
+
+    const endpoint = new URL("form/batchInvokeAction.do", base).pathname;
+    const confirmId = "cleanappcache";
+    async function invoke(key, methodName, args, postData) {
+        const body = new URLSearchParams({ pageId, appId: "bos", params: JSON.stringify([{ key, methodName, args, postData }]) });
+        const response = await page.fetch(endpoint, {
+            method: "POST",
+            headers: { "content-type": "application/x-www-form-urlencoded; charset=UTF-8", "x-requested-with": "XMLHttpRequest" },
+            body: body.toString(), timeout,
+        });
+        if (!response.ok) throw new Error("开发平台缓存刷新请求失败，HTTP " + response.status);
+        const actions = typeof response.body === "string" ? JSON.parse(response.body) : response.body;
+        if (!Array.isArray(actions)) throw new Error("开发平台未返回缓存刷新动作结果");
+        return actions;
+    }
+
+    // Mirror the native platform action. MessageBoxResult.Yes is 6 in Cosmic 7.0.
+    const prompt = await invoke("bizcustomlistap", "itemClick", [{}, confirmId], []);
+    if (prompt.length !== 1 || prompt[0].a !== "showConfirm" || prompt[0].p?.[0]?.id !== confirmId) {
+        throw new Error("开发平台未返回清理应用元数据缓存确认");
+    }
+    const result = await invoke("", "afterConfirm", [confirmId, 6, ""], [{}, []]);
+    if (result.length) throw new Error("开发平台返回了非预期的缓存刷新结果");
+    console.log("开发平台已处理应用元数据及用户菜单缓存刷新请求");
+}
+
+async function clickVisible(page, locator, label) {
+    await page.waitForSelector(locator, { state: "visible", timeout });
+    await page.click(locator, { label });
+}
+
+async function treeNode(page, tree, pathNames) {
+    return page.evaluate(({ tree, pathNames }) => {
+        const names = [];
+        const matches = [];
+        for (const node of document.querySelectorAll(tree + " li.kd-cq-tree-treenode")) {
+            if (!node.getClientRects().length) continue;
+            const depth = node.querySelectorAll(":scope > .kd-cq-tree-treenode-empty-placeholder").length;
+            const label = node.querySelector("a");
+            if (!label) continue;
+            names.length = depth;
+            names.push(label.textContent.trim());
+            if (names.length !== pathNames.length || !names.every((name, i) => name === pathNames[i])) continue;
+            matches.push({
+                id: label.closest(".kd-cq-tree-treenode-content")?.id,
+                collapsed: node.classList.contains("kd-cq-tree-treenode-collapse"),
+            });
+        }
+        return matches.length === 1 ? matches[0] : null;
+    }, { tree, pathNames });
+}
+
+async function selectMenuParent(page) {
+    const tree = "#menuoperateflexpanel + div";
+    const names = [app.name, ...target.parent_path];
+    for (let depth = 1; depth <= names.length; depth++) {
+        const branch = names.slice(0, depth);
+        const node = await treeNode(page, tree, branch);
+        if (!node?.id) throw new Error("开发平台菜单树无法唯一定位 " + branch.join(" → "));
+        const content = '[id=' + literal(node.id) + ']';
+        if (depth < names.length && node.collapsed) {
+            await clickVisible(page, css('li:has(> ' + content + ') > .kd-cq-tree-treenode-arrow'), "展开菜单父分组");
+        }
+        if (depth === names.length) {
+            await clickVisible(page, css(content + " a"), "选择菜单挂载位置");
+        }
+    }
+}
+
+async function prepareMenu(page) {
+    await openEntry(page, "pc_devportal_main");
+    const appCard = '.devportal_card:has([title=' + literal(app.code) + '])';
+    const cloudOption = 'span[title=' + literal(app.cloud_name) + ']';
+    await page.waitForSelector(css('label[title="业务云"]'), { state: "visible", timeout });
+    const inCloud = await page.evaluate(name => [...document.querySelectorAll("label[title]")]
+        .some(node => node.title === name && node.getClientRects().length), app.cloud_name);
+    const optionVisible = await page.evaluate(selector =>
+        [...document.querySelectorAll(selector)].some(node => node.getClientRects().length), cloudOption);
+    if (!inCloud || optionVisible) {
+        if (!optionVisible) await clickVisible(page, css('[data-page-id$="_changeBizCloud"]'), "打开业务云选择");
+        await clickVisible(page, css(cloudOption), "选择挂载应用业务云");
+    }
+    await clickVisible(page, css(appCard + ' [title="菜单管理"]'), "打开目标应用菜单管理");
+    await page.waitForSelector(css("#menuoperateflexpanel + div a:text-is(" + literal(app.name) + ")"), { state: "visible", timeout });
+    await selectMenuParent(page);
+    await clickVisible(page, css("#btnnewson"), "新增指定位置的子级菜单");
+    await page.waitForSelector(css(editor + " #menuname input"), { state: "visible", timeout });
+    await clickVisible(page, css(editor + " #formname .kdfont-zidingyi"), "打开页面选择列表");
+    const search = css(picker + ' input[placeholder="搜索编码/名称"]');
+    await page.waitForSelector(search, { state: "visible", timeout });
+    const owningApp = css(picker + " a:text-is(" + literal(form.app_name) + ")");
+    const ownerVisible = () => page.evaluate(({ picker, name }) =>
+        [...document.querySelectorAll(picker + " a")].some(a => a.textContent.trim() === name && a.getClientRects().length),
+        { picker, name: form.app_name });
+    if (!await ownerVisible()) {
+        const cloud = await treeNode(page, picker, [form.cloud_name]);
+        if (cloud?.id && cloud.collapsed) {
+            await clickVisible(page, css('li:has(> [id=' + literal(cloud.id) + ']) > .kd-cq-tree-treenode-arrow'), "展开表单所属业务云");
+        }
+    }
+    const ownerSelected = () => page.evaluate(({ picker, name }) =>
+        [...document.querySelectorAll(picker + " .kd-cq-tree-treenode-selected a")]
+            .some(a => a.textContent.trim() === name), { picker, name: form.app_name });
+    if (await ownerVisible() && !await ownerSelected()) {
+        const firstCode = await page.evaluate(scope =>
+            document.querySelector(scope + " tr[data-row-key] td [title]")?.title, picker);
+        await clickVisible(page, owningApp, "限定表单所属应用");
+        await page.waitForFunction(({ picker, firstCode }) => {
+            const row = document.querySelector(picker + " tr[data-row-key] td [title]");
+            return row && row.title !== firstCode;
+        }, { picker, firstCode }, { timeout });
+    }
+    await page.waitForSelector(search, { state: "visible", timeout });
+    await page.fill(search, form.code);
+    await page.press(search, "Enter");
+    const formRow = picker + " tr:has(td span[title=" + literal(form.code) + "])";
+    await clickVisible(page, css(formRow + " label.kd-radio"), "选中精确编码所在行");
+    await page.waitForFunction(selector => document.querySelector(selector)?.checked === true,
+        formRow + " input[type=radio]", { timeout });
+    await clickVisible(page, css(picker + ' [data-btn-key="btnok"]'), "确认表单绑定");
+    await page.waitForFunction(name => document.querySelector("#formname input")?.value.trim() === name,
+        form.name, { timeout });
+    await page.fill(css(editor + " #menuname input"), target.name);
+    await page.fill(css(editor + " #menuseq input"), String(target.seq));
+    if (form.page_mode) {
+        await clickVisible(page, css(editor + ' [data-tab-key="advinfo"]'), "核对菜单打开页面类型");
+        const control = editor + " #parametertype .kd-cq-select";
+        await page.waitForSelector(css(control), { state: "visible", timeout });
+        const actual = await page.evaluate(selector => document.querySelector(selector)?.title, control);
+        if (actual !== form.page_mode) {
+            await clickVisible(page, css(control + " .kd-cq-combo-selected"), "打开页面类型下拉框");
+            await clickVisible(page, css('.kd-cq-dropdown-menu-item [title=' + literal(form.page_mode) + ']'), "选择目标页面类型");
+        }
+        await page.waitForFunction(({ control, type }) => document.querySelector(control)?.title === type,
+            { control, type: form.page_mode }, { timeout });
+    }
+}
+
+async function openMenu(page) {
+    const { id, path } = menu;
+    await openEntry(page, "pc_main_console");
+    await clickVisible(page, css('.kd-cq-homepage-tab-item .kd-cq-homepage-tab-item-text:text-is("应用")'), "切换到首页应用目录");
+    const appCard = '.kd-cq-application-center div[draggable="false"] > div > div:first-child';
+    await clickVisible(page, css(appCard + ":text-is(" + literal(app.name) + ")"), "打开目标应用卡片");
+    const nav = '#navigationbar[data-page-id^=' + literal(app.code + "root") + ']';
+    await page.waitForSelector(css(nav), { state: "visible", timeout });
+    for (const [index, name] of path.entries()) {
+        const scope = index === 0 ? nav + ' .kd-cq-treemenu-first-level' : '.kd-cq-treemenu-popper';
+        const locator = css(scope + ' span:text-is(' + literal(name) + ')');
+        await clickVisible(page, locator, index + 1 === path.length ? "打开定位到的测试页面" : "展开定位到的父菜单");
+    }
+    await page.waitForFunction(prefix => [...document.querySelectorAll("[data-page-id]")]
+        .some(node => node.dataset.pageId.startsWith(prefix) && node.getClientRects().length), id + "root", { timeout });
+}
+
+const task = await taskSpace("苍穹 DEV 测试菜单 " + form.code + " " + Date.now());
+const page = task.page("p1");
+try {
+    if (mode === "refresh") {
+        await refreshCache(page);
+        await task.finish({ keep: [] });
+    } else if (mode === "open") {
+        await openMenu(page);
+        console.log("已从首页打开 " + [app.name, ...menu.path].join(" → ") + "（菜单 ID " + menu.id + "）");
+        await task.finish({ keep: [page.label] });
+    } else {
+        await prepareMenu(page);
+        if (mode === "preview") {
+            console.log("已填写待保存菜单 " + target.path.join(" → "));
+            await task.finish({ keep: [page.label] });
+        } else {
+            await clickVisible(page, css(editor + ' [data-btn-key="confirm"]'), "保存测试菜单挂载");
+            await page.waitForSelector(css(editor + ' [data-btn-key="confirm"]'), { state: "hidden", timeout });
+            await task.finish({ keep: [] });
+        }
+    }
+} catch (error) {
+    console.error(error.message);
+    console.error("浏览器停在当前步骤，可检查 DEV 测试菜单任务空间。");
+    process.exitCode = 1;
+}

@@ -1,10 +1,10 @@
 # Runtime Execution Contract
 
-Read this card before any HTTP/runtime verification.
+直接 HTTP 探测使用下表及 `run_dev_probe.py`。使用平台 CLI 时按本页末尾的操作范围执行。
 
 ## Contract fields
 
-Record these fields in the task or a local non-secret plan:
+Use the non-secret scope supplied with the task.
 
 Assemble them from the current user request, project configuration, and configured connector. A URL, route, or alias may be resolved through read-only configuration discovery after environment, object, action, and scope authorization are explicit; do not ask the user to repeat discoverable technical values. Credential availability is not authorization.
 
@@ -37,3 +37,10 @@ Stop when redirects, discovered endpoints, authentication retries, generated pay
 - Keep credential values in process memory only. Do not place them in command output, JSON reports, screenshots, fixtures, source, or shell examples.
 - Redact response headers and body previews before printing or saving.
 - Record auth/permission failure as evidence; do not blindly retry with different accounts or sources.
+
+## 平台 CLI
+
+- 数据库回读使用目标环境已核实的路由，原生表单使用同一数据中心的会话。按指定的业务键、实例或任务号比对实际结果。
+- 原生表单可能用 POST 加载页面。只读场景只运行已确认仅加载或回读的操作；直接 HTTP 探测仍使用上表的方法限制。自定义脚本、SQL、规则测试和外部数据源按实际调用判断副作用。
+- 触发、写入和清理沿用 `approved-write`，明确输入、对象、上限、预期、回退和回读。记录本次生成的编码、执行号或 TraceId。状态未知先回读同一对象或实例；仅在已确认未生效且授权覆盖时重试。
+- 生产模式仅运行支持的只读命令及选项。页面交互按 UI 测试合同执行。

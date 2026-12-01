@@ -46,3 +46,7 @@
 - bootstrap 支持 `KINGDEE_METADATA_ANALYZER_PIP_INDEX_URLS` / `KINGDEE_METADATA_ANALYZER_PIP_INDEX_URL`；失败区分依赖、配置、凭据和网络。
 - 产物默认使用 `KINGDEE_METADATA_ANALYZER_OUTPUT_DIR` 或系统缓存。相对 `reportDir` 仅作历史产物线索，不用于新输出。
 - 输出指向 Git 工作树时会重定向缓存，除非显式使用 `--allow-git-output` 或 `KINGDEE_METADATA_ANALYZER_ALLOW_GIT_OUTPUT=1`。读取路径以脚本输出为准。
+
+## 快捷入口
+
+Bash 可用 `scripts/run-metadata-analyzer.sh 实体标识` 启动分析。其他终端可用 Python 引导器调用 `cosmic-metadata-analyzer.py analyze`。

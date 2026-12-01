@@ -21,13 +21,13 @@ metadata:
 | 业务数据 `query-readonly` | [只读查询](references/db-query.md) | 补齐必要映射后实际查询并解释结果；已有生产只读授权不重复确认 |
 | 数据修改计划与批准执行 `execute-approved` | [数据变更契约](references/approved-data-change.md) | 计划只读；批准后按精确范围执行并复核 |
 | SQL 新增记录、配置或分录 | [新增取号与写入](references/insert-with-platform-id.md) | 计划用参数占位；获准执行后按目标键策略取号、INSERT，回读主键和业务关系 |
-| 平台导入模板 | [模板回填](references/import-workbook.md) | 保留系统模板结构，按授权分别完成填充、检查和导入 |
+| 平台导入模板 | [模板回填](references/import-workbook.md) | 保留系统模板结构；DEV 模板下载、单据导入和按编码回读优先用 `kingdee-testing` 的平台 CLI |
 
 复用已确认映射，仅补齐本次查询所需的实体、表列、分录和路由信息；需补查时使用 `kingdee-metadata-analyzer` 的对应入口。编写 ISCB SQL/DML 服务流程时使用 `iscb-script`。
 
 ## 执行规则
 
-1. 明确环境、对象和用户要求的完成点。说“先出计划/我来审核”时保持计划态，后续精确批准才进入执行。
+1. 核对目标环境、对象、操作与数据范围。执行写入前校验匹配的变更契约和候选记录。
 2. 按请求选择必要流程，复合请求分别完成各项交付并复用证据。缺项先用现有配置、元数据和工具补齐；仍影响结论时报告 `contract_incomplete`，不把初始未知当最终阻塞。
 3. KSQL 特有函数/语法按项目的苍穹版本和目标数据库类型/版本核实；二者不能混同。本地检查通过只证明对应检查范围。
 4. 字典赋值先闭合“业务字段 → 实际引用实体 → 编码 → 转换 → 外部接口值”；相似名称不能证明等价。目标对象纠正后重算范围。
@@ -39,6 +39,7 @@ metadata:
 
 - `scripts/config_resolver.py --cwd <项目根> --print`：解析 KSQL 配置路径，显式传给预置数据生成器。示例模板不是生产连接。
 - `scripts/metadata_to_ddl.py inspect|generate`：参数和输入格式见 DDL 契约；字段未知不能猜列名或回退 `VARCHAR(255)`。
+- PostgreSQL 回读使用 `scripts/kingdee-readonly-query.py --config 配置路径`，映射、参数与结果限制见[只读查询](references/db-query.md)。
 - `scripts/git_secret_guard.py --repo <项目根> --json`：只读敏感信息检查，不修改 Git 或配置。
 
 ## 输出与验证

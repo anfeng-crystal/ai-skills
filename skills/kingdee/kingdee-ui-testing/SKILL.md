@@ -1,6 +1,6 @@
 ---
 name: kingdee-ui-testing
-description: "生成或执行金蝶云苍穹表单/列表、F7、分录和业务操作的 UI 测试，按任务授权验证结果并清理测试数据。"
+description: "生成或执行苍穹表单、列表、F7、分录和页面保存反馈等真实界面测试，按授权验证交互并清理测试数据；仅定位菜单或操作平台资源时转 kingdee-testing 的 CLI。"
 ---
 
 # Kingdee UI Testing
@@ -8,7 +8,11 @@ description: "生成或执行金蝶云苍穹表单/列表、F7、分录和业务
 
 ## 触发与路由
 
+先判断验收点。仅查菜单、导出单据或核对已保存数据，走平台 CLI 或业务库回读。混合用例复用 CLI 的定位、准备与回读结果，只对实际要验证的页面步骤启动浏览器。
+
 Act as the Kingdee UI domain orchestrator. For browser execution, reuse the currently available supported browser skill/tool, such as `playwright`; keep this skill responsible for the case, page identity, authorization and evidence contracts. Do not copy browser executors, binaries or authentication state. If no equivalent supported runtime is available, report browser execution as blocked; case generation and contract preparation can continue. `generate` mode does not load or require a browser runtime.
+
+DEV 的真实页面用例可复用 [kingdee-testing 的 CLI](../kingdee-testing/references/platform-cli.md)。当前范围包含 DEV 元数据查询时，用其 `scripts/kingdee-dev-menu.py 表单标识` 只读定位设计态和运行态菜单，重名时补应用和父路径。确认用例和执行合同后可用 `--open` 从 PC 首页导航。把实际可见页面的路由、formId、页面类型和控件写入步骤证据，再执行 F7、分录、显隐等断言。数据库回读可作保存前后佐证。移动端仍走真实移动入口。
 
 ## 模式与契约
 
@@ -20,7 +24,7 @@ Act as the Kingdee UI domain orchestrator. For browser execution, reuse the curr
 | `prod-safe-smoke` | Explicitly approved production navigation and read-only assertions; no data entry or business operation |
 | `approved-prod-e2e` | Exact production E2E actions already authorized with test-data scope, rollback, cleanup, and limits |
 
-Validate the task contract before browser execution. One approved contract authorizes all listed steps; do not repeat confirmation per click or case. Stop before any target, case, action, selector intent, data record, operation, or cleanup outside the contract.
+运行前校验目标环境、用例、允许的动作、记录范围和写入上限。在范围内连续执行，实际动作或数据越界时停止。
 
 Read `references/execution-contract.md` before browser execution and `references/case-schema.md` when generating or importing cases.
 
@@ -41,6 +45,7 @@ Read `references/execution-contract.md` before browser execution and `references
 - Resolve F7, subtable, operation button, save, submit, audit, and attachment behavior from the current page/metadata; do not reuse tenant-specific snapshots.
 - `safe-smoke` and `prod-safe-smoke` forbid input, select-value changes, upload, save, create, update, delete, submit, audit, unaudit, enable/disable, workflow action, and cleanup.
 - Treat a click as read-only only when its declared effect is navigation, tab/dialog open/close, pagination, or inspection and no business state changes.
+- `generate` 只生成用例。两个只读冒烟模式都禁止用菜单 `--preview` 填写待保存数据。挂载、移除和刷新缓存涉及平台配置，须由覆盖该操作的独立授权处理。生产用例沿用生产入口。
 - Assert before and after state by stable business identifiers; do not rely only on toast text.
 - 动态表单回填测试从真实父页打开：按变更影响验证缺必录不关闭且不新增/改行、补齐后回填、再次编辑回显、取消不改原行。固定值/隐藏字段、布尔 `false`、基础资料和金额分别按字段合同断言；只测独立预览或只测成功路径不能覆盖回填与必录门禁。
 - 布局修改检查空/短内容与必要的换行内容，覆盖整页相邻字段、上下段及按钮；只证明 DOM 存在或查看局部截图不能证明布局协调。隐藏元素可能仍在 DOM，应断言不可见而非不存在。

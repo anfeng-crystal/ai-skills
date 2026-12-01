@@ -26,7 +26,7 @@ An approved query plan authorizes every read inside its exact bounds; do not ask
 ## 工作流
 
 1. For `offline`, preserve the input and analyze it directly.
-2. For log or monitor query modes, read `references/query-contract.md`, validate a non-secret plan with `scripts/validate_query_plan.py`, then use only a currently configured connector or task-provided client. This skill contains no login or network client; database-record queries use the routed skill's contract instead.
+2. 在线日志按 [查询合同](references/query-contract.md) 验证范围。已配置 Monitor 时，按 [Monitor 用法](references/monitor-cli.md) 运行本 Skill 的 `scripts/monitor-logs.py query` 或 `watch`，传环境、范围、时间与输出上限。已有连接器也可在同一授权下使用。业务库查询另按数据 Skill 的合同执行。
 3. Keep configured task credentials in the active client/process only. Never echo, save, cache, or copy credentials, cookies, tokens, browser state, or internal URLs into plans or reports.
 4. Analyze retrieved records with `scripts/analyze_logs.py`; never copy raw candidate scripts or disable TLS verification.
 5. Distinguish source facts, derived evidence, and diagnostic inference. Complete the requested diagnosis with the narrowest supported conclusion, its evidence and remaining gaps; do not claim root cause from a single correlated symptom or require every diagnostic category for every request.
@@ -53,7 +53,7 @@ All scripts use UTF-8, `pathlib`, and explicit input/output paths; paths may con
 
 ## 门禁与失败
 
-- Do not use fixed service URLs, bundled accounts, browser sessions, or persisted credentials.
+- 配置和授权会话由当前项目或外置私有目录提供。需要全程内存会话时传 `--no-session`。
 - Do not query production without an explicit `prod-readonly` contract and approval reference.
 - Do not emit tenant, account, person, email, phone, IP, internal host, database connection, SQL literal, or SQL parameter values.
 - Do not turn read authorization into write, configuration, restart, deployment, DMP, database, or source-clone authorization.
