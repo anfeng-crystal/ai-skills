@@ -26,7 +26,16 @@ python scripts/kingdee-dev.py metadata import 候选.zip
 python scripts/kingdee-dev.py metadata export 页面编码 --output 回导后.zip
 ```
 
-支持普通页面 ZIP 中的 `.dym` 和 `.dymx`，同一批次须属于同一应用和功能分组。保留原包，在副本上修改并更新审计属性，先 `inspect` 再 `import`。导入等待文件汇总，并回读设计期表单、设计期实体、运行期表单和运行期实体。要比对平台产物时，用 `metadata export --output` 保存新包并核对成员差异；仅验证可导出时可用 `--discard`。要求验证业务页面时再从实际入口操作。需要回退时导入留存原包，按同样方法回读。隔离页面已跑通修改、回导、重导出和回退。
+支持普通页面 ZIP 中的 `.dym` 和 `.dymx`，同一批次须属于同一应用和功能分组。保留原包，在副本上修改并更新审计属性，先 `inspect` 再 `import`。导入等待平台文件结果汇总，再分别按 ID、各自版本和 XML 核对设计态表单、实体。要比对平台产物时，用 `metadata export --output` 保存新包并核对成员差异；仅验证可导出时可用 `--discard`。要求验证业务页面时再从实际入口操作。需要回退时导入留存原包，按同样方法回读。
+
+`database-verification` 中，`runtime_form`、`runtime_entity` 为 `null` 表示已读到目标编码唯一且有内容的运行主记录，候选是否生效仍待核。为 `false` 表示主记录缺失、重复或内容为空。普通页面 ZIP 提供设计定义，当前命令无法据此自动确认运行态生效。
+
+| 汇总状态 | 含义与处理 |
+| --- | --- |
+| `needs_runtime_check` | 所有页面的设计态均匹配，运行主记录齐全。按授权从实际 DEV 入口核验本次变更的字段、控件或操作，并与 CLI 回读结果分别记录。 |
+| `readback_mismatch` | 等待回读结束后，至少一项设计态不匹配或运行主记录不满足条件。按 `pages` 中为 `false` 的项定位，再核对平台导入记录。 |
+
+两种状态都输出 `passed: false` 并退出 1。平台导入动作可能已经生效，不要凭该退出码重传。
 
 ## 单据导入与回读
 

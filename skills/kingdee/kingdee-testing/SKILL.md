@@ -35,7 +35,7 @@ metadata:
 | 开发或验证任务 | 操作与结果核对 |
 | --- | --- |
 | 菜单能定位到目标页面 | `scripts/kingdee-dev-menu.py 表单标识` 比对设计态、运行态路径和打开类型。集成管理用 `integration-menu --group 分组 --form 表单标识`，调度或 OpenAPI 用 `platform-menu`。验证页面行为时把路径交给 UI 测试。 |
-| 元数据、模板、单据 | 普通页面 ZIP 用 `metadata export` 取原包、`inspect` 检查候选、授权后 `import` 回导。导入导出模板用 `template` 查询、配置或下载，单据数据用 `bill import/export`。导入前后按同一编码执行 `bill check 表单 编码 --expect absent` 或 `--expect present`；验证改值再回读实际字段。打印或导出检查产物内容。 |
+| 元数据、模板、单据 | 普通页面 ZIP 用 `metadata export` 取原包、`inspect` 检查候选、授权后 `import` 回导。结果为 `needs_runtime_check` 时，设计态已匹配，按授权从实际入口核对候选行为；勿按退出码重传。导入导出模板用 `template` 查询、配置或下载，单据数据用 `bill import/export`。导入前后按同一编码执行 `bill check 表单 编码 --expect absent` 或 `--expect present`；验证改值再回读实际字段。打印或导出检查产物内容。 |
 | 插件用例、转换、工作流 | 本地先用目标模块 Gradle 检查用例结果。受权运行已登记的 `junit 用例编码` 时，核对本次新结果、用例数和断言。`conversion-check` 核对指定字段对，`workflow-check` 核对发布定义；业务回写另按同一单据回读。 |
 | 服务流程、数据集成、调度 | 先 `service-flow show/resources`、`data-integration show` 或 `resource schedule-plan` 取基线。获准触发后跟踪同一实例、执行或作业，以终态、预期输出和目标记录断言；超时先 `wait`、`trigger-wait` 或回读运行记录。 |
 | API、异常与副作用 | 接口定义用 `api-inspect` 或对应命令族的 `show`。需要容器证据时，用同一 TraceId、带时区的时间窗与结果上限调用 `logs query`。业务库取证复用 `kingdee-sql-and-data` 已核实的映射。 |

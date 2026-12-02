@@ -52,11 +52,11 @@ def metadata(args):
     package = args.zip.resolve()
     (app_id, unit_id), pages, digest = read_package(package)
     context = portal_context(app_id, unit_id)
-    before = {page.code: metadata_state(page.code, page.entity["number"]) for page in pages}
+    design_present = {page.code: bool(metadata_state(page.code, page.entity["number"])["form"]) for page in pages}
     emit({
         "step": "package-verified", "sha256": digest, "app": context["app_code"],
         "unit": context["unit_name"], "pages": [page.code for page in pages],
-        "design_present": {page.code: bool(before[page.code]["form"]) for page in pages},
+        "design_present": design_present,
     })
     if args.mode == "inspect":
         return 0
@@ -65,10 +65,11 @@ def metadata(args):
         return 0
     invoke("metadata-import", args.timeout, context=context, path=str(package), sha256=digest,
            expectedFiles=len(pages))
-    results = [verify_page(page, before[page.code], args.verify_timeout) for page in pages]
-    verified = all(all(v for k, v in item.items() if k != "form") for item in results)
-    emit({"step": "database-verification", "passed": verified, "pages": results})
-    return 0 if verified else 1
+    results = [verify_page(page, args.verify_timeout) for page in pages]
+    mismatch = any(page["status"] == "readback_mismatch" for page in results)
+    status = "readback_mismatch" if mismatch else "needs_runtime_check"
+    emit({"step": "database-verification", "passed": False, "status": status, "pages": results})
+    return 1
 
 
 def bill(args):

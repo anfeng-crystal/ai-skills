@@ -95,11 +95,6 @@ def export_integration_resource(output, timeout, entity, record_id, code, *, dis
     return 0
 
 
-def version_present(version, rows):
-    boundary = re.compile(rf"(?<![0-9]){re.escape(version)}(?![0-9])")
-    return any(boundary.search(row["fdata"] or "") for row in rows if row["ftype"] in {3, 10, 11})
-
-
 def design_matches(expected, rows):
     if len(rows) != 1:
         return False
@@ -111,29 +106,27 @@ def design_matches(expected, rows):
     )
 
 
-def match_runtime(rows, before, version, required_type):
-    primary = [row for row in rows if row["ftype"] == required_type and row["fdata"]]
-    if not primary:
+def runtime_readback(rows, number, required_type):
+    """False for a missing/invalid primary row, None when candidate identity is unproven."""
+    primary = [row for row in rows if row["ftype"] == required_type and row["fkey"] == number]
+    if len(primary) != 1 or not (primary[0]["fdata"] or "").strip():
         return False
-    if version_present(version, rows):
-        return True
-    if before == rows:
-        return False
-    previous = {row["ftimestamp"] for row in before if row["ftype"] == required_type}
-    return any(row["ftimestamp"] not in previous for row in primary)
+    # Ordinary page packages supply design XML, not a reference runtime payload.
+    return None
 
 
-def verify_page(page, previous, timeout):
+def verify_page(page, timeout):
     deadline = monotonic() + timeout
     while True:
         current = metadata_state(page.code, page.entity["number"])
-        result = {
-            "form": page.code,
+        checks = {
             "design_form": design_matches(page.design, current["form"]),
             "design_entity": design_matches(page.entity, current["entity"]),
-            "runtime_form": match_runtime(current["runtime_form"], previous["runtime_form"], page.design["version"], 1),
-            "runtime_entity": match_runtime(current["runtime_entity"], previous["runtime_entity"], page.design["version"], 11),
+            "runtime_form": runtime_readback(current["runtime_form"], page.code, 1),
+            "runtime_entity": runtime_readback(current["runtime_entity"], page.entity["number"], 11),
         }
-        if all(value for key, value in result.items() if key != "form") or monotonic() >= deadline:
-            return result
+        mismatch = False in checks.values()
+        if not mismatch or monotonic() >= deadline:
+            status = "readback_mismatch" if mismatch else "needs_runtime_check"
+            return {"form": page.code, **checks, "status": status}
         sleep(min(1, max(0, deadline - monotonic())))
