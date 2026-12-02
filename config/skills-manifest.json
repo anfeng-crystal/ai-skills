@@ -2,10 +2,10 @@
   "version": 1,
   "sourceRoot": "skills",
   "distribution": {
-    "defaultRepo": "skills/active",
-    "defaultInstallScope": "all root-level directories with SKILL.md",
-    "excludedTrees": ["legacy", "incoming"],
-    "hosts": ["codex", "claude", "junie", "agents", "hermes", "qoder", "qoderwork", "workbuddy", "trae", "openclaw", "opencode", "antigravity-cli", "antigravity-desktop"]
+    "defaultRepo": "ai-skills",
+    "defaultInstallScope": "visible directories with SKILL.md in the skills source tree",
+    "excludedTrees": ["incoming"],
+    "hosts": ["codex", "claude", "codebuddy", "copilot", "junie", "agents", "hermes", "qoder", "qoder-cn", "qoderwork", "workbuddy", "trae", "trae-cn", "openclaw", "opencode", "antigravity-cli", "antigravity-desktop"]
   },
   "skills": [
     {

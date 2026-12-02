@@ -165,6 +165,44 @@ test("legacy active-root links are planned for replacement", async () => {
   assert.equal(plan.records[0].wouldChange, true);
 });
 
+test("relocated skills replace an alias of the same source and refuse a redirected alias", async (t) => {
+  const workspace = await fs.mkdtemp(path.join(os.tmpdir(), "skill-installer-relocated-"));
+  t.after(() => fs.rm(workspace, { recursive: true, force: true }));
+  const checkout = path.join(workspace, "ai-skills");
+  const previousCheckout = path.join(workspace, "skills", "active");
+  const sourceRoot = path.join(checkout, "skills");
+  const skill = path.join("core", "demo-skill");
+  const home = path.join(workspace, "home");
+  const link = path.join(home, ".codex", "skills", "demo-skill");
+  const source = path.join(sourceRoot, skill);
+  const previousSource = path.join(previousCheckout, "skills", skill);
+  const foreign = path.join(workspace, "foreign");
+  const dirLinkType = linkTypeForPlatform();
+  await makeSkillAt(source, "demo-skill", "");
+  await makeSkillAt(path.join(foreign, "skills", skill), "demo-skill", "");
+  await fs.mkdir(path.dirname(previousCheckout), { recursive: true });
+  await fs.mkdir(path.dirname(link), { recursive: true });
+  await fs.symlink(checkout, previousCheckout, dirLinkType);
+  await fs.symlink(previousSource, link, dirLinkType);
+
+  const options = { sourceRoot, home, tools: ["codex"], skills: [], config: {} };
+  const plan = await buildPlan(options);
+  assert.equal(plan.records[0].action, "replace_link");
+  assert.equal(plan.records[0].reason, "source_alias_link");
+
+  await fs.unlink(previousCheckout);
+  await fs.symlink(foreign, previousCheckout, dirLinkType);
+  await assert.rejects(applyPlan(plan.records), /Skill source alias changed after planning/);
+  assert.equal((await buildPlan(options)).records[0].status, "external_symlink_conflict");
+  assert.equal(await fs.realpath(link), await fs.realpath(path.join(foreign, "skills", skill)));
+
+  await fs.unlink(previousCheckout);
+  await fs.symlink(checkout, previousCheckout, dirLinkType);
+  await applyPlan((await buildPlan(options)).records);
+  assert.equal(path.relative(source, await fs.readlink(link)), "");
+  assert.equal((await buildPlan(options)).records[0].status, "already_linked");
+});
+
 test("real target directories remain blocking conflicts", async () => {
   const active = await makeSourceRoot();
   const home = await fs.mkdtemp(path.join(os.tmpdir(), "skill-installer-home-"));
@@ -328,6 +366,22 @@ test("optional host aliases resolve under host home", () => {
   assert.equal(tools[9].name, "antigravity-cli");
   assert.equal(tools[10].name, "agents");
   assert.equal(tools[11].name, "agents");
+});
+
+test("host-specific skill directories and a configured Antigravity shared directory resolve", () => {
+  const home = path.join(os.tmpdir(), "example-home");
+  const shared = path.join(home, ".gemini/config/skills");
+  const tools = resolveTools(["codebuddy", "copilot", "qoder-cn", "trae-cn", "antigravity-cli"], home, {
+    targetDirs: { "antigravity-cli": shared },
+  });
+
+  assert.deepEqual(tools.map((tool) => tool.root), [
+    path.join(home, ".codebuddy/skills"),
+    path.join(home, ".copilot/skills"),
+    path.join(home, ".qoder-cn/skills"),
+    path.join(home, ".trae-cn/skills"),
+    shared,
+  ]);
 });
 
 async function makeSourceRoot(prefix = "skill-installer-active-") {

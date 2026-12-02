@@ -75,7 +75,7 @@ fs.appendFile = async (file, data, ...args) => {
 };
 if (process.env.OFFLINE_FAIL_SYNC === "1") {
   const symlink = fs.symlink.bind(fs);
-  fs.symlink = async (source, target, ...args) => target.startsWith(${JSON.stringify(path.join(home, ".codex/skills/a.tmp-"))})
+  fs.symlink = async (source, target, ...args) => target === ${JSON.stringify(path.join(home, ".codex/skills/a"))}
     ? fail() : symlink(source, target, ...args);
 }
 `);

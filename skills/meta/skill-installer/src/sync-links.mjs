@@ -8,13 +8,17 @@ import path from "node:path";
 const TARGET_DIR_SUFFIXES = {
   codex: ".codex/skills",
   claude: ".claude/skills",
+  codebuddy: ".codebuddy/skills",
+  copilot: ".copilot/skills",
   junie: ".junie/skills",
   agents: ".agents/skills",
   hermes: ".hermes/skills",
   qoder: ".qoder/skills",
+  "qoder-cn": ".qoder-cn/skills",
   qoderwork: ".qoderwork/skills",
   workbuddy: ".workbuddy/skills",
   trae: ".trae/skills",
+  "trae-cn": ".trae-cn/skills",
   openclaw: ".openclaw/workspace/skills",
   opencode: ".config/opencode/skills",
   "antigravity-cli": ".gemini/antigravity-cli/skills",
@@ -400,7 +404,8 @@ async function inspectTarget(tool, skill, sourceMeta) {
         });
       }
 
-      if (isLegacyActiveRootLink(targetLinkResolved, sourceMeta.sourcePath, skill)) {
+      const legacyLayout = isLegacyActiveRootLink(targetLinkResolved, sourceMeta.sourcePath, skill);
+      if (legacyLayout || await isSourceAliasLink(targetLinkResolved, sourceMeta.sourcePath, skill)) {
         return buildRecord(tool.name, skill, sourceMeta, {
           targetRoot,
           targetPath,
@@ -411,7 +416,7 @@ async function inspectTarget(tool, skill, sourceMeta) {
           targetLinkResolved,
           action: "replace_link",
           status: "planned",
-          reason: "legacy_active_root_link",
+          reason: legacyLayout ? "legacy_active_root_link" : "source_alias_link",
           wouldChange: true,
         });
       }
@@ -466,6 +471,19 @@ function isLegacyActiveRootLink(targetLinkResolved, sourcePath, skill) {
   const sourceRoot = ancestorDir(sourcePath, skillParts.length);
   const legacyPath = path.join(sourceRoot, "active", "skills", ...skillParts);
   return path.resolve(targetLinkResolved) === path.resolve(legacyPath);
+}
+
+async function isSourceAliasLink(targetPath, sourcePath, skill) {
+  const parts = skill.split("/");
+  const targetRoot = ancestorDir(targetPath, parts.length);
+  if (path.join(targetRoot, ...parts) !== targetPath) return false;
+
+  try {
+    const [target, source] = await Promise.all([fs.realpath(targetPath), fs.realpath(sourcePath)]);
+    return path.relative(target, source) === "";
+  } catch {
+    return false;
+  }
 }
 
 function ancestorDir(dir, levels) {
@@ -760,11 +778,14 @@ export async function applyPlan(records) {
       continue;
     }
 
-    await replaceWithSymlink(record.sourcePath, record.targetPath, {
-      replaceExisting: record.action === "replace_link",
-    });
+    if (record.action === "replace_link") {
+      await replaceExistingLink(record);
+      record.reason = record.reason === "source_alias_link" ? "replaced_source_alias_link" : "replaced_legacy_active_root_link";
+    } else {
+      await fs.symlink(record.sourcePath, record.targetPath, linkTypeForPlatform());
+      record.reason = "created_symlink";
+    }
     record.status = "applied";
-    record.reason = record.action === "replace_link" ? "replaced_legacy_active_root_link" : "created_symlink";
     record.wouldChange = false;
     record.targetExists = true;
     record.targetType = "symlink";
@@ -784,13 +805,32 @@ export async function applyPlan(records) {
 /**
  * 通过临时路径原子落链接，避免在 apply 期间暴露半成品。
  */
-async function replaceWithSymlink(sourcePath, targetPath, options = {}) {
+async function replaceExistingLink(record) {
+  const { sourcePath, targetPath, targetLinkRaw, targetLinkResolved, skill } = record;
   const tempPath = `${targetPath}.tmp-${process.pid}`;
   await fs.symlink(sourcePath, tempPath, linkTypeForPlatform());
-  if (options.replaceExisting) {
-    await fs.unlink(targetPath);
+  try {
+    if (await fs.readlink(targetPath) !== targetLinkRaw) {
+      throw new Error(`Skill link changed after planning: ${targetPath}`);
+    }
+    if (record.reason === "source_alias_link" && !await isSourceAliasLink(targetLinkResolved, sourcePath, skill)) {
+      throw new Error(`Skill source alias changed after planning: ${targetPath}`);
+    }
+    // Windows cannot reliably rename a junction over an existing junction.
+    if (process.platform === "win32") {
+      await fs.unlink(targetPath);
+      try {
+        await fs.rename(tempPath, targetPath);
+      } catch (error) {
+        await fs.symlink(targetLinkRaw, targetPath, linkTypeForPlatform()).catch(() => {});
+        throw error;
+      }
+    } else {
+      await fs.rename(tempPath, targetPath);
+    }
+  } finally {
+    await fs.unlink(tempPath).catch(() => {});
   }
-  await fs.rename(tempPath, targetPath);
 }
 
 async function removeOrphanLink(record) {

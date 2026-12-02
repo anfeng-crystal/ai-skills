@@ -1,42 +1,38 @@
 # AI Skills Active / AI 活跃技能集
 
-`skills/active` is the shared source tree for the active skill set used by Codex, Claude, Junie, Agents, and Hermes on Windows, macOS, and Linux.
+This is the `ai-skills` repository. In the parent AI workspace, it is checked out as the `ai-skills` Git submodule. Its `skills/` directory contains the shared Skill source for supported agents on Windows, macOS, and Linux.
 
-`skills/active` 是 Codex、Claude、Junie、Agents 和 Hermes 在 Windows、macOS、Linux 上共用的活跃技能源目录。
+本仓库是 `ai-skills`，在上层 AI 工作区中检出为 `ai-skills` 子模块。仓库内的 `skills/` 才是跨 Agent 共用的技能源目录。
 
 ## What Is Included / 包含内容
 
-- Default install scope: every directory in this repo root that contains `SKILL.md`
-- 默认安装范围：本仓库根目录下所有包含 `SKILL.md` 的目录
-- Excluded from default distribution: `legacy/` and `incoming/` outside this repo
-- 默认分发排除：本仓库外的 `legacy/` 和 `incoming/`
-- Hermes integration model: `skills.external_dirs`
-- Hermes 接入模型：`skills.external_dirs`
-- Link-based integration model: Codex, Claude, Junie, Agents
-- 链接式接入模型：Codex、Claude、Junie、Agents
+- The installer scans `skills/` for visible directories containing `SKILL.md`. `skills/incoming/` is reserved for review and excluded from default distribution.
+- 分发器在 `skills/` 下发现包含 `SKILL.md` 的可见目录。`skills/incoming/` 用于待审核 Skill，排除在默认分发范围外。
+- See [installer commands and targets](skills/meta/skill-installer/references/commands-and-targets.md) for host paths, aliases, and Hermes `skills.external_dirs`.
+- 各宿主目录、别名与 Hermes `skills.external_dirs` 见[分发器入口与宿主目录](skills/meta/skill-installer/references/commands-and-targets.md)。
 
 ## Quick Start / 快速开始
 
 macOS and WSL Ubuntu / macOS 与 WSL Ubuntu：
 
 ```bash
-git clone https://github.com/anfeng-crystal/ai-skills.git ~/AI/skills/active
-cd ~/AI/skills/active
+git clone https://github.com/anfeng-crystal/ai-skills.git ~/AI/ai-skills
+cd ~/AI/ai-skills
 node install.mjs
 ```
 
 Windows PowerShell / Windows PowerShell：
 
 ```powershell
-git clone https://github.com/anfeng-crystal/ai-skills.git "$env:USERPROFILE\AI\skills\active"
-Set-Location "$env:USERPROFILE\AI\skills\active"
+git clone https://github.com/anfeng-crystal/ai-skills.git "$env:USERPROFILE\AI\ai-skills"
+Set-Location "$env:USERPROFILE\AI\ai-skills"
 node .\install.mjs --home "$env:USERPROFILE"
 ```
 
 More install controls / 更多安装控制：
 
 ```bash
-node install.mjs --dry-run          # preview first / 先预览
+node install.mjs --dry-run --skip-doctor  # preview host links / 预览宿主链接
 node install.mjs --tool claude       # Claude Code only / 仅安装到 Claude Code
 node install.mjs --skill web-access  # one skill / 只安装一个技能
 node install.mjs --list              # list available skills / 列出可用技能
@@ -62,8 +58,8 @@ Copy `.env.example` to a local `.env`, or export the variables in your shell pro
 
 可以把 `.env.example` 复制为本机 `.env`，也可以在 shell profile 中导出环境变量。
 
-- `AI_HOST_HOME`: target home used to derive `.codex/.claude/.junie/.agents/.hermes/.qoder/.qoderwork/.workbuddy/.trae`
-- `AI_HOST_HOME`：目标宿主 home，用于推导 `.codex/.claude/.junie/.agents/.hermes/.qoder/.qoderwork/.workbuddy/.trae`
+- `AI_HOST_HOME`: base directory for the installer’s default host paths
+- `AI_HOST_HOME`：分发器默认宿主目录的基路径
 - `AI_KNOWLEDGE_ROOT`: required by `kingdee-cosmic` and `kingdee-metadata-analyzer`
 - `AI_KNOWLEDGE_ROOT`：`kingdee-cosmic` 和 `kingdee-metadata-analyzer` 需要的知识库根目录
 - `DARWIN_PLAYWRIGHT_CANDIDATES`: optional fallback module/path list for `darwin-skill`
@@ -92,14 +88,14 @@ If another machine's AI is doing the setup, give it `docs/TARGET_MACHINE_AI_PLAN
 macOS and WSL Ubuntu / macOS 与 WSL Ubuntu：
 
 ```bash
-cd ~/AI/skills/active
+cd ~/AI/ai-skills
 node scripts/sync-and-install.mjs
 ```
 
 Windows PowerShell / Windows PowerShell：
 
 ```powershell
-Set-Location "$env:USERPROFILE\AI\skills\active"
+Set-Location "$env:USERPROFILE\AI\ai-skills"
 node .\scripts\sync-and-install.mjs --home "$env:USERPROFILE"
 ```
 
@@ -133,8 +129,8 @@ Use the repo root as the migration unit, not any single host-specific skills dir
 
 - Primary entry file: `README.md`
 - 主入口文件：`README.md`
-- Migration runbook: `MIGRATION.md`
-- 迁移操作说明：`MIGRATION.md`
+- Migration runbook: `docs/MIGRATION.md`
+- 迁移操作说明：`docs/MIGRATION.md`
 - Install entry: `install.mjs`
 - 安装入口：`install.mjs`
 - Validation entry: `scripts/doctor.mjs`
@@ -143,7 +139,7 @@ Use the repo root as the migration unit, not any single host-specific skills dir
 - 打包入口：`scripts/package-migration.mjs`
 
 ```bash
-node scripts/package-migration.mjs
+node scripts/package-migration.mjs --include-submodules
 ```
 
 The script writes a clean `tar.gz` snapshot under `dist/` and excludes `.git`, `.env`, caches, and other local-only runtime artifacts.
@@ -166,7 +162,7 @@ Rollback is operational rather than destructive:
 
 ## Repository Notes / 仓库说明
 
-- `multi-search/` is currently maintained as a nested Git checkout and remains ignored by the outer repo. Treat it as a separately versioned dependency until you intentionally consolidate it.
-- `multi-search/` 当前按嵌套 Git checkout 维护，并继续被外层仓库忽略。在明确合并前，把它视为单独版本管理的依赖。
+- `skills/meta/multi-search/` is tracked in this repository. Use the migration command above to include it, since the packager still excludes it by default.
+- `skills/meta/multi-search/` 已由本仓库跟踪。迁移打包仍默认排除它，使用上方带 `--include-submodules` 的命令可完整打包。
 - This tree assumes a Git-first distribution model but does not provision remotes for you.
 - 本目录假设采用 Git 优先的分发模型，但不会自动为你创建或配置远端仓库。

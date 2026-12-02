@@ -16,7 +16,7 @@ If an AI agent on the target machine performs the migration, use `docs/TARGET_MA
 ## First-time setup
 
 ```bash
-cd /path/to/skills/active
+cd /path/to/ai-skills
 cp .env.example .env
 node ./scripts/npm-deps.mjs install
 node ./scripts/bootstrap.mjs

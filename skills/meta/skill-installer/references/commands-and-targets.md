@@ -4,12 +4,31 @@
 
 ## 源和目标
 - 源目录优先来自 `--source-root`、`AI_SKILLS_HOME`、config 或当前 source tree；不要在 skill 规则里写死某台机器的 home 路径。
-- 目标工具白名单：`codex`、`claude`、`claude-code`、`junie`、`agents`、`hermes`、`qoder`、`qoderwork`、`workbuddy`、`trae`、`openclaw`、`opencode`、`antigravity`、`antigravity-cli`、`antigravity-desktop`。
 - macOS/Linux 使用 symlink；Windows 需要时使用 junction。
-- Hermes 优先 `skills.external_dirs`；目录级 symlink 只作兼容。
-- 配置路径：macOS/Linux 用 `$XDG_CONFIG_HOME/skill-installer/config.json` 或 `~/.config/skill-installer/config.json`；Windows 用 `%APPDATA%\\skill-installer\\config.json`。
-- 宿主目录固定在 `AI_HOST_HOME`（默认 home）下：`.codex/skills`、`.claude/skills`、`.junie/skills`、`.agents/skills`、`.hermes/skills`、`.qoder/skills`、`.qoderwork/skills`、`.workbuddy/skills`、`.trae/skills`、`.openclaw/workspace/skills`、`.config/opencode/skills`。
-- `grok` / `grok-build` 显式目标复用 Agent Skills 公共用户目录 `.agents/skills`，不另造一份 Grok 专用副本。
+- 配置文件在 macOS/Linux 上为 `$XDG_CONFIG_HOME/skill-installer/config.json` 或 `~/.config/skill-installer/config.json`，在 Windows 上为 `%APPDATA%\skill-installer\config.json`。
+- 下表的默认目录相对于 `AI_HOST_HOME`（默认为用户 home）。宿主使用不同目录时，可用 `targetDirs.<目标>` 配置绝对路径。默认全量分发跳过不可用的宿主目录。显式指定的已安装宿主缺目录时，按该产品的用户级路径初始化。
+
+| `--tool` 目标及别名 | 默认目录或接入方式 |
+| --- | --- |
+| `codex` | `.codex/skills` |
+| `claude`、`claude-code` | `.claude/skills` |
+| `codebuddy` | `.codebuddy/skills` |
+| `copilot` | `.copilot/skills` |
+| `junie` | `.junie/skills` |
+| `agents`、`grok`、`grok-build` | `.agents/skills`，也供支持公共用户目录的 Agent 读取 |
+| `hermes` | `skills.external_dirs`，兼容 `.hermes/skills` 下已有的链接 |
+| `qoder` | `.qoder/skills` |
+| `qoder-cn` | `.qoder-cn/skills` |
+| `qoderwork`、`qoder-work` | `.qoderwork/skills` |
+| `workbuddy` | `.workbuddy/skills` |
+| `trae`、`trae-ide` | `.trae/skills` |
+| `trae-cn` | `.trae-cn/skills` |
+| `openclaw` | `.openclaw/workspace/skills` |
+| `opencode` | `.config/opencode/skills` |
+| `antigravity-cli`、`antigravity`、`agy` | `.gemini/antigravity-cli/skills` |
+| `antigravity-desktop` | `.gemini/config/plugins/anfeng-active-skills/skills`，用于已有的独立插件目录 |
+
+需要 CLI、Antigravity App 与独立 IDE 共用目录时，将 `targetDirs.antigravity-cli` 设为本机 `.gemini/config/skills` 的绝对路径。其他支持 `.agents/skills` 的 Agent 可复用 `agents` 目标。
 
 ## 入口脚本（四个相关入口）
 
@@ -17,10 +36,12 @@ active checkout 下有四个相关入口。`sync-and-install.mjs` 是同步安�
 
 命令中的 `<skills-root>` 必须解析为包含分类目录（如 `core/`、`meta/`）的 skills source root；`<active-root>` 是它的父目录，包含 `install.mjs` 和 `scripts/`。二者都不是当前已安装 skill 目录（例如 `~/.codex/skills/skill-installer`）。优先使用 `AI_SKILLS_HOME` 作为 `<skills-root>`；无明确配置时可解析安装入口的真实软链接目标，并核对分类目录、`install.mjs` 与 `scripts/doctor.mjs`；不能唯一确定时才询问 `--source-root`，不按目录名猜测。
 
+移动仓库路径后，从新检出目录执行分发。旧路径仍通过目录别名指向同一份源文件时，预检会把对应宿主链接标为 `replace_link`，应用后链接指向新的源路径。不同来源或文件系统上已被替换的目标仍须单独处理。
+
 | 脚本 | 用途 | 执行顺序 |
 |------|------|----------|
 | `<active-root>/scripts/sync-and-install.mjs` | **主入口**：pull → install → doctor | 三合一 |
-| `<active-root>/install.mjs` | 安装；带 `--dry-run` 时审计 | 仅步骤 2 |
+| `<active-root>/install.mjs` | 安装后诊断；`--dry-run --skip-doctor` 预览链接；`--list` 列出可分发 Skill | 可独立运行 |
 | `<skills-root>/meta/skill-installer/bin/skill-installer.mjs` | `install` 默认只生成安装计划；`--apply` 写 source tree，并按分类决定是否同步宿主链接 | 按参数 |
 | `<active-root>/scripts/doctor.mjs` | 健康诊断（`--source-root` + `--home`） | 仅步骤 3 |
 

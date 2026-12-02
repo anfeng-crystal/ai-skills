@@ -189,7 +189,7 @@ Key options:
 | `--source-root <path>` | Source skills root. Defaults to `AI_SKILLS_HOME`, config, or the current source tree. |
 | `--home <path>` | Host home. Defaults to `AI_HOST_HOME` or `$HOME`. |
 | `--skill <name>` | Skill name or relative path. Repeat or use comma-separated values. |
-| `--tool <name>` | `codex`, `claude`, `claude-code`, `junie`, `agents`, `grok`, `grok-build`, `hermes`, `qoder`, `qoderwork`, `workbuddy`, `trae`, `openclaw`, `opencode`, `antigravity`, `antigravity-cli`, or `antigravity-desktop`. `grok` aliases the shared `agents` target. |
+| `--tool <name>` | `codex`, `claude`, `claude-code`, `codebuddy`, `copilot`, `junie`, `agents`, `grok`, `grok-build`, `hermes`, `qoder`, `qoder-cn`, `qoderwork`, `workbuddy`, `trae`, `trae-cn`, `openclaw`, `opencode`, `antigravity`, `antigravity-cli`, or `antigravity-desktop`. `grok` aliases `agents`. |
 | `--category <name>` | `core`, `automation`, `kingdee`, `meta`, `incoming`, or `auto`. |
 | `--name <name>` | Override installed skill directory name. |
 | `--path <subdir>` | Use a subdirectory inside a Git source. |

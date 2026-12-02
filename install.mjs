@@ -13,9 +13,10 @@
  */
 
 import { spawnSync } from "node:child_process";
-import { readdirSync, statSync, existsSync } from "node:fs";
+import { existsSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { listSourceSkills } from "./skills/meta/skill-installer/src/sync-links.mjs";
 
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const SKILLS_DIR = path.join(SCRIPT_DIR, "skills");
@@ -28,14 +29,19 @@ if (args.includes("--help") || args.includes("-h")) {
   process.exit(0);
 }
 
+const dryRun = args.includes("--dry-run");
+if (dryRun && args.includes("--apply")) {
+  console.error("--dry-run and --apply cannot be used together.");
+  process.exit(1);
+}
+
 if (args.includes("--list")) {
-  listSkills(resolveSourceRoot(args));
+  await listSkills(resolveSourceRoot(args));
   process.exit(0);
 }
 
 // Default to --apply (this is an installer, not a dry-run tool)
 // Unless --dry-run is explicitly passed
-const dryRun = args.includes("--dry-run");
 const bootstrapArgs = args.filter((a) => a !== "--dry-run");
 if (!dryRun) {
   bootstrapArgs.push("--apply");
@@ -55,33 +61,24 @@ function resolveSourceRoot(argv) {
   return path.resolve(process.env.AI_SKILLS_HOME || SKILLS_DIR);
 }
 
-function listSkills(skillsRoot) {
-  const skills = [];
-  for (const category of readdirSync(skillsRoot)) {
-    const catDir = path.join(skillsRoot, category);
-    if (!statSync(catDir).isDirectory() || category.startsWith(".")) continue;
-    for (const name of readdirSync(catDir)) {
-      const skillDir = path.join(catDir, name);
-      const skillMd = path.join(skillDir, "SKILL.md");
-      if (statSync(skillDir).isDirectory() && existsSync(skillMd)) {
-        const hasScripts =
-          existsSync(path.join(skillDir, "scripts")) ||
-          existsSync(path.join(skillDir, "bin"));
-        skills.push({ name, category, type: hasScripts ? "script" : "doc" });
-      }
-    }
+async function listSkills(skillsRoot) {
+  const skills = await listSourceSkills(skillsRoot);
+  const byDirectory = new Map();
+  for (const skill of skills) {
+    const directory = path.posix.dirname(skill);
+    const name = path.posix.basename(skill);
+    const skillDir = path.join(skillsRoot, skill);
+    const hasScripts = existsSync(path.join(skillDir, "scripts")) || existsSync(path.join(skillDir, "bin"));
+    const entries = byDirectory.get(directory) ?? [];
+    entries.push(hasScripts ? `${name} [script]` : name);
+    byDirectory.set(directory, entries);
   }
 
   console.log(`\nAvailable skills (${skills.length}):\n`);
-  const byCat = {};
-  for (const s of skills) {
-    (byCat[s.category] ??= []).push(s);
-  }
-  for (const [cat, list] of Object.entries(byCat).sort()) {
-    console.log(`  ${cat}/`);
-    for (const s of list.sort((a, b) => a.name.localeCompare(b.name))) {
-      const tag = s.type === "script" ? " [script]" : "";
-      console.log(`    ${s.name}${tag}`);
+  for (const [directory, entries] of byDirectory) {
+    console.log(`  ${directory}/`);
+    for (const entry of entries) {
+      console.log(`    ${entry}`);
     }
     console.log();
   }
@@ -97,8 +94,8 @@ Options:
   --source-root <path>
                      Skills source root (default: checkout skills/ or AI_SKILLS_HOME)
   --tool <name>      Install for a specific host tool; repeatable
-                     (claude, claude-code, codex, junie, agents, hermes,
-                      qoder, qoderwork, workbuddy, trae, openclaw, opencode,
+                     (claude, claude-code, codebuddy, codex, copilot, junie, agents,
+                      hermes, qoder, qoder-cn, qoderwork, workbuddy, trae, trae-cn, openclaw, opencode,
                       antigravity, antigravity-cli, agy, antigravity-desktop)
   --skill <name>     Install a specific skill; repeatable
   --list             List all available skills

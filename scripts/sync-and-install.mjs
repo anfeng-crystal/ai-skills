@@ -83,6 +83,7 @@ export function buildPlan(options) {
     command: process.execPath,
     args: [
       path.join(options.activeRoot, "install.mjs"),
+      "--skip-doctor",
       "--source-root",
       options.sourceRoot,
       "--home",

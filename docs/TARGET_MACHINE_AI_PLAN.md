@@ -12,7 +12,7 @@
 
 1. 先确认当前运行环境：macOS、Windows PowerShell、或 WSL Ubuntu 24。
 2. Windows native 与 WSL Ubuntu 是两个独立宿主，必须各自 clone、各自安装、各自迁移全局规则。
-3. WSL 不得使用 `/mnt/c/Users/...` 下的 Windows checkout；WSL 必须 clone 到 Linux home 下的 `~/AI/skills/active`。
+3. WSL 不得使用 `/mnt/c/Users/...` 下的 Windows checkout；WSL 必须 clone 到 Linux home 下的 `~/AI/ai-skills`。
 4. 如果目标规则文件已存在，必须先备份，再覆盖为本仓库的规范副本。
 5. 不迁移以下内容：
    - `~/.codex/auth.json`
@@ -34,26 +34,26 @@
 ### macOS and WSL Ubuntu
 
 ```bash
-mkdir -p ~/AI/skills
-if [ -d ~/AI/skills/active/.git ]; then
-  cd ~/AI/skills/active
+mkdir -p ~/AI
+if [ -e ~/AI/ai-skills/.git ]; then
+  cd ~/AI/ai-skills
   git pull --ff-only origin main
 else
-  git clone https://github.com/anfeng-crystal/ai-skills.git ~/AI/skills/active
-  cd ~/AI/skills/active
+  git clone https://github.com/anfeng-crystal/ai-skills.git ~/AI/ai-skills
+  cd ~/AI/ai-skills
 fi
 ```
 
 ### Windows 11 PowerShell
 
 ```powershell
-New-Item -ItemType Directory -Force "$env:USERPROFILE\AI\skills" | Out-Null
-if (Test-Path "$env:USERPROFILE\AI\skills\active\.git") {
-  Set-Location "$env:USERPROFILE\AI\skills\active"
+New-Item -ItemType Directory -Force "$env:USERPROFILE\AI" | Out-Null
+if (Test-Path "$env:USERPROFILE\AI\ai-skills\.git") {
+  Set-Location "$env:USERPROFILE\AI\ai-skills"
   git pull --ff-only origin main
 } else {
-  git clone https://github.com/anfeng-crystal/ai-skills.git "$env:USERPROFILE\AI\skills\active"
-  Set-Location "$env:USERPROFILE\AI\skills\active"
+  git clone https://github.com/anfeng-crystal/ai-skills.git "$env:USERPROFILE\AI\ai-skills"
+  Set-Location "$env:USERPROFILE\AI\ai-skills"
 }
 ```
 
@@ -69,7 +69,7 @@ Use the canonical files from this repository. Before copying, compare them with 
 ### macOS and WSL Ubuntu
 
 ```bash
-cd ~/AI/skills/active
+cd ~/AI/ai-skills
 ts="$(date +%Y%m%d-%H%M%S)"
 
 mkdir -p ~/.codex ~/.claude ~/.gemini
@@ -86,7 +86,7 @@ cp docs/global-rules/antigravity/GEMINI.md ~/.gemini/GEMINI.md
 ### Windows 11 PowerShell
 
 ```powershell
-Set-Location "$env:USERPROFILE\AI\skills\active"
+Set-Location "$env:USERPROFILE\AI\ai-skills"
 $ts = Get-Date -Format "yyyyMMdd-HHmmss"
 
 New-Item -ItemType Directory -Force "$env:USERPROFILE\.codex" | Out-Null
@@ -115,14 +115,14 @@ Pi also discovers the shared `~/.agents/skills` directory natively in the verifi
 ### macOS and WSL Ubuntu
 
 ```bash
-cd ~/AI/skills/active
+cd ~/AI/ai-skills
 node scripts/sync-and-install.mjs
 ```
 
 ### Windows 11 PowerShell
 
 ```powershell
-Set-Location "$env:USERPROFILE\AI\skills\active"
+Set-Location "$env:USERPROFILE\AI\ai-skills"
 node .\scripts\sync-and-install.mjs --home "$env:USERPROFILE"
 ```
 
@@ -145,19 +145,19 @@ Run the verification commands in the active repo.
 ### macOS and WSL Ubuntu
 
 ```bash
-cd ~/AI/skills/active
+cd ~/AI/ai-skills
 npm test
 node scripts/validate-cross-platform.mjs
-node scripts/doctor.mjs --source-root "$HOME/AI/skills/active" --home "$HOME"
+node scripts/doctor.mjs --source-root "$HOME/AI/ai-skills" --home "$HOME"
 ```
 
 ### Windows 11 PowerShell
 
 ```powershell
-Set-Location "$env:USERPROFILE\AI\skills\active"
+Set-Location "$env:USERPROFILE\AI\ai-skills"
 npm test
 node .\scripts\validate-cross-platform.mjs
-node .\scripts\doctor.mjs --source-root "$env:USERPROFILE\AI\skills\active" --home "$env:USERPROFILE"
+node .\scripts\doctor.mjs --source-root "$env:USERPROFILE\AI\ai-skills" --home "$env:USERPROFILE"
 ```
 
 Expected result:
@@ -188,10 +188,10 @@ If the target machine has problems after migration:
 ### macOS and WSL Ubuntu
 
 ```bash
-cd ~/AI/skills/active
+cd ~/AI/ai-skills
 git checkout <known-good-ref>
 node install.mjs
-node scripts/doctor.mjs --source-root "$HOME/AI/skills/active" --home "$HOME"
+node scripts/doctor.mjs --source-root "$HOME/AI/ai-skills" --home "$HOME"
 ```
 
 Restore backed-up global rules if needed:
@@ -205,10 +205,10 @@ cp ~/.gemini/GEMINI.md.backup-<timestamp> ~/.gemini/GEMINI.md
 ### Windows 11 PowerShell
 
 ```powershell
-Set-Location "$env:USERPROFILE\AI\skills\active"
+Set-Location "$env:USERPROFILE\AI\ai-skills"
 git checkout <known-good-ref>
 node .\install.mjs --home "$env:USERPROFILE"
-node .\scripts\doctor.mjs --source-root "$env:USERPROFILE\AI\skills\active" --home "$env:USERPROFILE"
+node .\scripts\doctor.mjs --source-root "$env:USERPROFILE\AI\ai-skills" --home "$env:USERPROFILE"
 ```
 
 Restore backed-up global rules if needed:

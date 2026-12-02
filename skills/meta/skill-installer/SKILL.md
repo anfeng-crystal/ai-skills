@@ -33,7 +33,7 @@ metadata:
 - `optional_host_unavailable`：默认全量审计中跳过，不阻塞。
 - `planned`、`ready_to_migrate`：核对待应用计划；既有授权覆盖精确目标与动作时继续，否则请求缺失授权。
 - `missing_skill`、`invalid_source`、`missing_target_root`、`target_exists`：路径/源未修好前阻塞对应对象及依赖操作。
-- `real_path_conflict`、`external_symlink_conflict`、`hermes_local_shadow_conflict`：阻塞对应对象及依赖操作；报告精确目标，不覆盖。旧 `active/skills` 托管软链接会规划为 `replace_link`。
+- `real_path_conflict`、`external_symlink_conflict`、`hermes_local_shadow_conflict`：阻塞对应对象及依赖操作；报告精确目标，不覆盖。旧托管布局或经核对仍指向同一 Skill 的旧源路径别名可规划为 `replace_link`。
 - `orphan_link`：全量同步中发现指向当前 source root 内部但目标已不存在的托管 symlink；`--apply` 时只删除该 symlink。
 - `needs_external_dir_config`：Hermes 需要配置或跳过。
 - `needs_review`：install 被归到 `incoming`；审核/分类前不分发。

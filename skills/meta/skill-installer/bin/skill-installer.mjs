@@ -335,7 +335,9 @@ Options:
   --source-root <path>   Source skills root. Defaults to AI_SKILLS_HOME, config, or the current source tree.
   --home <path>          Host home. Defaults to AI_HOST_HOME or $HOME.
   --skill <name>         Skill name or relative path. Can be repeated or comma-separated.
-  --tool <name>          codex, claude, claude-code, junie, agents, hermes, qoder, qoderwork, workbuddy, trae, openclaw, opencode, or antigravity.
+  --tool <name>          codex, claude, claude-code, codebuddy, copilot, junie, agents, hermes,
+                         qoder, qoder-cn, qoderwork, workbuddy, trae, trae-cn, openclaw, opencode,
+                         antigravity, antigravity-cli, or antigravity-desktop.
   --category <name>      core, automation, kingdee, meta, incoming, or auto (default).
   --name <name>          Override installed skill directory name.
   --path <subdir>        Use a subdirectory inside a Git source.
