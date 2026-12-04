@@ -9,7 +9,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 
 ENTRY = Path(__file__).resolve().parents[1] / "scripts" / "kingdee-dev.py"
@@ -19,6 +19,49 @@ spec.loader.exec_module(cli)
 
 
 class PlatformCliTests(unittest.TestCase):
+    def test_ego_recovers_only_from_session_preflight(self):
+        import runner
+        from contextlib import ExitStack
+        reply = {"step": "platform-action", "method": "loadData"}
+        with ExitStack() as stack:
+            stack.enter_context(patch.object(runner.environment, "selected", "dev"))
+            stack.enter_context(patch.object(runner, "dev_settings", return_value=({}, "https://dev.example.test", "123")))
+            stack.enter_context(patch.object(runner, "browser_executable", return_value="browser"))
+            stack.enter_context(patch.object(runner, "read_operation_routes", return_value={}))
+            cache = stack.enter_context(patch.object(runner, "browser_session_cache", return_value={"path": "private"}))
+            worker = stack.enter_context(patch.object(runner, "run_native_process"))
+            worker.side_effect = [(1, [{"step": "platform-session-required"}]), (0, [reply])]
+            self.assertEqual(runner.invoke("form-check", 10), [reply])
+            self.assertEqual(worker.call_count, 2)
+            cache.assert_called_once_with("https://dev.example.test", "123")
+            cache.reset_mock()
+            worker.side_effect = [(1, [{"step": "platform-action-response-missing"}])]
+            with self.assertRaises(ValueError):
+                runner.invoke("form-check", 10)
+            cache.assert_not_called()
+
+    def test_openapi_uses_existing_token_and_does_not_retry_permission_errors(self):
+        import openapi
+        config = {"meta": {"auth": {"type": "access_token"},
+                           "endpoints": {"getMetaFields": "https://dev.example.test/ierp/test"}}}
+        with patch.object(openapi, "dev_settings", return_value=(config, "https://dev.example.test", "123")), \
+             patch.dict(os.environ, {"KINGDEE_DEV_OPENAPI_ACCESS_TOKEN": "configured"}, clear=True), \
+             patch("requests.Session") as session:
+            client = session.return_value.__enter__.return_value
+            client.post.return_value = Mock(status_code=200, ok=True)
+            client.post.return_value.json.return_value = {
+                "status": True, "data": {"code": 200, "form": {"formId": "target"}, "entityFields": [{}]},
+            }
+            self.assertEqual(openapi.get_meta_fields("target")["entityFields"], 1)
+            self.assertEqual(client.post.call_count, 1)
+            self.assertEqual(client.post.call_args.kwargs["headers"], {"access_token": "configured"})
+            client.post.reset_mock()
+            client.post.return_value = Mock(status_code=403, ok=False)
+            client.post.return_value.json.return_value = {"status": False, "code": "DENIED"}
+            with self.assertRaisesRegex(ValueError, "HTTP 403"):
+                openapi.get_meta_fields("target")
+            self.assertEqual(client.post.call_count, 1)
+
     def test_list_binding_uses_entity_app_and_its_own_menu(self):
         from operation_routes import list_routes
         entities = {"flow": ("iscb", "iscb"), "template": ("bos", "cts")}

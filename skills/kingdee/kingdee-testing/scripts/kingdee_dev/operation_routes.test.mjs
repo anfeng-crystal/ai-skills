@@ -66,6 +66,8 @@ function setup() {
         this.rememberList = rememberNativeList;
         this.rememberGrid = rememberNativeGrid;
         this.openList = openList;
+        this.nativePicker = nativePicker;
+        this.load = id => action(id, "", "loadData");
         this.navigate = navigateNativePage;
         this.close = id => action(id, "", "close");
     `, scope);
@@ -81,6 +83,16 @@ test("the correct list button reaches the DEV form transport with its native ope
     assert.equal(body.get("appId"), "iscb");
     assert.deepEqual(JSON.parse(body.get("params"))[0].args, ["data_copy_guide2", "data_copy_guide"]);
     assert.equal(events[0].owner, "isc_data_copy");
+});
+
+test("an F7 list is loaded through the bound entity's native application", async () => {
+    const { nativePicker, load, requests } = setup();
+    const descriptor = { formId: "bos_treelistf7", pageId: "choice", billFormId: "isc_data_copy" };
+    const allowed = ["bos_treelistf7"];
+    assert.throws(() => nativePicker([descriptor], allowed, "different", "outer"), /选择器实际绑定 isc_data_copy/);
+    const id = nativePicker([descriptor], allowed, "isc_data_copy", "outer");
+    await load(id);
+    assert.equal(new URLSearchParams(requests[0].body).get("appId"), "iscb");
 });
 
 test("a native tree list opens with its bill entity and checks the server grid before actions", async () => {

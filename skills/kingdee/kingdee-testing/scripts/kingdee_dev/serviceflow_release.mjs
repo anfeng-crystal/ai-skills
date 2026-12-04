@@ -2,8 +2,7 @@ const flowListRoot = '[data-form-id="isc_service_flow_tree"]';
 const flowReleaseConfirm = 'loc=css:a[title="Enter"]';
 
 async function openServiceFlowHome() {
-    await page.goto(origin + "/ierp/?formId=pc_main_console", { timeout: remaining(30000) });
-    await verifyNativeAccount();
+    await openAuthenticatedBrowserPage(page, origin + "/ierp/?formId=pc_main_console", remaining(30000));
     const quick = await page.waitForSelector('text="服务流程"', { timeout: remaining(2200) }).then(() => true, () => false);
     if (quick) {
         await page.click('text="服务流程"', { label: "打开服务流程" });

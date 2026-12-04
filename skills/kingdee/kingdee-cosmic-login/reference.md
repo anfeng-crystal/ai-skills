@@ -38,7 +38,11 @@
 
 CLI 保留 `SESSION_VALID=True/False`，退出码分别为 `0/1`；原始 Cookie/CSRF 不回显。
 
-### CLI 用法
+### CLI 会话复用
+
+登录 CLI 和苍穹平台 DTS 共用私有会话目录。可用 `KINGDEE_CLI_SESSION_DIR` 指定位置，同一个会话按站点、数据中心和账号匹配。CLI 用平台表单接口校验用户和数据中心，再使用会话。明确过期或没有会话才会登录，目标不匹配或网络异常时返回错误。用 `-` 作为密码参数可避免在命令行传密码，必须重新登录时从 `KINGDEE_CLI_PASSWORD` 读取。需要图形验证码时沿用平台挑战及 `KINGDEE_CAPTCHA_PYTHON` 指定的 OCR 解释器。单独调用 `auto_login()` 如需启用同样的流程，传 `reuse_cli_session=True`。
+
+## CLI 用法
 
 ```bash
 python cosmic_login.py <url>                         # 列出数据中心

@@ -34,7 +34,7 @@ async function saveAndCloseServiceFlow(id, owner) {
     const business = findObject(result, item => item.formId === "isc_biz_message" && typeof item.pageId === "string");
     if (business) {
         try {
-            const detail = await action(business.pageId, "", "loadData");
+            const detail = await action(form(result, "isc_biz_message"), "", "loadData");
             if (JSON.stringify(detail).includes("流程重复引入了相同资源")) {
                 throw new Error("DEV 拒绝保存，流程重复引入了相同资源");
             }
@@ -224,7 +224,7 @@ async function submitServiceFlowParameters(started) {
         const message = findObject(result, item => item.formId === "isc_biz_message" && typeof item.pageId === "string");
         if (message) {
             try {
-                const detail = await action(message.pageId, "", "loadData");
+                const detail = await action(form(result, "isc_biz_message"), "", "loadData");
                 const mismatched = JSON.stringify(detail).includes("参数类型不匹配");
                 throw new Error(mismatched ? "DEV 拒绝执行，参数类型不匹配" : "DEV 返回业务提示，未确认服务流程执行");
             } finally {

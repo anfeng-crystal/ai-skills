@@ -12,12 +12,13 @@ from environment import PROJECT_ROOT
 from database import SKILL_ROOT, dev_settings, production_platform_settings, metadata_state
 import environment
 from operation_routes import read_operation_routes
+from platform_auth import BROWSER_SESSION_SCRIPT, browser_session_cache
 from packages import canonical
 from contextlib import closing
 from time import monotonic, sleep
 
 NATIVE = Path(__file__).with_name("native.mjs")
-NATIVE_PARTS = (NATIVE.with_name("operation_routes.mjs"), NATIVE.with_name("serviceflow_release.mjs"), NATIVE, NATIVE.with_name("printing.mjs"), NATIVE.with_name("features.mjs"),
+NATIVE_PARTS = (BROWSER_SESSION_SCRIPT, NATIVE.with_name("operation_routes.mjs"), NATIVE.with_name("serviceflow_release.mjs"), NATIVE, NATIVE.with_name("printing.mjs"), NATIVE.with_name("features.mjs"),
                 NATIVE.with_name("templates.mjs"), NATIVE.with_name("fixtures.mjs"),
                 NATIVE.with_name("serviceflows.mjs"), NATIVE.with_name("valuerules.mjs"),
                 NATIVE.with_name("integrationobjects.mjs"), NATIVE.with_name("dataintegration.mjs"),
@@ -56,8 +57,20 @@ def invoke(mode, timeout, **data):
     routes = read_operation_routes(data.get("context", {}))
     payload = {"origin": origin, "account": account, "mode": mode, "timeout": timeout,
                "operationRoutes": routes, **data}
-    script = "const input = " + json.dumps(payload, ensure_ascii=True) + ";\n" + "\n".join(
-        part.read_text(encoding="utf-8") for part in NATIVE_PARTS)
+    native_script = "\n".join(part.read_text(encoding="utf-8") for part in NATIVE_PARTS)
+    status, events = run_native_process(executable, payload, native_script)
+    if status and [event.get("step") for event in events] == ["platform-session-required"]:
+        payload["browserSession"] = browser_session_cache(origin, account)
+        status, events = run_native_process(executable, payload, native_script)
+    if status:
+        raise ValueError(f"{environment.selected.upper()} 平台动作未确认完成。请按已输出的步骤和 TraceId 核对状态，再决定是否重试")
+    if not events:
+        raise ValueError("DEV 平台未返回可验证的动作结果")
+    return events
+
+
+def run_native_process(executable, payload, native_script):
+    script = "const input = " + json.dumps(payload, ensure_ascii=True) + ";\n" + native_script
     events = []
     with subprocess.Popen([executable, "nodejs"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                           stderr=subprocess.STDOUT, text=True, encoding="utf-8") as process:
@@ -70,11 +83,7 @@ def invoke(mode, timeout, **data):
                 event = json.loads(line.removeprefix("DEVCLI "))
                 events.append(event)
                 print(json.dumps(event, ensure_ascii=False), flush=True)
-        if process.wait():
-            raise ValueError(f"{environment.selected.upper()} 平台动作未确认完成。请按已输出的步骤和 TraceId 核对状态，再决定是否重试")
-    if not events:
-        raise ValueError("DEV 平台未返回可验证的动作结果")
-    return events
+        return process.wait(), events
 
 
 def monitor_logs(args):

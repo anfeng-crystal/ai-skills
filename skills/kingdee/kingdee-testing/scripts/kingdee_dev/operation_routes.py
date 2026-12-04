@@ -16,12 +16,13 @@ NATIVE_OWNERS = {
 
 NATIVE_CHILDREN = {
     "bd_ksql_result_grid", "bos_copyprinttpl", "bos_devp_asynimportpage", "bos_devp_exportsource",
-    "bos_devp_importpage", "bos_devportal_bizapplist", "bos_devportal_bizpagelist", "bos_exportdataprogress",
+    "bos_devp_importpage", "bos_devp_importpagemsg", "bos_devportal_bizapplist", "bos_devportal_bizpagelist", "bos_exportdataprogress",
     "bos_importing", "bos_importstart", "bos_printpreview", "bos_selecttemplate", "bos_templatetreelistf7",
-    "bos_treelistf7", "bos_usertreelistf7", "ide_largertextedit", "ide_unit_test_detail", "isc_api_test",
+    "bos_treelistf7", "bos_usertreelistf7", "bos_user", "bos_entityobject", "ide_largertextedit", "ide_unit_test_detail", "isc_api_test",
     "isc_biz_message", "isc_common_scriptv2", "isc_data_source", "isc_database_link_chose", "isc_database_link_webapi",
-    "isc_dc_guide", "isc_diff_comp", "isc_export_progress", "isc_job_executor", "isc_script_editorv2",
-    "isc_sf_manual_params", "isc_sql_editor", "isc_val_conver_rule_test", "isc_webapi_test", "sch_detecttask",
+    "isc_dc_guide", "isc_data_copy_guide", "isc_trigger_guide", "isc_diff_comp", "isc_export_progress", "isc_job_executor", "isc_script_editorv2",
+    "isc_sf_manual_params", "isc_sql_editor", "isc_swagger_oper_select", "isc_val_conver_rule_test", "isc_webapi_test",
+    "isc_type_simple_value", "isc_type_complex_value", "isc_type_enum", "sch_detecttask",
     "sch_taskdefine", "wf_model",
 }
 IDENTIFIER = re.compile(r"[A-Za-z0-9_]+")

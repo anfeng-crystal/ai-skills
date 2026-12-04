@@ -31,7 +31,7 @@ async function assignWebApiCategory() {
         selDatas: context.records.map(record => [record.id, record.code, null, null]),
         isClientNewRow: false, clientNewRows: "" } };
     const reply = await action(list, "toolbarap", "itemClick", ["modify_category", "modify_category"], [selected, []]);
-    const picker = form(reply, "bos_templatetreelistf7");
+    const picker = nativePicker(reply, ["bos_templatetreelistf7"], "isc_schema_category", list);
     const { grid, row } = await findWebApiCategory(picker, context.category);
     const choice = { billlistap: { row: row[0], fieldKey: "0", selRows: [row[0]],
         selDatas: [[context.category.id, context.category.code, row[grid.dataindex.name], null]],
@@ -48,8 +48,7 @@ async function findWebApiCategory(picker, category) {
     const pager = findObject(reply, item => Number.isInteger(item.pagecount) && Number.isInteger(item.pageindex));
     const pages = pager?.pagecount || 1;
     for (let index = 1; index <= pages; index += 1) {
-        const grid = findObject(reply, item => item.dataindex?.isc_schema_category_id != null && Array.isArray(item.rows));
-        if (!grid) break;
+        const grid = rememberNativeGrid(picker, "isc_schema_category", reply);
         const matches = grid.rows.filter(row => row[grid.dataindex.number] === category.code &&
             String(row[grid.dataindex.isc_schema_category_id]) === category.id);
         if (matches.length === 1) return { grid, row: matches[0] };

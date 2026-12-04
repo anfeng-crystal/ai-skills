@@ -102,7 +102,8 @@ async function authenticate() {
     const listEntity = customApi ? context.entity : mode.startsWith("webapi-category-") ? "isc_schema_category" : "isc_apic_webapi";
     const start = webapiList ? nativeListUrl(listEntity) : origin + "/ierp/?formId=" + (developerPortal ? "pc_devportal_main" : "pc_main_console");
     const ready = "bos_devportal_bizapplist";
-    await navigateNativePage(start, { timeout: remaining(30000) });
+    nativePageOwners.clear();
+    await openAuthenticatedBrowserPage(page, start, remaining(30000));
     const selector = `[data-form-id="${ready}"][data-page-id]`;
     if (developerPortal) {
         try {
@@ -113,23 +114,10 @@ async function authenticate() {
             throw error;
         }
     }
-    await verifyNativeAccount();
     await page.cdp("Network.enable", { maxPostDataSize: 12000 });
     await page.events();
     return !developerPortal ? null : rememberNativePage(await page.evaluate(selector =>
         document.querySelector(selector)?.getAttribute("data-page-id"), selector), ready);
-}
-
-async function verifyNativeAccount() {
-    const location = new URL(await page.url());
-    if (location.origin !== origin) throw new Error("平台会话未加载指定站点");
-    if (location.pathname.endsWith("/login.html")) throw new Error("当前浏览器没有可复用的苍穹登录会话");
-    const response = await page.fetch("/ierp/api/login/getUserLanguage.do", { timeout: remaining() });
-    const body = typeof response.body === "string" ? response.body : JSON.stringify(response.body);
-    const account = body.match(/"accountId"\s*:\s*"?([0-9]+)"?/)?.[1];
-    const user = body.match(/"userId"\s*:\s*"?([1-9][0-9]*)"?/)?.[1];
-    if (!response.ok || !user) throw new Error("当前浏览器没有可复用的苍穹登录会话");
-    if (account !== input.account) throw new Error("已登录的苍穹数据中心与所选配置不符");
 }
 
 async function openDevPortalPageList(portalId) {
@@ -334,7 +322,7 @@ async function finishImport(progressId) {
         if (progress === 100) {
             const report = findObject(result, item => item.formId === "bos_devp_importpagemsg");
             if (!report || typeof report.pageId !== "string") throw new Error("平台完成轮询但未返回导入结果页");
-            const summary = await action(report.pageId, "", "loadData");
+            const summary = await action(form(result, "bos_devp_importpagemsg"), "", "loadData");
             const text = JSON.stringify(summary);
             const success = text.match(/成功[：:]\s*(\d+)\s*个文件/);
             const failed = text.match(/失败[：:]\s*(\d+)\s*个文件/);
@@ -483,7 +471,12 @@ try {
     }
     await task.finish({ keep: [] });
 } catch (err) {
-    console.log("DEVCLI " + JSON.stringify({ error: String(err.message).slice(0, 500) }));
+    if (err instanceof BrowserSessionRequired) {
+        step("platform-session-required");
+        process.exitCode = 75;
+    } else {
+        console.log("DEVCLI " + JSON.stringify({ error: String(err.message).slice(0, 500) }));
+        process.exitCode = 1;
+    }
     await task.finish({ keep: [] }).catch(() => {});
-    process.exitCode = 1;
 }

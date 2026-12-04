@@ -58,6 +58,20 @@ function form(result, code) {
     return rememberNativePage(id, code, false, descriptor.appId);
 }
 
+function nativePicker(result, allowed, entity, parent) {
+    const descriptors = new Map();
+    findObject(result, value => {
+        if (allowed.includes(value.formId) && typeof value.pageId === "string") descriptors.set(value.pageId, value);
+        return false;
+    });
+    if (descriptors.size !== 1) throw new Error(`平台未返回 ${entity} 的唯一选择器`);
+    const [descriptor] = descriptors.values();
+    const declared = descriptor.billFormId;
+    if (declared && declared !== entity) throw new Error(`选择器实际绑定 ${declared}，预期 ${entity}`);
+    return rememberNativePage(descriptor.pageId, entity, true,
+        descriptor.appId ?? nativePageOwners.get(parent)?.app);
+}
+
 async function rememberNativeList(selector, entity, formId) {
     await page.waitForFunction(({ selector, entity, formId }) => {
         const query = new URLSearchParams(location.search);
@@ -78,7 +92,7 @@ async function rememberNativeList(selector, entity, formId) {
 function rememberNativeGrid(id, entity, loaded) {
     const grid = findObject(loaded, item => item.dataindex?.[entity + "_id"] != null && Array.isArray(item.rows));
     if (!grid) throw new Error(`DEV 列表回显无法确认业务对象 ${entity}`);
-    rememberNativePage(id, entity, true);
+    rememberNativePage(id, entity, true, nativePageOwners.get(id)?.app);
     return grid;
 }
 

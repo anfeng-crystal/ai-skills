@@ -85,12 +85,12 @@ async function registerJUnitCase() {
     if (findObject(initial, item => item.k === "framechose")?.v !== "0") {
         throw new Error("DEV 用例编辑器未进入 Java JUnit 新增状态");
     }
-    const picker = form(await action(id, "txt_object", "click", [], [{}, []]), "bos_treelistf7");
+    const picker = nativePicker(await action(id, "txt_object", "click", [], [{}, []]), ["bos_treelistf7"], "bos_entityobject", id);
     await action(picker, "", "loadData");
     const searched = await action(picker, "filtercontainerap", "commonSearch",
         [[{ FieldName: ["number", "name"], Value: [context.object] }], [], "bos_entityobject"],
         [{ filtercontainerap: { triggerSearch: true } }, []]);
-    const grid = findObject(searched, item => item.dataindex?.bos_entityobject_id != null && Array.isArray(item.rows));
+    const grid = rememberNativeGrid(picker, "bos_entityobject", searched);
     const matches = grid?.rows.filter(row => row[grid.dataindex.number] === context.object) || [];
     if (matches.length !== 1) throw new Error("业务对象选择窗口未返回唯一目标");
     const row = matches[0];
@@ -115,12 +115,12 @@ async function registerJUnitCase() {
 }
 
 async function selectJUnitOwner(id) {
-    const picker = form(await action(id, "responsers", "click", [], [{}, []]), "bos_usertreelistf7");
+    const picker = nativePicker(await action(id, "responsers", "click", [], [{}, []]), ["bos_usertreelistf7"], "bos_user", id);
     await action(picker, "", "loadData");
     const result = await action(picker, "filtercontainerap", "commonSearch",
         [[{ FieldName: ["number"], Value: [context.owner.number] }], [], "bos_user"],
         [{ filtercontainerap: { triggerSearch: true } }, []]);
-    const grid = findObject(result, item => item.dataindex?.bos_user_id != null && Array.isArray(item.rows));
+    const grid = rememberNativeGrid(picker, "bos_user", result);
     const matches = grid?.rows.filter(row => row[grid.dataindex.number] === context.owner.number
         && String(row[grid.dataindex.bos_user_id]) === context.owner.id) || [];
     if (matches.length !== 1) throw new Error("负责人选择窗口未返回唯一目标");
@@ -209,7 +209,7 @@ async function loadWorkflow() {
     const pageId = await page.evaluate(() =>
         document.querySelector('[data-form-id="wf_model"]')?.getAttribute("data-page-id"));
     if (!pageId) throw new Error("DEV 流程设计表单没有加载");
-    const data = await action(pageId, "", "loadData");
+    const data = await action(rememberNativePage(pageId, "wf_model"), "", "loadData");
     if (!JSON.stringify(data).includes(code)) throw new Error("平台没有回显指定的流程模型");
     step("workflow-model-loaded", { code, bill });
 }
@@ -222,6 +222,6 @@ async function loadServiceFlow() {
     const pageId = await page.evaluate(() =>
         document.querySelector('[data-form-id="isc_service_flow"]')?.getAttribute("data-page-id"));
     if (!pageId) throw new Error("DEV 服务流程表单没有加载");
-    await action(pageId, "", "loadData");
+    await action(rememberNativePage(pageId, "isc_service_flow"), "", "loadData");
     step("service-flow-loaded", { code });
 }

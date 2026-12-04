@@ -7,15 +7,13 @@ function encodeRuleScript(source) {
 
 async function selectRuleReference(id, field, record, entity, controls = {}) {
     const opened = await action(id, field, "click", [], [controls, []]);
-    const selector = findObject(opened, item => ["bos_listf7", "bos_treelistf7"].includes(item.formId));
-    const picker = selector?.pageId;
-    if (!picker) throw new Error("未加载 DEV 选择器：" + field);
+    const picker = nativePicker(opened, ["bos_listf7", "bos_treelistf7", "bos_templatetreelistf7"], entity, id);
     await action(picker, "", "loadData");
     const result = await action(picker, "filtercontainerap", "commonSearch",
         [[{ FieldName: ["number", "name"], Value: [record.code] }], [], entity],
         [{ filtercontainerap: { triggerSearch: true } }, []]);
     const idColumn = entity + "_id";
-    const grid = findObject(result, item => item.dataindex?.[idColumn] != null && Array.isArray(item.rows));
+    const grid = rememberNativeGrid(picker, entity, result);
     const index = grid?.dataindex;
     const matches = grid?.rows.filter(row => row[index.number] === record.code
         && String(row[index[idColumn]]) === record.id);

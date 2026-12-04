@@ -1,4 +1,4 @@
-"""Independent, in-memory platform session for native DTS transport."""
+"""Reuse verified Cosmic CLI sessions and perform signed native form requests."""
 import base64
 import importlib.util
 import hashlib
@@ -12,20 +12,35 @@ import string
 import subprocess
 import tempfile
 import time
+from urllib.parse import urlsplit
 
 import requests
 
-from database import SKILL_ROOT
-from environment import PROJECT_ROOT
+SKILL_ROOT = Path(__file__).resolve().parent
 
 
 class SessionExpired(ValueError):
     pass
 
 
+def platform_base(url):
+    parsed = urlsplit(url.rstrip("/"))
+    if parsed.scheme not in {"http", "https"} or not parsed.hostname or parsed.username or parsed.password or parsed.query or parsed.fragment:
+        raise ValueError("苍穹平台地址无效")
+    return f"{parsed.scheme}://{parsed.netloc}{parsed.path or '/ierp'}"
+
+
+def session_target(url):
+    base = platform_base(url)
+    return base[:-5] if urlsplit(base).path == "/ierp" else base
+
+
 def cache_path(origin, account, username):
     key = hashlib.sha256((origin + "\0" + str(account) + "\0" + username).encode()).hexdigest()
-    return SKILL_ROOT.parents[2] / ".kingdee-cli-sessions" / (key + ".json")
+    repo_root = SKILL_ROOT.parents[2]
+    default = repo_root / ".kingdee-cli-sessions" if (repo_root / ".git").exists() else Path.home() / ".cache" / "kingdee-cli-sessions"
+    directory = Path(os.environ["KINGDEE_CLI_SESSION_DIR"]).expanduser() if os.environ.get("KINGDEE_CLI_SESSION_DIR") else default
+    return directory / (key + ".json")
 
 
 def save_session(path, session):
@@ -48,8 +63,10 @@ def save_session(path, session):
 def load_session(path):
     if not path.exists():
         return None
+    directory = path.parent.lstat()
     info = path.lstat()
-    if not stat.S_ISREG(info.st_mode) or info.st_mode & 0o077:
+    if (not stat.S_ISDIR(directory.st_mode) or directory.st_mode & 0o077 or
+            not stat.S_ISREG(info.st_mode) or info.st_mode & 0o077):
         raise ValueError("CLI 会话文件须为权限 600 的普通文件")
     session = requests.Session()
     session.headers.update({"User-Agent": "Mozilla/5.0", "ajax": "true"})
@@ -58,8 +75,8 @@ def load_session(path):
     return session
 
 
-def captcha_candidate(content):
-    interpreter = os.environ.get("KINGDEE_CAPTCHA_PYTHON") or str(PROJECT_ROOT / "monitor-tools" / ".venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python"))
+def captcha_candidate(content, project_root):
+    interpreter = os.environ.get("KINGDEE_CAPTCHA_PYTHON") or str(project_root / "monitor-tools" / ".venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python"))
     helper = SKILL_ROOT.parent / "kingdee-observability" / "scripts" / "monitor-captcha-ocr.py"
     if not Path(interpreter).is_file() or not helper.is_file():
         raise ValueError("未找到验证码 OCR 依赖；请配置 KINGDEE_CAPTCHA_PYTHON 并安装 kingdee-observability")
@@ -71,16 +88,16 @@ def captcha_candidate(content):
     return answer if result.returncode == 0 and re.fullmatch(r"[A-Za-z0-9]{4}", answer) else None
 
 
-def login(origin, account, username, password, *, allow_kick=False, attempts=4):
+def login(origin, account, username, password, *, project_root=None, allow_kick=False, attempts=4):
     """Authenticate using the target's own challenge; never cache session material."""
-    helper = SKILL_ROOT.parent / "kingdee-cosmic-login" / "cosmic_login.py"
+    helper = SKILL_ROOT / "cosmic_login.py"
     spec = importlib.util.spec_from_file_location("kingdee_dts_login_helper", helper)
     if not spec or not spec.loader:
         raise ValueError("缺少 kingdee-cosmic-login 密码加密模块")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     session = requests.Session()
-    base = origin.rstrip("/") + "/ierp"
+    base = platform_base(origin)
     session.headers.update({"User-Agent": "Mozilla/5.0", "ajax": "true"})
 
     def post(path, data):
@@ -110,9 +127,9 @@ def login(origin, account, username, password, *, allow_kick=False, attempts=4):
         challenge = post("/auth/verifyCode.do", {"phone": username, "v": secrets.token_hex(4), "language": "zh_CN"})
         try:
             image = challenge["content"]
-            if not image.startswith("data:image/") or len(image) > 1024 * 1024:
+            if not isinstance(image, str) or not image.startswith("data:image/") or len(image) > 1024 * 1024:
                 raise ValueError()
-            answer = captcha_candidate(base64.b64decode(image.split(",", 1)[1], validate=True))
+            answer = captcha_candidate(base64.b64decode(image.split(",", 1)[1], validate=True), project_root or Path.cwd())
             identifier = challenge["loginId"]
         except (KeyError, ValueError, TypeError):
             raise ValueError("平台验证码响应无效") from None
@@ -136,9 +153,10 @@ class FormSession:
 
     def __init__(self, session, origin, account):
         self.session = session
-        self.base = origin.rstrip("/") + "/ierp"
+        self.base = platform_base(origin)
         self.account = str(account)
         self.csrf = None
+        self.user_id = None
         self.timeout = 30
 
     def open(self, parameters):
@@ -157,6 +175,7 @@ class FormSession:
                 or not config.get("userId") or config.get("formId") != parameters.get("formId")
                 or not config.get("pageId")):
             raise ValueError("平台身份、数据中心或表单与配置不匹配")
+        self.user_id = str(config["userId"])
         self.csrf = response.headers.get("kd-csrf-token")
         if not self.csrf:
             raise ValueError("平台未返回表单会话 CSRF 信息")
@@ -183,28 +202,39 @@ class FormSession:
         return result
 
 
-def acquire(origin, account, username, password_provider, *, allow_kick=False):
+def acquire(origin, account, username, password_provider, *, allow_kick=False, project_root=None):
     """Validate an existing CLI session first; only confirmed expiry permits login."""
-    path = cache_path(origin, account, username)
+    current = reuse(origin, account, username)
+    if current is not None:
+        return current
+    password = password_provider()
+    if not password:
+        raise ValueError("未配置平台登录密码")
+    session = login(origin, account, username, password, allow_kick=allow_kick, project_root=project_root)
+    return cache_verified(origin, account, username, session)
+
+
+def reuse(origin, account, username):
+    path = cache_path(session_target(origin), account, username)
     cached = load_session(path)
     if cached is not None:
         current = FormSession(cached, origin, account)
         try:
-            current.open({"formId": "isc_service_flow_tree"})
+            current.open({"formId": "pc_main_console"})
             return current
         except SessionExpired:
             cached.close()
         except Exception:
             cached.close()
             raise
-    password = password_provider()
-    if not password:
-        raise ValueError("未配置平台登录密码")
-    session = login(origin, account, username, password, allow_kick=allow_kick)
+    return None
+
+
+def cache_verified(origin, account, username, session):
     current = FormSession(session, origin, account)
     try:
-        current.open({"formId": "isc_service_flow_tree"})
-        save_session(path, session)
+        current.open({"formId": "pc_main_console"})
+        save_session(cache_path(session_target(origin), account, username), session)
     except Exception:
         session.close()
         raise

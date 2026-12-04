@@ -67,7 +67,7 @@ function wizardSubview(response, stepKey, formId = "isc_data_copy_guide") {
     const child = findObject(response, item => item.formId === formId &&
         typeof item.pageId === "string" && item.pageId.startsWith(stepKey));
     if (!child) throw new Error("DEV 向导未返回子页面：" + stepKey);
-    return child.pageId;
+    return rememberNativePage(child.pageId, formId, false, child.appId);
 }
 
 async function finishWizardTrigger(wizard, response, trigger) {

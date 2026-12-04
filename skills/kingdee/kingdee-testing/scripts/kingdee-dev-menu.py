@@ -19,6 +19,9 @@ sys.path.insert(0, str(Path(__file__).resolve().with_name("kingdee_dev")))
 import environment
 from database import connect_database, database_errors, dev_settings
 from runner import browser_executable
+from platform_auth import BROWSER_SESSION_SCRIPT, browser_session_cache
+from operation_routes import read_entity_bindings
+from database import cursor as metadata_cursor
 
 BROWSER_SCRIPT = Path(__file__).with_suffix(".mjs")
 PAGE_MODES = {
@@ -164,10 +167,30 @@ def run_browser(plan, mode, menu=None):
     _, origin, account = dev_settings()
     executable = browser_executable()
     inputs = {"mode": mode, "plan": plan, "menu": menu, "base": f"{origin}/ierp/", "account": account}
-    script = f"const input = {json.dumps(inputs, ensure_ascii=True)};\n"
-    script += BROWSER_SCRIPT.read_text(encoding="utf-8")
-    result = subprocess.run([str(executable), "nodejs"], input=script, text=True, check=False)
-    return result.returncode
+    if mode == "refresh":
+        with metadata_cursor() as query:
+            binding = read_entity_bindings(query, {"bos_devportal_bizapplist"}).get("bos_devportal_bizapplist")
+        if not binding:
+            raise ValueError("开发平台应用列表没有已登记的应用路由")
+        inputs["portalApp"] = binding["app"]
+    source = BROWSER_SESSION_SCRIPT.read_text(encoding="utf-8") + "\n" + BROWSER_SCRIPT.read_text(encoding="utf-8")
+
+    def run():
+        script = f"const input = {json.dumps(inputs, ensure_ascii=True)};\n" + source
+        result = subprocess.run([str(executable), "nodejs"], input=script, text=True, capture_output=True, check=False)
+        missing = "KINGDEE_PLATFORM_SESSION_REQUIRED" in result.stdout.splitlines()
+        for line in result.stdout.splitlines():
+            if line != "KINGDEE_PLATFORM_SESSION_REQUIRED":
+                print(line)
+        if result.stderr and not missing:
+            print(result.stderr, file=sys.stderr, end="")
+        return result.returncode, missing
+
+    status, missing = run()
+    if status and missing:
+        inputs["browserSession"] = browser_session_cache(origin, account)
+        status, _ = run()
+    return status
 
 
 def matching_runtime(plan, target):
@@ -385,7 +408,11 @@ def execute(conn, args, plan):
         paths = matching_runtime(plan, target)
         if len(paths) != 1:
             raise ValueError(f"匹配的运行态菜单有 {len(paths)} 条，请用 --app、--parent 或 --name 定位")
-        return run_browser(plan, "open", paths[0])
+        menu = paths[0]
+        status = run_browser(plan, "open", menu)
+        if status == 0:
+            print("已从首页打开 " + " → ".join([plan["app"]["name"], *menu["path"]]))
+        return status
     return 0
 
 

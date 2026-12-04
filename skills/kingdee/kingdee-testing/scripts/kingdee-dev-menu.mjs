@@ -10,11 +10,7 @@ const editor = modal + ":has(#menuname)";
 const picker = modal + ':has([title="通用表单选择"])';
 
 async function openEntry(page, formId) {
-    await page.goto(base + "?formId=" + formId);
-    const response = await page.fetch(new URL("api/login/getUserLanguage.do", base).pathname, { timeout });
-    const body = typeof response.body === "string" ? response.body : JSON.stringify(response.body);
-    const account = body?.match(/"accountId"\s*:\s*"?([0-9]+)"?/)?.[1];
-    if (!response.ok || account !== input.account) throw new Error("菜单会话的数据中心与 DEV 配置不符");
+    await openAuthenticatedBrowserPage(page, base + "?formId=" + encodeURIComponent(formId), timeout);
 }
 
 async function refreshCache(page) {
@@ -27,7 +23,7 @@ async function refreshCache(page) {
     const endpoint = new URL("form/batchInvokeAction.do", base).pathname;
     const confirmId = "cleanappcache";
     async function invoke(key, methodName, args, postData) {
-        const body = new URLSearchParams({ pageId, appId: "bos", params: JSON.stringify([{ key, methodName, args, postData }]) });
+        const body = new URLSearchParams({ pageId, appId: input.portalApp, params: JSON.stringify([{ key, methodName, args, postData }]) });
         const response = await page.fetch(endpoint, {
             method: "POST",
             headers: { "content-type": "application/x-www-form-urlencoded; charset=UTF-8", "x-requested-with": "XMLHttpRequest" },
@@ -51,7 +47,7 @@ async function refreshCache(page) {
 
 async function clickVisible(page, locator, label) {
     await page.waitForSelector(locator, { state: "visible", timeout });
-    await page.click(locator, { label });
+    return page.click(locator, { label });
 }
 
 async function treeNode(page, tree, pathNames) {
@@ -166,16 +162,25 @@ async function openMenu(page) {
     await openEntry(page, "pc_main_console");
     await clickVisible(page, css('.kd-cq-homepage-tab-item .kd-cq-homepage-tab-item-text:text-is("应用")'), "切换到首页应用目录");
     const appCard = '.kd-cq-application-center div[draggable="false"] > div > div:first-child';
-    await clickVisible(page, css(appCard + ":text-is(" + literal(app.name) + ")"), "打开目标应用卡片");
+    const popup = page.waitForEvent("popup", { timeout: 3500 }).catch(() => null);
+    const receipt = await clickVisible(page, css(appCard + ":text-is(" + literal(app.name) + ")"), "打开目标应用卡片");
+    const opened = await popup;
+    if (receipt?.popups?.length > 1) throw new Error("打开应用时出现多个浏览器标签页");
+    const popupLabel = receipt?.popups?.[0]?.label;
+    const destination = opened ?? (popupLabel ? task.page(popupLabel) : page);
     const nav = '#navigationbar[data-page-id^=' + literal(app.code + "root") + ']';
-    await page.waitForSelector(css(nav), { state: "visible", timeout });
+    await destination.waitForSelector(css(nav), { state: "visible", timeout });
+    if (!await verifiedBrowserUser(destination, new URL(base).origin, input.account, timeout)) {
+        throw new Error("应用标签页未继承已验证的苍穹会话");
+    }
     for (const [index, name] of path.entries()) {
         const scope = index === 0 ? nav + ' .kd-cq-treemenu-first-level' : '.kd-cq-treemenu-popper';
         const locator = css(scope + ' span:text-is(' + literal(name) + ')');
-        await clickVisible(page, locator, index + 1 === path.length ? "打开定位到的测试页面" : "展开定位到的父菜单");
+        await clickVisible(destination, locator, index + 1 === path.length ? "打开定位到的测试页面" : "展开定位到的父菜单");
     }
-    await page.waitForFunction(prefix => [...document.querySelectorAll("[data-page-id]")]
+    await destination.waitForFunction(prefix => [...document.querySelectorAll("[data-page-id]")]
         .some(node => node.dataset.pageId.startsWith(prefix) && node.getClientRects().length), id + "root", { timeout });
+    return destination;
 }
 
 const task = await taskSpace("苍穹 DEV 测试菜单 " + form.code + " " + Date.now());
@@ -185,9 +190,8 @@ try {
         await refreshCache(page);
         await task.finish({ keep: [] });
     } else if (mode === "open") {
-        await openMenu(page);
-        console.log("已从首页打开 " + [app.name, ...menu.path].join(" → ") + "（菜单 ID " + menu.id + "）");
-        await task.finish({ keep: [page.label] });
+        const destination = await openMenu(page);
+        await task.finish({ keep: [destination.label] });
     } else {
         await prepareMenu(page);
         if (mode === "preview") {
@@ -200,7 +204,13 @@ try {
         }
     }
 } catch (error) {
-    console.error(error.message);
-    console.error("浏览器停在当前步骤，可检查 DEV 测试菜单任务空间。");
-    process.exitCode = 1;
+    if (error instanceof BrowserSessionRequired) {
+        console.log("KINGDEE_PLATFORM_SESSION_REQUIRED");
+        process.exitCode = 75;
+        await task.finish({ keep: [] }).catch(() => {});
+    } else {
+        console.error(error.message);
+        console.error("浏览器停在当前步骤，可检查 DEV 测试菜单任务空间。");
+        process.exitCode = 1;
+    }
 }

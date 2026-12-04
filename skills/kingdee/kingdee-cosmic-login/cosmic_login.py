@@ -169,7 +169,7 @@ def list_datacenters(base_url: str, timeout: int = 15) -> list:
 
 def login(base_url: str, username: str, password: str,
           account_id: str, language: str = "zh_CN",
-          timeout: int = 15) -> dict:
+          timeout: int = 15, *, session=None) -> dict:
     """
     完整登录流程: getPublicKey → RSA加密 → yzjlogin
 
@@ -184,7 +184,7 @@ def login(base_url: str, username: str, password: str,
         }
     """
     base_url = base_url.rstrip("/")
-    session = requests.Session()
+    session = session if session is not None else requests.Session()
     session.headers.update({
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
         "Accept": "application/json, text/plain, */*",
@@ -310,6 +310,10 @@ def login(base_url: str, username: str, password: str,
         pass
 
     if isinstance(login_json, dict):
+        if login_json.get("errorcode") in ("needVerification", "310", 310):
+            result["challenge"] = str(login_json["errorcode"])
+            result["error"] = "平台要求验证码" if result["challenge"] == "needVerification" else "账号已有其他设备会话"
+            return result
         if login_json.get("errorCode") or login_json.get("error"):
             result["error"] = login_json.get("message",
                                 login_json.get("errorMsg",
@@ -354,7 +358,7 @@ def login(base_url: str, username: str, password: str,
 
 
 def auto_login(base_url: str, username: str, password: str,
-               account_id: str = "", timeout: int = 15) -> dict:
+               account_id: str = "", timeout: int = 15, *, reuse_cli_session: bool = False) -> dict:
     """
     一步登录。account_id 留空时自动检测数据中心。
 
@@ -377,9 +381,40 @@ def auto_login(base_url: str, username: str, password: str,
             return {"success": False, "cookie": "", "csrf_token": "",
                     "error": "未获取到任何数据中心", "account_id": "", "datacenters": []}
 
-    result = login(base_url, username, password, account_id, timeout=timeout)
+    if reuse_cli_session:
+        result = _login_reusing_cli_session(base_url, username, password, account_id, timeout)
+    else:
+        result = login(base_url, username, password, account_id, timeout=timeout)
     result["datacenters"] = []
     return result
+
+
+def _login_reusing_cli_session(base_url, username, password, account_id, timeout):
+    from platform_session import cache_verified, login as login_with_captcha, reuse
+
+    def status(current, reused):
+        with current.session:
+            return {"success": True, "cookie": "; ".join(f"{cookie.name}={cookie.value}" for cookie in current.session.cookies),
+                    "csrf_token": current.csrf, "account_id": current.account, "user_id": current.user_id,
+                    "session_reused": reused, "error": ""}
+
+    try:
+        cached = reuse(base_url, account_id, username)
+        if cached is not None:
+            return status(cached, True)
+        if not password:
+            raise ValueError("没有可用 CLI 会话，请配置 KINGDEE_CLI_PASSWORD 或提供密码")
+        with requests.Session() as session:
+            result = login(base_url, username, password, account_id, timeout=timeout, session=session)
+            if result.get("success"):
+                return status(cache_verified(base_url, account_id, username, session), False)
+        if result.get("challenge") == "needVerification":
+            session = login_with_captcha(base_url, account_id, username, password)
+            return status(cache_verified(base_url, account_id, username, session), False)
+        return result
+    except (OSError, ValueError, RuntimeError) as error:
+        message = "无法安全验证平台会话" if isinstance(error, requests.RequestException) else str(error)
+        return {"success": False, "cookie": "", "csrf_token": "", "account_id": account_id, "error": message}
 
 
 def check_session(base_url: str, cookie: str, csrf_token: str = "",
@@ -422,6 +457,8 @@ def _login_output_lines(result: dict) -> list[str]:
         ]
         if result.get("user_id"):
             lines.append(f"USER_ID={result['user_id']}")
+        if "session_reused" in result:
+            lines.append(f"SESSION_REUSED={result['session_reused']}")
         return lines
 
     lines = [f"LOGIN_FAILED: {result.get('error', '登录失败')}"]
@@ -486,10 +523,13 @@ def main():
 
     # 登录
     username = sys.argv[2]
-    password = sys.argv[3]
+    if len(sys.argv) < 4:
+        print("LOGIN_FAILED: 请提供密码，或用 - 优先复用已有 CLI 会话")
+        sys.exit(1)
+    password = (os.environ.get("KINGDEE_CLI_PASSWORD") or "") if sys.argv[3] == "-" else sys.argv[3]
     dc_id = sys.argv[4] if len(sys.argv) >= 5 else ""
 
-    result = auto_login(url, username, password, dc_id)
+    result = auto_login(url, username, password, dc_id, reuse_cli_session=True)
     for line in _login_output_lines(result):
         print(line)
     if not result.get("success"):

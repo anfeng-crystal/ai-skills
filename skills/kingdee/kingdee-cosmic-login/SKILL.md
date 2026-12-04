@@ -25,7 +25,7 @@ metadata:
 
 - 环境由当前任务决定；目标是 prod 时可使用任务相关的生产凭据，鉴权本身不改变业务数据。
 - 优先复用当前任务已提供或已配置的凭据和登录态；只有关键值无法发现时才询问。
-- 密码、Cookie、CSRF 和数据中心信息只在当前进程与下游任务间传递，默认不输出、不落盘、不写项目配置。
+- 登录 CLI 先核对同一站点、数据中心和账号的私有 CLI 会话。密码不写入会话文件，Cookie 只保存在限制权限的会话目录。CLI 不输出 Cookie 或 CSRF 原值。
 - 下游副作用由调用方的执行合同控制；本 skill 不额外禁止已获批的生产测试或写入。
 - `check` 的 `True` 仅命中现有 `userId` 兼容分支，成功认证含义仍需目标部署证据；HTTP 200、语言配置或非空文本不能证明会话有效。`False` 不单独证明过期，不据此自动重登；详见 `reference.md`。
 
@@ -35,10 +35,11 @@ metadata:
 3. 按模式运行。POSIX 使用 `python3`，Windows 使用 `py -3`：
    ```text
    <python> <skill-root>/cosmic_login.py <base_url>
+   <python> <skill-root>/cosmic_login.py <base_url> <username> - <datacenter_id>
    <python> <skill-root>/cosmic_login.py <base_url> <username> <password> [datacenter_id]
    <python> <skill-root>/cosmic_login.py --check <base_url> <cookie>
    ```
-4. CLI 解析 `LOGIN_SUCCESS`、`COOKIE_AVAILABLE`、`CSRF_TOKEN_AVAILABLE`、`ACCOUNT_ID`、`SESSION_VALID`，不再期待 `COOKIE=` 或 `CSRF_TOKEN=` 原值；下游需要会话材料时，在同一 Python 进程中调用 `auto_login()` 并直接传给下游工具。
+4. 用 `-` 时优先复用已有会话，缺少会话再读取 `KINGDEE_CLI_PASSWORD`。CLI 解析 `SESSION_REUSED`、`LOGIN_SUCCESS`、`COOKIE_AVAILABLE`、`CSRF_TOKEN_AVAILABLE`、`ACCOUNT_ID`、`SESSION_VALID`，不再期待 `COOKIE=` 或 `CSRF_TOKEN=` 原值；下游需要会话材料时，在同一 Python 进程中调用 `auto_login()` 并直接传给下游工具。
 5. 下游收到 403 时区分会话失效和账号缺少接口权限；会话失效才重新登录。
 
 ## 门禁与失败

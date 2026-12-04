@@ -47,7 +47,7 @@ async function parseWebApiDefinition(wizard, wizardForm) {
         const parsed = await action(wizard, "btnok", "click", [], [controls, []]);
         const selection = findObject(parsed, item => item.formId === "isc_swagger_oper_select" &&
             typeof item.pageId === "string");
-        if (selection) return await selectWebApiOperation(selection.pageId);
+        if (selection) return await selectWebApiOperation(form(parsed, "isc_swagger_oper_select"));
         form(parsed, "isc_apic_webapi");
         return parsed;
     } catch (error) {

@@ -1,5 +1,4 @@
 """Native ISC service flow DTS actions over a verified CLI session."""
-import os
 import re
 import secrets
 from time import time
@@ -9,7 +8,7 @@ import requests
 
 import environment
 from database import cursor, dev_settings, production_platform_settings
-from dts_session import acquire
+from platform_auth import acquire_platform
 from operation_routes import read_entity_bindings
 
 FLOW = "isc_service_flow"
@@ -61,13 +60,8 @@ class DtsTransport:
         self.params = menu_parameters()
         profile = production_platform_settings if environment.selected == "prod" else dev_settings
         _, self.origin, account = profile()
-        flag = f"KINGDEE_{environment.selected.upper()}_"
-        username = os.environ.get(flag + "USERNAME", "").strip()
-        if not username:
-            raise ValueError(f"请配置 {flag}USERNAME 以识别可复用会话")
         try:
-            self.client = acquire(self.origin, account, username, lambda: os.environ.get(flag + "PASSWORD"),
-                                  allow_kick=os.environ.get(flag + "ALLOW_SESSION_TAKEOVER") == "1")
+            self.client = acquire_platform(self.origin, account)
         except requests.RequestException:
             raise ValueError("平台登录或验证会话请求失败") from None
         self.client.timeout = timeout

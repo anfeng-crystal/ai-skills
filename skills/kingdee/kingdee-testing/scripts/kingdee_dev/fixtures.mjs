@@ -47,7 +47,7 @@ async function verifyTestPanelFixture() {
     await navigateNativePage(origin + "/ierp/?formId=" + encodeURIComponent(context.form) + "&pkId=" + encodeURIComponent(context.id));
     const selector = '[data-form-id="' + context.form + '"][data-page-id]';
     await page.waitForSelector("loc=css:" + selector, { state: "visible", timeout: remaining() });
-    const id = await page.evaluate(value => document.querySelector(value).getAttribute("data-page-id"), selector);
+    const id = rememberNativePage(await page.evaluate(value => document.querySelector(value).getAttribute("data-page-id"), selector), context.form);
     const loaded = await action(id, "", "loadData");
     const file = findObject(loaded, item => item.name === context.attachment.name &&
         item.attPkIdStr === context.attachment.id && typeof item.url === "string");
