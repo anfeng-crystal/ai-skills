@@ -300,9 +300,14 @@ async function openWebApiHistory() {
     const button = owner === "isc_apic_webapi" ? "baritemap2" : "show_history";
     const result = await invokeNativeToolbar(list, { owner, view: "list", operation: "show_history", button }, [selected, []]);
     const id = nativeFormId(result, "bos_list");
-    const loaded = await action(id, "", "loadData");
-    const grid = rememberNativeGrid(id, "isc_res_history", loaded);
-    return { id, grid };
+    rememberNativePage(id, "isc_res_history", true);
+    try {
+        const grid = rememberNativeGrid(id, "isc_res_history", await action(id, "", "loadData"));
+        return { id, grid };
+    } catch (error) {
+        nativePageOwners.delete(id);
+        throw error;
+    }
 }
 
 async function operateWebApiHistoryVersion(prefix = "webapi") {

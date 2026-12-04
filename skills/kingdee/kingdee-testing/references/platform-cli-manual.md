@@ -13,7 +13,8 @@ python scripts/kingdee-dev-menu.py --help
 ```
 
 - 用入口参数 `--env` 指定目标环境。DEV 支持以下原生开发操作，生产仅支持命令允许的限定只读查询。查询单据时，使用该环境的业务库映射。
-- 使用原生平台动作时，从 `PATH` 查找 `ego-browser`，也可以用 `KINGDEE_CLI_BROWSER` 指向可执行文件。使用运行机器上已登录目标 DEV 数据中心的会话。纯数据库回读无需浏览器。
+- 使用原生平台动作时，从 `PATH` 查找 `ego-browser`，也可以用 `KINGDEE_CLI_BROWSER` 指向可执行文件。使用运行机器上已登录目标 DEV 数据中心的会话。纯数据库回读和服务流程 DTS 传输无需浏览器。
+- 原生列表按同环境运行期元数据绑定表单、业务实体和应用。发送工具栏操作前，CLI 核对平台列表回显的实体内码列。若浏览器会话失效，先恢复已有会话再执行浏览器驱动的命令。
 
 用 `python scripts/kingdee-dev.py 命令 子命令 --help` 查看参数。下文的业务编码、时间和文件名均为示例，执行前替换成任务授权的对象。下载使用已有目录下的新文件名。元数据导出在 `--output` 和 `--discard` 中选择一项。
 
@@ -149,6 +150,11 @@ python scripts/kingdee-dev.py data-integration trigger-disable 新启动编码
 ```sh
 python scripts/kingdee-dev.py service-flow show 流程编码
 python scripts/kingdee-dev.py service-flow resources 流程编码
+python scripts/kingdee-dev.py --env prod service-flow export 流程编码 --output 生产原包.dts
+python scripts/kingdee-dev.py --env prod service-flow export 流程编码 --expect-dts 已核实的生产原包.dts --output 生产回读.dts
+python scripts/kingdee-dev.py --env dev service-flow import-dts 流程编码 候选.dts --parse-only
+python scripts/kingdee-dev.py --env dev service-flow import-dts 流程编码 候选.dts --replace
+python scripts/kingdee-dev.py --env dev service-flow import-results 流程编码 --task 导入批号
 python scripts/kingdee-dev.py service-flow copy 源流程编码 --target 新流程编码 --name '隔离流程'
 python scripts/kingdee-dev.py service-flow resource-add 新流程编码 --resources 资源.json
 python scripts/kingdee-dev.py service-flow update 新流程编码 --properties 属性.json
@@ -158,6 +164,8 @@ python scripts/kingdee-dev.py integration-tool convert-code --from curl --to isc
 ```
 
 原生复制生成独立停用草稿。资源追加、在指定别名前插入、替换，以及按别名单条或批量删除均已实测。使用 `resources` 按顺序回读引用。对于准备发布的隔离流程，先核对图、入参和资源。已发布且启用的人工流程可用 `run --input` 传 JSON 标量或数组。原生表达式使用 `--expressions`，同一个变量只用其中一种。用 `--expect-values` 校验实际实例快照。已有实例选 `wait`。
+
+服务流程原生 DTS 通过命令行 HTTP 会话在 DEV 导出、解析和导入，生产支持只读导出。先按目标环境配置 `KINGDEE_DEV_USERNAME` 或 `KINGDEE_PROD_USERNAME`，命令核对并优先复用同站点、数据中心和账号的已有 CLI 会话。没有可用会话时，从对应的 `KINGDEE_DEV_PASSWORD` 或 `KINGDEE_PROD_PASSWORD` 读取平台密码。图形验证码沿用 Monitor OCR，可用 `KINGDEE_CAPTCHA_PYTHON` 指定解释器。已有设备会话被服务端提示冲突时，只有明确获准才为当次命令设置对应的 `KINGDEE_DEV_ALLOW_SESSION_TAKEOVER=1` 或 `KINGDEE_PROD_ALLOW_SESSION_TAKEOVER=1`。会话材料放在 Git 忽略的私有目录。导出核对平台中的指定编码、内码和配置数据库中的设计态，再保留原包。若数据库与在线设计态不一致，可通过 `--expect-dts` 指定已核实的同环境原包。命令逐项比对主资源和全部引用，主流程的版本与修改时间除外。输出 `database_design_match` 和 `expected_dts_match` 记录两项校验，数据库不一致仍须排查。覆盖时先留存 DEV 原包。导入确认核对唯一主流程和关联引用，平台按关联规则新增缺少的引用并保留已有配置。成功后回读设计定义，发布另走 `release`。
 
 代码转换支持 Curl 与集成云脚本互转，`--prepare-test` 会打开原生脚本执行页并检查带入的脚本。
 

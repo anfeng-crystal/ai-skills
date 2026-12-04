@@ -9,20 +9,40 @@ async function navigateNativePage(target, options) {
     return options ? page.goto(target, options) : page.goto(target);
 }
 
-async function openList(entityCode) {
-    const target = origin + "/ierp/?formId=bos_templatetreelist&billFormId=" + encodeURIComponent(entityCode);
-    if (await page.url() !== target) await navigateNativePage(target, { timeout: remaining(30000) });
-    const selector = '[data-form-id="bos_templatetreelist"][data-page-id]';
-    return rememberNativeList(selector, entityCode);
+function nativeListUrl(entity, formId = input.operationRoutes[entity]?.binding?.form ?? "bos_templatetreelist", parameters = {}) {
+    if (![entity, formId].every(code => /^[A-Za-z0-9_]+$/.test(code))) {
+        throw new Error("列表表单或业务实体标识无效");
+    }
+    const query = new URLSearchParams(Object.entries(parameters).map(([key, value]) => [key, String(value)]));
+    query.set("formId", formId);
+    query.set("billFormId", entity);
+    query.set("type", "list");
+    return origin + "/ierp/?" + query;
 }
 
-function rememberNativePage(id, owner, list = false) {
+async function openList(entityCode, formId = input.operationRoutes[entityCode]?.binding?.form ?? "bos_templatetreelist", parameters) {
+    const target = nativeListUrl(entityCode, formId, parameters);
+    if (await page.url() !== target) await navigateNativePage(target, { timeout: remaining(30000) });
+    const selector = `[data-form-id="${formId}"][data-page-id]`;
+    const id = await rememberNativeList(selector, entityCode, formId);
+    try {
+        rememberNativeGrid(id, entityCode, await action(id, "", "loadData"));
+        return id;
+    } catch (error) {
+        nativePageOwners.delete(id);
+        throw error;
+    }
+}
+
+function rememberNativePage(id, owner, list = false, appHint) {
     if (!id || !owner) throw new Error("DEV 未返回可辨识的表单上下文");
+    const app = input.operationRoutes[owner]?.binding?.app ?? appHint ?? "bos";
+    if (!/^[A-Za-z0-9_]+$/.test(app)) throw new Error("平台返回无效的应用路由");
     const previous = nativePageOwners.get(id);
-    if (previous && (previous.owner !== owner || previous.list !== list)) {
+    if (previous && (previous.owner !== owner || previous.list !== list || previous.app !== app)) {
         throw new Error(`DEV 页面标识已关联 ${previous.owner}，无法重新关联 ${owner}`);
     }
-    nativePageOwners.set(id, { owner, list });
+    nativePageOwners.set(id, { owner, list, app });
     return id;
 }
 
@@ -33,25 +53,30 @@ function nativeFormId(result, code) {
 }
 
 function form(result, code) {
-    return rememberNativePage(nativeFormId(result, code), code);
+    const id = nativeFormId(result, code);
+    const descriptor = findObject(result, value => value.pageId === id && value.formId === code);
+    return rememberNativePage(id, code, false, descriptor.appId);
 }
 
-async function rememberNativeList(selector, entity) {
-    await page.waitForFunction(({ selector, entity }) =>
-        new URLSearchParams(location.search).get("billFormId") === entity && !!document.querySelector(selector),
-    { selector, entity }, { timeout: remaining(30000) });
+async function rememberNativeList(selector, entity, formId) {
+    await page.waitForFunction(({ selector, entity, formId }) => {
+        const query = new URLSearchParams(location.search);
+        return query.get("billFormId") === entity && (!formId || query.get("formId") === formId) &&
+            !!document.querySelector(selector);
+    }, { selector, entity, formId }, { timeout: remaining(30000) });
     const route = await page.evaluate(value => ({
         ids: [...new Set([...document.querySelectorAll(value)].map(node => node.getAttribute("data-page-id")))],
         entity: new URLSearchParams(location.search).get("billFormId"),
+        form: new URLSearchParams(location.search).get("formId"),
     }), selector);
     if (route.entity !== entity) throw new Error(`DEV 列表应加载 ${entity}，实际加载 ${route.entity || "未知"}`);
+    if (formId && route.form !== formId) throw new Error(`DEV 列表未加载配置的表单 ${formId}`);
     if (route.ids.length !== 1) throw new Error(`DEV 列表 ${entity} 未返回唯一的页面标识`);
     return rememberNativePage(route.ids[0], route.entity, true);
 }
 
 function rememberNativeGrid(id, entity, loaded) {
-    const grid = findObject(loaded, item => item.k === "billlistap" &&
-        item.data?.dataindex?.[entity + "_id"] != null && Array.isArray(item.data.rows))?.data;
+    const grid = findObject(loaded, item => item.dataindex?.[entity + "_id"] != null && Array.isArray(item.rows));
     if (!grid) throw new Error(`DEV 列表回显无法确认业务对象 ${entity}`);
     rememberNativePage(id, entity, true);
     return grid;
@@ -128,7 +153,7 @@ function verifyNativeToolbarRoute(pageId, method, control, args) {
 function verifyNativeOperationResolution(result, pageId, method, control, args, traceIds) {
     if (method !== "itemClick" && method !== "click") return;
     const containsError = message => typeof message === "string" && message.includes("操作未定义实现类");
-    const undefinedOperation = findObject(result, value => [value.msg, value.content, value.title].some(containsError)
+    const undefinedOperation = findObject(result, value => [value.msg, value.content, value.title, value.errorTitle].some(containsError)
         || value.a === "showErrMsg" && Array.isArray(value.p) && value.p.some(containsError));
     if (!undefinedOperation) return;
     const route = nativePageOwners.get(pageId);

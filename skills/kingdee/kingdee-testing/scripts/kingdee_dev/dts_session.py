@@ -1,0 +1,211 @@
+"""Independent, in-memory platform session for native DTS transport."""
+import base64
+import importlib.util
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import secrets
+import stat
+import string
+import subprocess
+import tempfile
+import time
+
+import requests
+
+from database import SKILL_ROOT
+from environment import PROJECT_ROOT
+
+
+class SessionExpired(ValueError):
+    pass
+
+
+def cache_path(origin, account, username):
+    key = hashlib.sha256((origin + "\0" + str(account) + "\0" + username).encode()).hexdigest()
+    return SKILL_ROOT.parents[2] / ".kingdee-cli-sessions" / (key + ".json")
+
+
+def save_session(path, session):
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    info = path.parent.lstat()
+    if not stat.S_ISDIR(info.st_mode) or info.st_mode & 0o077:
+        raise ValueError("CLI 会话目录权限须为 700")
+    cookies = [{"name": c.name, "value": c.value, "domain": c.domain, "path": c.path,
+                "secure": c.secure, "expires": c.expires} for c in session.cookies]
+    fd, name = tempfile.mkstemp(prefix=".session-", dir=path.parent)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as stream:
+            json.dump(cookies, stream)
+        os.replace(name, path)
+    finally:
+        if os.path.exists(name):
+            os.unlink(name)
+
+
+def load_session(path):
+    if not path.exists():
+        return None
+    info = path.lstat()
+    if not stat.S_ISREG(info.st_mode) or info.st_mode & 0o077:
+        raise ValueError("CLI 会话文件须为权限 600 的普通文件")
+    session = requests.Session()
+    session.headers.update({"User-Agent": "Mozilla/5.0", "ajax": "true"})
+    for cookie in json.loads(path.read_text(encoding="utf-8")):
+        session.cookies.set(**cookie)
+    return session
+
+
+def captcha_candidate(content):
+    interpreter = os.environ.get("KINGDEE_CAPTCHA_PYTHON") or str(PROJECT_ROOT / "monitor-tools" / ".venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python"))
+    helper = SKILL_ROOT.parent / "kingdee-observability" / "scripts" / "monitor-captcha-ocr.py"
+    if not Path(interpreter).is_file() or not helper.is_file():
+        raise ValueError("未找到验证码 OCR 依赖；请配置 KINGDEE_CAPTCHA_PYTHON 并安装 kingdee-observability")
+    with tempfile.TemporaryDirectory(prefix="kingdee-captcha-") as directory:
+        path = Path(directory) / "captcha.jpg"
+        path.write_bytes(content)
+        result = subprocess.run([interpreter, str(helper), str(path)], capture_output=True, text=True, timeout=30)
+    answer = result.stdout.strip()
+    return answer if result.returncode == 0 and re.fullmatch(r"[A-Za-z0-9]{4}", answer) else None
+
+
+def login(origin, account, username, password, *, allow_kick=False, attempts=4):
+    """Authenticate using the target's own challenge; never cache session material."""
+    helper = SKILL_ROOT.parent / "kingdee-cosmic-login" / "cosmic_login.py"
+    spec = importlib.util.spec_from_file_location("kingdee_dts_login_helper", helper)
+    if not spec or not spec.loader:
+        raise ValueError("缺少 kingdee-cosmic-login 密码加密模块")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    session = requests.Session()
+    base = origin.rstrip("/") + "/ierp"
+    session.headers.update({"User-Agent": "Mozilla/5.0", "ajax": "true"})
+
+    def post(path, data):
+        response = session.post(base + path, data=data, timeout=15, allow_redirects=False)
+        response.raise_for_status()
+        result = response.json()
+        if not isinstance(result, dict):
+            raise ValueError("平台登录响应格式无效")
+        return result
+
+    def submit(challenge, answer, random_code="", kick=False):
+        access = username + "".join(secrets.choice(string.ascii_letters + string.digits) for _ in range(5))
+        key = post("/auth/getPublicKey.do", {"accessKey": access, "language": "zh_CN", "accountId": account})
+        if key.get("success") is not True or not key.get("publicKey"):
+            raise ValueError("平台未返回有效登录公钥")
+        encrypted = module._encrypt_password(password, module._normalize_pem(key["publicKey"]))
+        data = {"type": "user", "userSourceType": "2", "accountId": account, "language": "zh_CN",
+                "useraccount": username, "password": encrypted, "accessKey": access,
+                "redirect": "index.html?formId=pc_main_console", "randomCode": random_code,
+                "isStandard": "true", "customDynamicCode": "", "loginType": "1",
+                "verifycode": answer, "loginid": challenge}
+        if kick:
+            data["isKickedOut"] = "1"
+        return post("/auth/yzjlogin.do", data)
+
+    for _ in range(attempts):
+        challenge = post("/auth/verifyCode.do", {"phone": username, "v": secrets.token_hex(4), "language": "zh_CN"})
+        try:
+            image = challenge["content"]
+            if not image.startswith("data:image/") or len(image) > 1024 * 1024:
+                raise ValueError()
+            answer = captcha_candidate(base64.b64decode(image.split(",", 1)[1], validate=True))
+            identifier = challenge["loginId"]
+        except (KeyError, ValueError, TypeError):
+            raise ValueError("平台验证码响应无效") from None
+        if not answer:
+            continue
+        result = submit(identifier, answer)
+        if str(result.get("errorcode")) == "310":
+            if not allow_kick:
+                raise ValueError("账号已在其他设备登录；需明确授权后才能挤下已有会话")
+            result = submit(identifier, answer, result.get("randomCode", ""), True)
+        code = str(result.get("errorcode", ""))
+        if code == "0" and session.cookies:
+            return session
+        if code != "1":
+            raise ValueError(f"平台登录未完成（错误码 {code[:40]}）")
+    raise ValueError("图形验证码未通过，已停止登录")
+
+
+class FormSession:
+    """Signed form transport using the session's CSRF token, kept in memory."""
+
+    def __init__(self, session, origin, account):
+        self.session = session
+        self.base = origin.rstrip("/") + "/ierp"
+        self.account = str(account)
+        self.csrf = None
+        self.timeout = 30
+
+    def open(self, parameters):
+        response = self.session.post(self.base + "/form/getConfig.do", data={"params": json.dumps(parameters)},
+                                     timeout=self.timeout, allow_redirects=False)
+        if response.status_code == 401:
+            raise SessionExpired("CLI 平台会话已失效")
+        if 300 <= response.status_code < 400:
+            raise ValueError("平台会话校验返回意外重定向")
+        response.raise_for_status()
+        config = response.json()
+        if (isinstance(config, dict) and config.get("success") is False and
+                str(config.get("error_code")) == "100" and "会话缓存丢失" in str(config.get("error_desc", ""))):
+            raise SessionExpired("CLI 平台会话已失效")
+        if (not isinstance(config, dict) or str(config.get("accountId")) != self.account
+                or not config.get("userId") or config.get("formId") != parameters.get("formId")
+                or not config.get("pageId")):
+            raise ValueError("平台身份、数据中心或表单与配置不匹配")
+        self.csrf = response.headers.get("kd-csrf-token")
+        if not self.csrf:
+            raise ValueError("平台未返回表单会话 CSRF 信息")
+        return config
+
+    def action(self, page_id, key, method, args=None, post_data=None, *, app_id="bos"):
+        if not self.csrf:
+            raise ValueError("表单会话尚未初始化")
+        params = json.dumps([{"key": key, "methodName": method, "args": args or [],
+                              "postData": post_data or []}], ensure_ascii=False, separators=(",", ":"))
+        timestamp = str(int(time.time() * 1000))
+        nonce = secrets.token_hex(16)
+        # The native server validates a SHA-256 digest of the first 300 UTF-16 code units.
+        prefix = params.encode("utf-16-le", "surrogatepass")[:600].decode("utf-16-le", "surrogatepass")
+        signature = hashlib.sha256((timestamp + self.csrf + nonce + prefix).encode("utf-8", "replace")).hexdigest() + nonce
+        response = self.session.post(self.base + "/form/batchInvokeAction.do", data={
+            "pageId": page_id, "appId": app_id, "params": params,
+        }, headers={"kd-csrf-token": self.csrf, "client-start-time": timestamp, "signature": signature},
+            timeout=self.timeout, allow_redirects=False)
+        response.raise_for_status()
+        result = response.json()
+        if not isinstance(result, list):
+            raise ValueError("平台拒绝表单动作或返回格式无效")
+        return result
+
+
+def acquire(origin, account, username, password_provider, *, allow_kick=False):
+    """Validate an existing CLI session first; only confirmed expiry permits login."""
+    path = cache_path(origin, account, username)
+    cached = load_session(path)
+    if cached is not None:
+        current = FormSession(cached, origin, account)
+        try:
+            current.open({"formId": "isc_service_flow_tree"})
+            return current
+        except SessionExpired:
+            cached.close()
+        except Exception:
+            cached.close()
+            raise
+    password = password_provider()
+    if not password:
+        raise ValueError("未配置平台登录密码")
+    session = login(origin, account, username, password, allow_kick=allow_kick)
+    current = FormSession(session, origin, account)
+    try:
+        current.open({"formId": "isc_service_flow_tree"})
+        save_session(path, session)
+    except Exception:
+        session.close()
+        raise
+    return current

@@ -9,14 +9,15 @@ import sys
 from xml.etree import ElementTree
 
 from environment import PROJECT_ROOT
-from database import SKILL_ROOT, dev_settings, metadata_state
+from database import SKILL_ROOT, dev_settings, production_platform_settings, metadata_state
+import environment
 from operation_routes import read_operation_routes
 from packages import canonical
 from contextlib import closing
 from time import monotonic, sleep
 
 NATIVE = Path(__file__).with_name("native.mjs")
-NATIVE_PARTS = (NATIVE.with_name("operation_routes.mjs"), NATIVE, NATIVE.with_name("printing.mjs"), NATIVE.with_name("features.mjs"),
+NATIVE_PARTS = (NATIVE.with_name("operation_routes.mjs"), NATIVE.with_name("serviceflow_release.mjs"), NATIVE, NATIVE.with_name("printing.mjs"), NATIVE.with_name("features.mjs"),
                 NATIVE.with_name("templates.mjs"), NATIVE.with_name("fixtures.mjs"),
                 NATIVE.with_name("serviceflows.mjs"), NATIVE.with_name("valuerules.mjs"),
                 NATIVE.with_name("integrationobjects.mjs"), NATIVE.with_name("dataintegration.mjs"),
@@ -41,8 +42,17 @@ def browser_executable():
 
 
 def invoke(mode, timeout, **data):
+    if environment.selected == "prod":
+        context = data.get("context", {})
+        allowed = mode == "service-flow-check" or (
+            mode == "service-flow-operation" and context.get("operation") in {"run", "release", "instances"}
+        ) or (mode == "integration-export" and context.get("entity") == "isc_apic_mservice")
+        if not allowed:
+            raise ValueError("生产平台不支持此动作")
+        _, origin, account = production_platform_settings()
+    else:
+        _, origin, account = dev_settings()
     executable = browser_executable()
-    _, origin, account = dev_settings()
     routes = read_operation_routes(data.get("context", {}))
     payload = {"origin": origin, "account": account, "mode": mode, "timeout": timeout,
                "operationRoutes": routes, **data}
@@ -61,7 +71,7 @@ def invoke(mode, timeout, **data):
                 events.append(event)
                 print(json.dumps(event, ensure_ascii=False), flush=True)
         if process.wait():
-            raise ValueError("DEV 平台动作未确认完成。请按已输出的步骤和 TraceId 核对状态，再决定是否重试")
+            raise ValueError(f"{environment.selected.upper()} 平台动作未确认完成。请按已输出的步骤和 TraceId 核对状态，再决定是否重试")
     if not events:
         raise ValueError("DEV 平台未返回可验证的动作结果")
     return events

@@ -176,27 +176,12 @@ async function linkServiceFlow() {
 
 async function operateServiceFlow() {
     const owner = "isc_service_flow";
-    const list = await openList(owner);
-    await page.waitForSelector('loc=css:[data-btn-key="start_flow"]', { state: "visible", timeout: remaining() });
-    const loaded = await action(list, "", "loadData");
-    const grid = findObject(loaded, item => Array.isArray(item.rows) && item.dataindex?.isc_service_flow_id != null);
-    const index = grid?.dataindex;
-    const matches = grid?.rows.filter(row =>
-        row[index.number] === context.code && String(row[index.isc_service_flow_id]) === context.id);
-    if (matches?.length !== 1) throw new Error("服务流程当前列表页没有匹配的唯一记录");
-    const [row] = matches;
-    const selection = { billlistap: {
-        fieldKey: "0", row: row[0], selRows: [row[0]],
-        selDatas: [[context.id, row[index.number], row[index.name], null]],
-        isClientNewRow: false, clientNewRows: "",
-    } };
-    const posted = [selection, []];
-    await action(list, "billlistap", "entryRowClick", [row[0], "__selectByCheckBox__"], posted);
+    const { list, selected } = await selectIntegrationListRow(owner, context);
+    const posted = [selected, []];
     const operations = {
         release: "release",
         run: "start_flow",
         instances: "view_flow_inst",
-        export: "export_flow",
         enable: "enable",
         disable: "disable",
     };
@@ -210,10 +195,6 @@ async function operateServiceFlow() {
     } else if (context.operation === "instances") {
         const instances = form(result, "bos_list");
         await action(instances, "", "loadData");
-    } else if (context.operation === "export") {
-        const file = findObject(result, item => item.a === "openUrl" && typeof item.p?.[0] === "string");
-        if (!file) throw new Error("平台没有返回服务流程导出文件");
-        await downloadFile([{ a: "download", p: [file.p[0]] }], "dts");
     } else if (findObject(result, item => item.a === "showConfirm")) {
         throw new Error("平台返回额外确认，请先核对指定流程当前状态");
     }

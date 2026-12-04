@@ -2,6 +2,7 @@
 const { origin, mode, context, path, timeout } = input;
 const fs = await import("node:fs/promises");
 const crypto = await import("node:crypto");
+const flowHomeOperation = mode === "service-flow-operation" && context.operation === "release";
 const task = await taskSpace("苍穹 DEV CLI " + Date.now());
 const page = task.page("p1");
 const deadline = Date.now() + timeout * 1000;
@@ -46,7 +47,8 @@ async function action(pageId, key, methodName, args = [], postData = [], verifyF
     const operationRoute = verifyNativeToolbarRoute(pageId, methodName, key, args);
     const params = JSON.stringify([{ key, methodName, args, postData }]);
     // Match the native client's form encoding for values containing spaces.
-    const data = "pageId=" + encodeURIComponent(pageId) + "&appId=bos&params=" + encodeURIComponent(params);
+    const app = nativePageOwners.get(pageId)?.app ?? "bos";
+    const data = "pageId=" + encodeURIComponent(pageId) + "&appId=" + encodeURIComponent(app) + "&params=" + encodeURIComponent(params);
     let response;
     try {
         response = await page.fetch(formEndpoint, {
@@ -92,24 +94,42 @@ async function action(pageId, key, methodName, args = [], postData = [], verifyF
 }
 
 async function authenticate() {
+    const developerPortal = ["metadata-session", "metadata-import", "metadata-export"].includes(mode);
     const apiListOwners = ["isc_apic_script", "isc_apic_mservice", "isc_apic_for_external_api", "isc_apic_by_sf"];
     const customApi = /^(custom|mservice|external|flow)-api-/.test(mode) || mode === "integration-export" && apiListOwners.includes(context.entity);
     const webapi = customApi || mode.startsWith("webapi-") || mode === "integration-export" && context.entity === "isc_apic_webapi";
     const webapiList = customApi || ["webapi-create-native", "webapi-copy"].includes(mode) || mode.startsWith("webapi-history") || mode.startsWith("webapi-category-") || (mode === "integration-export" && webapi);
-    const listEntity = customApi ? context.entity : mode === "webapi-category-create" ? "isc_schema_category" : "isc_apic_webapi";
-    const start = webapiList ? "bos_templatetreelist&billFormId=" + listEntity : webapi ? "pc_main_console" : "pc_devportal_main";
+    const listEntity = customApi ? context.entity : mode.startsWith("webapi-category-") ? "isc_schema_category" : "isc_apic_webapi";
+    const start = webapiList ? nativeListUrl(listEntity) : origin + "/ierp/?formId=" + (developerPortal ? "pc_devportal_main" : "pc_main_console");
     const ready = "bos_devportal_bizapplist";
-    await navigateNativePage(origin + "/ierp/?formId=" + start, { timeout: remaining(30000) });
+    await navigateNativePage(start, { timeout: remaining(30000) });
     const selector = `[data-form-id="${ready}"][data-page-id]`;
-    if (!webapi) await page.waitForSelector("loc=css:" + selector, { state: "visible", timeout: remaining() });
+    if (developerPortal) {
+        try {
+            await page.waitForSelector("loc=css:" + selector, { state: "visible", timeout: remaining() });
+        } catch (error) {
+            const denied = await page.evaluate(() => (document.body?.innerText || "").includes("无“业务应用”的“查询”权限"));
+            if (denied) throw new Error("当前账号缺少业务应用查询权限，无法通过开发者门户导出");
+            throw error;
+        }
+    }
+    await verifyNativeAccount();
+    await page.cdp("Network.enable", { maxPostDataSize: 12000 });
+    await page.events();
+    return !developerPortal ? null : rememberNativePage(await page.evaluate(selector =>
+        document.querySelector(selector)?.getAttribute("data-page-id"), selector), ready);
+}
+
+async function verifyNativeAccount() {
+    const location = new URL(await page.url());
+    if (location.origin !== origin) throw new Error("平台会话未加载指定站点");
+    if (location.pathname.endsWith("/login.html")) throw new Error("当前浏览器没有可复用的苍穹登录会话");
     const response = await page.fetch("/ierp/api/login/getUserLanguage.do", { timeout: remaining() });
     const body = typeof response.body === "string" ? response.body : JSON.stringify(response.body);
     const account = body.match(/"accountId"\s*:\s*"?([0-9]+)"?/)?.[1];
-    if (!response.ok || account !== input.account) throw new Error("已登录的苍穹数据中心与 DEV 配置不符");
-    await page.cdp("Network.enable", { maxPostDataSize: 12000 });
-    await page.events();
-    return webapi ? null : rememberNativePage(await page.evaluate(selector =>
-        document.querySelector(selector)?.getAttribute("data-page-id"), selector), ready);
+    const user = body.match(/"userId"\s*:\s*"?([1-9][0-9]*)"?/)?.[1];
+    if (!response.ok || !user) throw new Error("当前浏览器没有可复用的苍穹登录会话");
+    if (account !== input.account) throw new Error("已登录的苍穹数据中心与所选配置不符");
 }
 
 async function openDevPortalPageList(portalId) {
@@ -329,8 +349,10 @@ async function finishImport(progressId) {
 }
 
 try {
-    const portalId = await authenticate();
-    if (mode === "metadata-import" || mode === "metadata-session") {
+    const portalId = flowHomeOperation ? null : await authenticate();
+    if (flowHomeOperation) {
+        await publishServiceFlowFromHome();
+    } else if (mode === "metadata-import" || mode === "metadata-session") {
         const pageId = await openPageImport(portalId);
         step("metadata-session", { app: context.app_code, unit: context.unit_name });
         if (mode === "metadata-import") {

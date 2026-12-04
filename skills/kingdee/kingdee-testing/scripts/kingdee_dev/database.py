@@ -42,13 +42,30 @@ def dev_settings(config=None):
     if config is None:
         config = json.loads(environment.config_path("dev").read_text(encoding="utf-8"))
     check_environment(config)
-    origin = urlsplit(config["meta"]["apiUrl"])
-    if (not origin.hostname or database_host(config) != origin.hostname.rstrip(".").lower()
-            or origin.scheme not in {"http", "https"} or origin.username or origin.password):
-        raise ValueError("DEV 接口与元数据库须对应同一已配置主机")
-    account_id = str(config["meta"]["auth"]["accountId"])
+    meta = config.get("meta", {})
+    origin = urlsplit(meta.get("apiUrl", ""))
+    if (not origin.hostname or origin.scheme not in {"http", "https"}
+            or origin.username or origin.password):
+        raise ValueError("项目 DEV 平台地址未配置或无效")
+    account_id = str(meta.get("auth", {}).get("accountId", ""))
     if not account_id.isdecimal():
         raise ValueError("DEV 数据中心账号标识无效")
+    return config, f"{origin.scheme}://{origin.netloc}", account_id
+
+
+def production_platform_settings():
+    """Resolve the production platform identity for supported operations."""
+    if environment.selected != "prod":
+        raise ValueError("生产操作须明确选择生产环境")
+    config = json.loads(environment.config_path("prod").read_text(encoding="utf-8"))
+    check_environment(config)
+    meta = config.get("meta", {})
+    origin = urlsplit(meta.get("apiUrl", ""))
+    if not origin.hostname or origin.scheme not in {"http", "https"} or origin.username or origin.password:
+        raise ValueError("项目生产平台地址未配置或无效")
+    account_id = str(meta.get("auth", {}).get("accountId", ""))
+    if not account_id.isdecimal():
+        raise ValueError("生产数据中心账号标识无效")
     return config, f"{origin.scheme}://{origin.netloc}", account_id
 
 
@@ -79,10 +96,8 @@ def connect_database(dbname=None):
     config, issues = helper.validate_config(path, require_enabled=True)
     if any(item["level"] == "ERROR" for item in issues):
         raise ValueError(f"元数据库配置校验未通过，请核对项目的 {path.name}")
-    if environment.selected == "dev":
-        dev_settings(config)
-    else:
-        check_environment(config)
+    # 数据库只读操作不依赖平台登录地址或账号；两个入口可以位于不同主机。
+    check_environment(config)
     if dbname is not None:
         config["metadataAnalyzer"]["database"]["dbname"] = dbname
     connection = helper.connect_metadata_db(config, path)

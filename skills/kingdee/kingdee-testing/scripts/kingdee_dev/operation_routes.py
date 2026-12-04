@@ -1,16 +1,78 @@
 """Load the operation registry used by DEV form and list toolbar dispatch."""
 import json
+import re
 
 from database import cursor
 
 
 NATIVE_OWNERS = {
     "bd_ksql_query_function", "bos_importentry_template", "bos_importtemplate", "bos_manageprinttpl", "ide_unit_test",
-    "isc_apic_script", "isc_apic_webapi", "isc_data_copy", "isc_data_copy_trigger", "isc_data_mapping", "isc_data_ts_log",
+    "isc_apic_by_sf", "isc_apic_for_external_api", "isc_apic_mservice", "isc_apic_script", "isc_apic_webapi",
+    "isc_data_copy", "isc_data_copy_trigger", "isc_data_mapping", "isc_data_ts_log",
     "isc_database_link", "isc_dts_imp", "isc_integration_schema", "isc_mapping_data", "isc_metadata_schema",
     "isc_res_history", "isc_schema_category", "isc_service_flow", "isc_service_flow_editor", "isc_value_conver_rule",
     "isc_value_convert_cache", "sch_schedule",
 }
+
+NATIVE_CHILDREN = {
+    "bd_ksql_result_grid", "bos_copyprinttpl", "bos_devp_asynimportpage", "bos_devp_exportsource",
+    "bos_devp_importpage", "bos_devportal_bizapplist", "bos_devportal_bizpagelist", "bos_exportdataprogress",
+    "bos_importing", "bos_importstart", "bos_printpreview", "bos_selecttemplate", "bos_templatetreelistf7",
+    "bos_treelistf7", "bos_usertreelistf7", "ide_largertextedit", "ide_unit_test_detail", "isc_api_test",
+    "isc_biz_message", "isc_common_scriptv2", "isc_data_source", "isc_database_link_chose", "isc_database_link_webapi",
+    "isc_dc_guide", "isc_diff_comp", "isc_export_progress", "isc_job_executor", "isc_script_editorv2",
+    "isc_sf_manual_params", "isc_sql_editor", "isc_val_conver_rule_test", "isc_webapi_test", "sch_detecttask",
+    "sch_taskdefine", "wf_model",
+}
+IDENTIFIER = re.compile(r"[A-Za-z0-9_]+")
+DEFAULT_LIST = "bos_templatetreelist"
+
+
+def list_routes(entities, menus):
+    routes = {code: {"app": app, "form": DEFAULT_LIST, "entity": code}
+              for code, (app, _) in entities.items()}
+    configured = {}
+    for row in menus:
+        code = row["fnumber"]
+        if code not in entities or row["fappid"] != entities[code][1]:
+            continue
+        try:
+            params = json.loads((row["fparams"] or "").strip() or "{}")
+        except ValueError:
+            raise ValueError(f"列表菜单 {code} 的打开参数格式无效") from None
+        if not isinstance(params, dict):
+            raise ValueError(f"列表菜单 {code} 的打开参数不是对象")
+        form, entity = params.get("formId") or DEFAULT_LIST, params.get("billFormId") or code
+        if not isinstance(form, str) or not IDENTIFIER.fullmatch(form) or entity != code:
+            raise ValueError(f"列表菜单 {code} 的表单或业务实体绑定不一致")
+        configured.setdefault(code, set()).add(form)
+    for code, forms in configured.items():
+        if len(forms) != 1:
+            raise ValueError(f"列表菜单 {code} 的表单路由不唯一")
+        routes[code]["form"] = next(iter(forms))
+    return routes
+
+
+def read_entity_bindings(query, owners):
+    query.execute("""
+        SELECT fnumber, fdata FROM public.t_meta_entity
+        WHERE ftype=11 AND fkey=fnumber AND fnumber=ANY(%s)
+    """, (sorted(owners),))
+    entities = {}
+    for row in query.fetchall():
+        meta = json.loads(row["fdata"])
+        app = meta.get("AppId")
+        if isinstance(app, str) and IDENTIFIER.fullmatch(app):
+            code = row["fnumber"]
+            value = (app, meta.get("BizAppNumber"))
+            if code in entities and entities[code] != value:
+                raise ValueError(f"业务实体 {code} 的运行期应用路由不唯一")
+            entities[code] = value
+    query.execute("""
+        SELECT DISTINCT trim(fformid) AS fnumber, fappid, fparams FROM public.t_meta_menuruntime
+        WHERE fparamtype='ListShowParameter' AND trim(fformid)=ANY(%s)
+    """, (sorted(owners),))
+    return list_routes(entities, query.fetchall())
 
 
 def toolbar_bindings(node, bindings, control=None):
@@ -36,7 +98,13 @@ def toolbar_bindings(node, bindings, control=None):
 
 
 def read_operation_routes(context):
-    owners = NATIVE_OWNERS | {context[key] for key in ("form", "entity") if isinstance(context.get(key), str)}
+    entries = [context]
+    menu_entries = context.get("entries")
+    if isinstance(menu_entries, list):
+        entries.extend(row for row in menu_entries if isinstance(row, dict))
+    selected = {row[key] for row in entries for key in ("form", "entity", "bill", "resource")
+                if isinstance(row.get(key), str)}
+    owners = NATIVE_OWNERS | NATIVE_CHILDREN | selected
     with cursor() as query:
         query.execute("""
             SELECT fnumber, fkey, fdata FROM public.t_meta_entity
@@ -48,6 +116,7 @@ def read_operation_routes(context):
             WHERE fnumber = ANY(%s) AND (ftype = 5 OR (ftype = 8 AND fkey = 'ToolBar'))
         """, (sorted(owners),))
         toolbars = query.fetchall()
+        bindings = read_entity_bindings(query, owners)
     routes = {owner: {"operations": {}, "form": {}, "list": {}} for owner in sorted(owners)}
     for row in rows:
         operation = json.loads(row["fdata"])
@@ -62,4 +131,6 @@ def read_operation_routes(context):
     for row in toolbars:
         view = "list" if row["ftype"] == 8 else "form"
         toolbar_bindings(json.loads(row["fdata"]), routes[row["fnumber"]][view])
+    for owner, binding in bindings.items():
+        routes[owner]["binding"] = binding
     return routes

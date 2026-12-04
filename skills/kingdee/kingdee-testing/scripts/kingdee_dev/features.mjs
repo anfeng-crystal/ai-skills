@@ -1,21 +1,26 @@
 async function checkPlatformForm(entry = context) {
     const { form: code, list, bill, resource, parameters = {}, menu } = entry;
     let id;
-    if (list) {
-        id = await openList(code);
+    if (bill) {
+        await openList(bill, code, parameters);
+    } else if (list) {
+        await openList(code);
     } else {
         const query = new URLSearchParams({ formId: code });
-        if (bill) query.set("billFormId", bill);
-        for (const [key, value] of Object.entries(parameters)) query.set(key, String(value));
+        for (const [key, value] of Object.entries(parameters)) {
+            if (key !== "formId") query.set(key, String(value));
+        }
         await navigateNativePage(origin + "/ierp/?" + query);
         const selector = '[data-form-id="' + code + '"][data-page-id]';
         await page.waitForSelector("loc=css:" + selector, { state: "visible", timeout: remaining() });
-        id = await page.evaluate(value => document.querySelector(value).getAttribute("data-page-id"), selector);
+        id = rememberNativePage(await page.evaluate(value => document.querySelector(value).getAttribute("data-page-id"), selector), code);
     }
-    const loaded = await action(id, "", "loadData");
-    const invalid = findObject(loaded, value =>
-        typeof value.msg === "string" && /功能出错|会话超时|没有权限|无权限|加载失败/.test(value.msg));
-    if (invalid) throw new Error("平台未成功加载该功能");
+    if (id) {
+        const loaded = await action(id, "", "loadData");
+        const invalid = findObject(loaded, value =>
+            typeof value.msg === "string" && /功能出错|会话超时|没有权限|无权限|加载失败/.test(value.msg));
+        if (invalid) throw new Error("平台未成功加载该功能");
+    }
     step("platform-form-loaded", { form: code, resource, menu, view: list || bill ? "list" : "form" });
 }
 
@@ -71,7 +76,7 @@ async function openJUnitEditor(pk) {
     await navigateNativePage(origin + "/ierp/?" + query);
     const selector = '[data-form-id="' + code + '"][data-page-id]';
     await page.waitForSelector("loc=css:" + selector, { state: "visible", timeout: remaining() });
-    return page.evaluate(value => document.querySelector(value).dataset.pageId, selector);
+    return rememberNativePage(await page.evaluate(value => document.querySelector(value).dataset.pageId, selector), code);
 }
 
 async function registerJUnitCase() {
@@ -186,6 +191,7 @@ async function detectSchedule() {
     const result = await action(pageId, "", "afterConfirm", [confirm.id, 6, confirm.callbackValue || ""], [{}, []], true);
     const report = findObject(result, item => typeof item.formId === "string" && typeof item.pageId === "string");
     if (report?.formId !== "sch_detecttask") throw new Error("平台未返回调度检测窗口");
+    rememberNativePage(report.pageId, report.formId, false, report.appId);
     await action(report.pageId, "", "loadData", [], [], true);
     step("schedule-detection-started", { code, report: report.formId });
     while (deadline - Date.now() > 4500) {

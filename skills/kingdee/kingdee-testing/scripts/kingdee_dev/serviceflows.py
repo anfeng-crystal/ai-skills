@@ -9,6 +9,7 @@ from resources import service_flow
 from runner import invoke
 from serviceflow_resources import RESOURCE_EDITS, add_flow_resource_commands, edit_flow_resources, list_flow_resources
 from webapi_category import enabled_category
+from serviceflow_transfer import add_flow_transfer_commands
 
 
 FLOW_CODE = re.compile(r"[A-Za-z0-9_.-]{1,60}")
@@ -37,6 +38,7 @@ def add_service_flow_command(commands):
             subcommand.add_argument("--instance", required=True, help="本次运行结果中返回的实例内码")
         if mode == "export":
             subcommand.add_argument("--output", type=Path)
+            subcommand.add_argument("--expect-dts", type=Path, help="用已核实的同环境原包核对流程及引用")
     copy = modes.add_parser("copy", help="从已有服务流程生成独立、未发布的草稿")
     copy.add_argument("code", help="源服务流程编码")
     copy.add_argument("--target", required=True, help="副本的新编码")
@@ -50,6 +52,7 @@ def add_service_flow_command(commands):
     update.add_argument("--timeout", type=int, default=95)
     update.set_defaults(verify_timeout=0, handler=run_service_flow)
     add_flow_resource_commands(modes, run_service_flow)
+    add_flow_transfer_commands(modes)
 
 
 def flow_copy_snapshot(flow_id):
@@ -352,11 +355,8 @@ def run_service_flow(args):
     if args.mode in {"release", "run", "instances", "enable", "disable"}:
         return operate_flow(args, flow, native)
     if args.mode == "export":
-        output = args.output.resolve() if args.output else None
-        if output and (output.suffix.lower() != ".dts" or output.exists() or not output.parent.is_dir()):
-            raise ValueError("导出路径须为现有目录下尚不存在的 DTS 文件")
-        invoke("service-flow-operation", args.timeout, context=native, output=str(output) if output else None)
-        return 0
+        from serviceflow_transfer import export_service_flow
+        return export_service_flow(args, flow)
     if args.mode == "wait":
         if not args.instance.isdecimal():
             raise ValueError("请输入 DEV 服务流程实例内码")

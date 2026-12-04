@@ -59,4 +59,8 @@ def check_operation(args):
         return
     if args.command == "logs" and args.scope and args.approval_ref:
         return
-    raise ValueError("生产测试入口仅支持菜单查询、单据编码回读、有条件的资源查询和有范围依据的日志查询")
+    if args.command == "service-flow" and args.mode in {"show", "resources", "export", "run", "release", "wait", "instances"}:
+        return
+    if args.command == "mservice-api" and args.mode == "export":
+        return
+    raise ValueError("生产入口仅支持限定查询、服务流程运行发布及指定资源导出")

@@ -2,6 +2,8 @@
 
 ## 运行与取证
 
+生产使用独立路由、平台地址和数据中心，验证原生产账号会话与权限。获授权可用 `--env prod service-flow` 的 `show`、`resources`、`export`、`run`、`release`、`wait`、`instances`，也可用 `--env prod mservice-api export`。运行和发布须有对应生产操作的明确授权；按现有流程检查原状态并回读结果。其他生产操作仍受限。导出为原包，保留只读并避免覆盖。
+
 1. 使用本 Skill 的 `scripts/kingdee-dev.py` 或 `scripts/kingdee-dev-menu.py`。用相应子命令的 `--help` 查看参数。原生表单命令由 CLI 复用同一 DEV 数据中心的登录会话，调用方直接读取命令结果。
 2. 先按要完成的开发操作或验收点选择命令，从同环境回读唯一业务编码、表单、菜单或实例。普通应用用菜单脚本的位置参数 `表单标识`；有歧义时补充 `--app`、`--parent`、`--name`。集成、调度用下表的菜单命令。在线执行前核对任务许可、数据源指向、目标对象和原状态。
 3. 解析 stdout 的 JSON 和进程退出码。按编码、内码、发布版本、任务号或实例回读终态。指定预期时要检查断言字段；纯查询成功仍需比对业务预期。原生步骤的 `step` 和 `traceIds` 可用于关联查询。
@@ -95,9 +97,13 @@
 | `integration-object` | `show-entity`、`ensure-entity` |
 | `value-rule` | `create-script`、`create-sql`、`create-constant`、`create-composite`、`create-java`、`create-mapping`、`create-candidate`、`show`、`test`、`export`、`usages`、`cache-show`、`cache-delete`、`mapping-sync`、`mapping-add`、`mapping-auto` |
 | `data-integration` | `wizard-check`、`create`、`wizard-create`、`show`、`export`。启动方案用 `trigger-create-manual`、`trigger-create-auto`、`trigger-create-event`、`trigger-show`、`trigger-enable`、`trigger-disable`、`trigger-run`、`trigger-wait`、`trigger-executions`、`trigger-export`。结果用 `trigger-batches`、`execution-attachments`、`execution-relations`、`execution-oid-mapping` |
-| `service-flow` | `create`、`show`、`link-start-end`、`update`、`copy`、`release`、`enable`、`disable`、`run`、`wait`、`instances`、`export`、`resources`、`resource-add`、`resource-insert`、`resource-update`、`resource-delete` |
+| `service-flow` | `create`、`show`、`link-start-end`、`update`、`copy`、`release`、`enable`、`disable`、`run`、`wait`、`instances`、`export`、`resources`、`resource-add`、`resource-insert`、`resource-update`、`resource-delete`、`import-dts`、`import-results` |
 | `integration-tool convert-code` | Curl 与集成云脚本互转，按需输出文件或准备原生测试页 |
 | `webapi` | `create-native`、`update`、`show`、`enable`、`disable`、`copy`、`classify`、`category-create`、`category-show`、`export`、`export-zip`、`import-curl`、`import-swagger`、`import-dts`、`import-results`、`history`、`history-compare`、`history-restore` |
 | `custom-api` | `create`、`show`、`enable`、`disable`、`export`、`document` |
 | `mservice-api`、`external-api`、`flow-api` | 共同有 `create`、`show`、`enable`、`disable`、`document`、`export`、`export-zip`、`import-dts`、`import-results`、`history`、`history-compare`。微服务和外部系统另有 `history-restore`，外部系统另有 `copy`、`classify` |
 | `logs` | `query`、`watch` 根据 TraceId 查询平台容器日志 |
+
+### DEV 服务流程 DTS 导入
+
+`service-flow import-dts <流程编码> <原生包.dts>` 只允许一个同编码的主流程。覆盖须带 `--replace`，且编码和内码必须相同。通过 DEV 集成服务流程菜单配置的表单与实体绑定打开原生导入，先核对解析批号、主资源和引用清单，再提交。关联引用沿用平台处理规则。DTS 导入、导出使用当前环境的独立 CLI 认证，优先验证并复用已有 CLI 会话。若在线原包与配置数据库的设计态不同，导出须用 `--expect-dts` 提供已经核实的同环境 DTS 基线，逐项比对主资源和引用。用 `--parse-only` 只解析，或用 `service-flow import-results <流程编码> --task <批号>` 查任务结果。导入成功后回读设计态节点、连线、变量及资源别名。导入和发布分别执行。

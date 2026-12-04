@@ -227,16 +227,17 @@ async function selectIntegrationListRow(entity, record) {
     const findGrid = data => findObject(data, item => item.dataindex?.[idColumn] != null && Array.isArray(item.rows));
     let grid = findGrid(initial);
     const match = row => row[grid.dataindex.number] === record.code && String(row[grid.dataindex[idColumn]]) === record.id;
-    if (!grid?.rows.some(match) && ["isc_data_copy", "isc_data_copy_trigger"].includes(entity)) {
-        // The plan tree list's native search can fail while focusing its root node.
-        if (!grid) throw new Error("DEV 未返回数据集成方案列表数据");
+    const listForm = input.operationRoutes[entity]?.binding?.form;
+    if (!grid?.rows.some(match) && listForm && listForm !== "bos_templatetreelist") {
+        // The tree-list search can depend on which category is selected.
+        if (!grid) throw new Error("DEV 未返回指定实体的列表数据");
         const pager = data => findObject(data, item => Number.isInteger(item.pagecount) && Number.isInteger(item.pageindex));
         const first = pager(initial);
-        if (first?.pageindex !== 1) throw new Error("DEV 未返回数据集成方案的首页分页信息");
+        if (first?.pageindex !== 1) throw new Error("DEV 未返回列表的首页分页信息");
         for (let index = 2; index <= first.pagecount && !grid.rows.some(match); index += 1) {
             const next = await action(list, "billlistap", "setPageIndex", [index], [{}, []]);
             grid = findGrid(next);
-            if (!grid || pager(next)?.pageindex !== index) throw new Error("DEV 未返回所请求的数据集成方案分页");
+            if (!grid || pager(next)?.pageindex !== index) throw new Error("DEV 未返回所请求的列表分页");
         }
     } else if (!grid?.rows.some(match)) {
         const found = await action(list, "filtercontainerap", "commonSearch",

@@ -14,6 +14,7 @@ __pycache__/
 .DS_Store
 doctor-report*.json
 .metadata_cache/
+.kingdee-cli-sessions/
 responses/
 downloads/
 .playwright-cli/

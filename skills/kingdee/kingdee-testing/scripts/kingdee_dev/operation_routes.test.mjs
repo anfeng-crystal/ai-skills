@@ -13,6 +13,7 @@ function setup() {
     const scope = {
         input: { operationRoutes: {
             isc_data_copy: {
+                binding: { app: "iscb", form: "isc_integration_schema", entity: "isc_data_copy" },
                 operations: { data_copy_guide: true, incomplete_operation: false, save: true },
                 form: { tbmain: { bar_save: ["save"] } },
                 list: { toolbarap: { data_copy_guide: ["data_copy_guide"], data_copy_guide2: ["data_copy_guide"],
@@ -36,6 +37,8 @@ function setup() {
             },
             events: async () => [],
         },
+        origin: "https://dev.example.test",
+        URLSearchParams,
         formEndpoint: "/ierp/form/batchInvokeAction.do",
         polled: new Set(),
         collectTrace: () => ["aabbccdd"],
@@ -62,6 +65,7 @@ function setup() {
         this.remember = rememberNativePage;
         this.rememberList = rememberNativeList;
         this.rememberGrid = rememberNativeGrid;
+        this.openList = openList;
         this.navigate = navigateNativePage;
         this.close = id => action(id, "", "close");
     `, scope);
@@ -74,8 +78,34 @@ test("the correct list button reaches the DEV form transport with its native ope
     assert.equal(requests.length, 1);
     const body = new URLSearchParams(requests[0].body);
     assert.equal(body.get("pageId"), "list");
+    assert.equal(body.get("appId"), "iscb");
     assert.deepEqual(JSON.parse(body.get("params"))[0].args, ["data_copy_guide2", "data_copy_guide"]);
     assert.equal(events[0].owner, "isc_data_copy");
+});
+
+test("a native tree list opens with its bill entity and checks the server grid before actions", async () => {
+    const { openList, page, requests, send } = setup();
+    let address;
+    page.url = async () => address;
+    page.goto = async url => { address = url; };
+    page.waitForFunction = async () => {};
+    page.evaluate = async () => ({ ids: ["native"], form: "isc_integration_schema", entity: "isc_data_copy" });
+    let gridEntity = "isc_data_copy_trigger";
+    page.fetch = async (_, request) => {
+        requests.push(request);
+        return { ok: true, body: [{ a: "u", p: [{ data: { dataindex: { [gridEntity + "_id"]: 0 }, rows: [] } }] }] };
+    };
+    await assert.rejects(openList("isc_data_copy"), /列表回显无法确认/);
+    await assert.rejects(send("native", "toolbarap", "data_copy_guide2", "data_copy_guide"), /缺少已识别的页面归属/);
+    assert.equal(requests.length, 1);
+    const query = new URL(address).searchParams;
+    assert.deepEqual(Object.fromEntries(query), {
+        formId: "isc_integration_schema", billFormId: "isc_data_copy", type: "list",
+    });
+    gridEntity = "isc_data_copy";
+    assert.equal(await openList("isc_data_copy"), "native");
+    await send("native", "toolbarap", "data_copy_guide2", "data_copy_guide");
+    assert.equal(new URLSearchParams(requests.at(-1).body).get("appId"), "iscb");
 });
 
 test("a missing response preserves the request trace and never resends the action", async () => {
@@ -206,6 +236,6 @@ test("a platform operation-resolution error retains the page and TraceId", () =>
     /isc_integration_schema.*TraceId aabbccdd/);
     assert.equal(events[0].owner, "isc_integration_schema");
     assert.equal(events[0].traceIds[0], "aabbccdd");
-    assert.throws(() => checkServerError([{ a: "showErrMsg", p: ["操作未定义实现类"] }],
+    assert.throws(() => checkServerError([{ a: "showErrMsg", p: [{ errorTitle: "操作未定义实现类" }] }],
         "form", "click", "test", [], ["aabbccdd"]), /isc_data_copy.*TraceId aabbccdd/);
 });

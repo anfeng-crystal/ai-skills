@@ -1,6 +1,6 @@
 ---
 name: kingdee-testing
-description: "用本地 CLI 操作苍穹 DEV 平台，定位菜单、导入导出、管理集成云与调度，或在生产做限定只读核查；设计和执行插件、服务和集成测试，使用 Gradle 或平台回读验证结果。"
+description: "用本地 CLI 操作苍穹 DEV 平台，定位菜单、导入导出、管理集成云与调度；按授权查询生产、导出资源或运行发布服务流程；设计和执行插件、服务和集成测试。"
 license: MIT
 metadata:
   author: "anfeng"

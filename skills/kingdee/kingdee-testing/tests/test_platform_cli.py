@@ -19,6 +19,74 @@ spec.loader.exec_module(cli)
 
 
 class PlatformCliTests(unittest.TestCase):
+    def test_list_binding_uses_entity_app_and_its_own_menu(self):
+        from operation_routes import list_routes
+        entities = {"flow": ("iscb", "iscb"), "template": ("bos", "cts")}
+        menus = [
+            {"fnumber": "flow", "fappid": "other", "fparams": '{"formId":"other_list"}'},
+            {"fnumber": "flow", "fappid": "iscb", "fparams": '{"formId":"flow_tree","billFormId":"flow"}'},
+            {"fnumber": "template", "fappid": "cts", "fparams": "  "},
+        ]
+        self.assertEqual(list_routes(entities, menus), {
+            "flow": {"app": "iscb", "form": "flow_tree", "entity": "flow"},
+            "template": {"app": "bos", "form": "bos_templatetreelist", "entity": "template"},
+        })
+        menus.append({"fnumber": "flow", "fappid": "iscb", "fparams": '{"billFormId":"different"}'})
+        with self.assertRaisesRegex(ValueError, "业务实体绑定不一致"):
+            list_routes(entities, menus)
+
+    def test_production_gate_allows_supported_flow_actions(self):
+        import environment
+        for mode in ("show", "resources", "export", "run", "release", "wait", "instances"):
+            environment.check_operation(argparse.Namespace(env="prod", command="service-flow", mode=mode))
+        environment.check_operation(argparse.Namespace(env="prod", command="mservice-api", mode="export"))
+        for command, mode in (("service-flow", "create"), ("service-flow", "update"),
+                              ("mservice-api", "create"), ("mservice-api", "enable")):
+            with self.subTest(command=command, mode=mode), self.assertRaises(ValueError):
+                environment.check_operation(argparse.Namespace(env="prod", command=command, mode=mode))
+        environment.select("dev")
+
+    def test_production_runner_rejects_other_actions_before_browser(self):
+        import runner
+        with patch.object(runner.environment, "selected", "prod"), \
+             patch.object(runner, "browser_executable") as browser:
+            for mode, context in (("service-flow-operation", {"operation": "disable"}),
+                                  ("integration-export", {"entity": "isc_apic_webapi"}),
+                                  ("service-flow-create", {})):
+                with self.subTest(mode=mode), self.assertRaises(ValueError):
+                    runner.invoke(mode, 1, context=context)
+            browser.assert_not_called()
+
+    def test_dev_platform_and_database_may_use_different_hosts(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            project = Path(tmp)
+            dev = {"meta": {"apiUrl": "https://app.example.invalid/ierp/", "auth": {"accountId": "11"}},
+                   "metadataAnalyzer": {"database": {"host": "db.example.invalid"}}}
+            prod = {"metadataAnalyzer": {"database": {"host": "prod.example.invalid"}}}
+            for label, config in (("dev", dev), ("prod", prod)):
+                (project / f"ok-cosmic.{label}.json").write_text(json.dumps(config), encoding="utf-8")
+            code = "import sys; sys.path.insert(0,sys.argv[1]); from database import dev_settings; print(dev_settings()[1:])"
+            result = subprocess.run([sys.executable, "-c", code, str(ENTRY.with_name("kingdee_dev"))],
+                                    env={**os.environ, "KINGDEE_PROJECT_ROOT": str(project)},
+                                    text=True, capture_output=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("https://app.example.invalid", result.stdout)
+
+    def test_database_read_does_not_require_platform_login_config(self):
+        import database
+        config = {"metadataAnalyzer": {"database": {"host": "db.example.invalid"}}}
+        connection = unittest.mock.MagicMock()
+        helper = unittest.mock.MagicMock()
+        helper.validate_config.return_value = (config, [])
+        helper.connect_metadata_db.return_value = connection
+        with patch.object(database.environment, "selected", "dev"), \
+             patch.object(database, "check_environment") as check, \
+             patch.object(database, "import_module", return_value=helper), \
+             patch.object(database, "dev_settings", side_effect=AssertionError("platform login required")):
+            self.assertIs(database.connect_database(), connection)
+        check.assert_called_once_with(config)
+        connection.set_session.assert_called_once_with(readonly=True)
+
     def test_help_outside_project_and_reject_same_host_before_connecting(self):
         with tempfile.TemporaryDirectory(prefix="cosmic test ") as tmp:
             project = Path(tmp) / "project files"
