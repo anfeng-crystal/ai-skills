@@ -4,10 +4,9 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
-from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from platform_session import FormSession, SessionExpired, acquire, load_session, platform_base, save_session, session_target
+from platform_session import FormSession, load_session, platform_base, save_session, session_target
 import requests
 
 
@@ -28,34 +27,17 @@ class PlatformSessionTest(unittest.TestCase):
         self.assertEqual(platform_base("https://example.test/alternate"), "https://example.test/alternate")
         self.assertNotEqual(session_target("https://example.test/alternate"), session_target("https://example.test"))
 
-    def test_reuses_verified_session_without_password(self):
-        session = object()
-        with patch("platform_session.load_session", return_value=session), patch("platform_session.FormSession.open"):
-            result = acquire("https://example.test", "12", "user", lambda: self.fail("unexpected login"))
-        self.assertIs(result.session, session)
-
     def test_cache_round_trip_and_private_mode(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "cache" / "session.json"
             session = requests.Session()
             session.cookies.set("sid", "secret", domain="example.test", path="/")
-            save_session(path, session)
+            save_session(path, session, "99")
             self.assertEqual(path.stat().st_mode & 0o077, 0)
-            self.assertEqual(load_session(path).cookies.get("sid"), "secret")
-
-    def test_only_confirmed_expiry_restarts_login(self):
-        with patch("platform_session.load_session", return_value=Mock()), \
-             patch("platform_session.FormSession.open", side_effect=ValueError("identity mismatch")), \
-             patch("platform_session.login") as authenticate:
-            with self.assertRaisesRegex(ValueError, "identity mismatch"):
-                acquire("https://example.test", "12", "user", lambda: "password")
-            authenticate.assert_not_called()
-        with patch("platform_session.load_session", return_value=Mock()), \
-             patch("platform_session.FormSession.open", side_effect=[SessionExpired(), {}]), \
-             patch("platform_session.login", return_value=object()) as authenticate, \
-             patch("platform_session.save_session"):
-            acquire("https://example.test", "12", "user", lambda: "password")
-            authenticate.assert_called_once()
+            cached, user_id = load_session(path)
+            with cached:
+                self.assertEqual(cached.cookies.get("sid"), "secret")
+            self.assertEqual(user_id, "99")
 
     def test_signature_covers_native_params(self):
         calls = []

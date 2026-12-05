@@ -47,11 +47,11 @@ def browser_session_cache(origin, account):
             response = current.session.get(current.base + "/api/login/getUserLanguage.do", timeout=10, allow_redirects=False)
             identity = response.json() if response.status_code == 200 else None
             user = identity.get("userId") if isinstance(identity, dict) else None
-            if not user or str(identity.get("accountId")) != str(account):
+            if not user or str(user) != current.user_id or str(identity.get("accountId")) != str(account):
                 raise ValueError("CLI 会话未返回可用于浏览器核对的身份")
             module = session_module()
             username = os.environ[platform_credentials() + "USERNAME"].strip()
-            return {"path": str(module.cache_path(module.session_target(origin), account, username)),
-                    "userId": str(user)}
+            path = module.cache_path(module.session_target(origin), account, username)
+            return {"path": str(path), "scope": path.stem, "userId": current.user_id}
     except requests.RequestException:
         raise ValueError("平台登录或验证会话请求失败") from None

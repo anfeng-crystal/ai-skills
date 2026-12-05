@@ -43,7 +43,7 @@ def cache_path(origin, account, username):
     return directory / (key + ".json")
 
 
-def save_session(path, session):
+def save_session(path, session, user_id):
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     info = path.parent.lstat()
     if not stat.S_ISDIR(info.st_mode) or info.st_mode & 0o077:
@@ -53,7 +53,7 @@ def save_session(path, session):
     fd, name = tempfile.mkstemp(prefix=".session-", dir=path.parent)
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as stream:
-            json.dump(cookies, stream)
+            json.dump({"version": 1, "scope": path.stem, "user_id": user_id, "cookies": cookies}, stream)
         os.replace(name, path)
     finally:
         if os.path.exists(name):
@@ -68,11 +68,22 @@ def load_session(path):
     if (not stat.S_ISDIR(directory.st_mode) or directory.st_mode & 0o077 or
             not stat.S_ISREG(info.st_mode) or info.st_mode & 0o077):
         raise ValueError("CLI 会话文件须为权限 600 的普通文件")
+    entry = json.loads(path.read_text(encoding="utf-8"))
+    if isinstance(entry, list):
+        raise ValueError("旧版 CLI 会话未绑定身份；请移走该缓存后重新登录")
+    if (not isinstance(entry, dict) or entry.get("version") != 1 or entry.get("scope") != path.stem
+            or not isinstance(entry.get("user_id"), str) or not entry["user_id"]
+            or not isinstance(entry.get("cookies"), list)):
+        raise ValueError("CLI 会话缓存缺少身份或不属于当前站点、数据中心和账号")
     session = requests.Session()
-    session.headers.update({"User-Agent": "Mozilla/5.0", "ajax": "true"})
-    for cookie in json.loads(path.read_text(encoding="utf-8")):
-        session.cookies.set(**cookie)
-    return session
+    try:
+        session.headers.update({"User-Agent": "Mozilla/5.0", "ajax": "true"})
+        for cookie in entry["cookies"]:
+            session.cookies.set(**cookie)
+    except Exception:
+        session.close()
+        raise
+    return session, entry["user_id"]
 
 
 def captcha_candidate(content, project_root):
@@ -151,15 +162,18 @@ def login(origin, account, username, password, *, project_root=None, allow_kick=
 class FormSession:
     """Signed form transport using the session's CSRF token, kept in memory."""
 
-    def __init__(self, session, origin, account):
+    def __init__(self, session, origin, account, *, expected_user_id=None):
         self.session = session
         self.base = platform_base(origin)
         self.account = str(account)
         self.csrf = None
         self.user_id = None
+        self._expected_user_id = expected_user_id
         self.timeout = 30
 
     def open(self, parameters):
+        # A failed open must not leave the previous form's signing token active.
+        self.csrf = None
         response = self.session.post(self.base + "/form/getConfig.do", data={"params": json.dumps(parameters)},
                                      timeout=self.timeout, allow_redirects=False)
         if response.status_code == 401:
@@ -171,14 +185,19 @@ class FormSession:
         if (isinstance(config, dict) and config.get("success") is False and
                 str(config.get("error_code")) == "100" and "会话缓存丢失" in str(config.get("error_desc", ""))):
             raise SessionExpired("CLI 平台会话已失效")
-        if (not isinstance(config, dict) or str(config.get("accountId")) != self.account
+        if (not isinstance(config, dict) or config.get("success") is False
+                or str(config.get("accountId")) != self.account
                 or not config.get("userId") or config.get("formId") != parameters.get("formId")
                 or not config.get("pageId")):
             raise ValueError("平台身份、数据中心或表单与配置不匹配")
-        self.user_id = str(config["userId"])
-        self.csrf = response.headers.get("kd-csrf-token")
-        if not self.csrf:
+        user_id = str(config["userId"])
+        if self._expected_user_id is not None and user_id != self._expected_user_id:
+            raise ValueError("平台用户与已验证的 CLI 会话身份不匹配")
+        csrf = response.headers.get("kd-csrf-token")
+        if not csrf:
             raise ValueError("平台未返回表单会话 CSRF 信息")
+        self._expected_user_id = self.user_id = user_id
+        self.csrf = csrf
         return config
 
     def action(self, page_id, key, method, args=None, post_data=None, *, app_id="bos"):
@@ -218,14 +237,15 @@ def reuse(origin, account, username):
     path = cache_path(session_target(origin), account, username)
     cached = load_session(path)
     if cached is not None:
-        current = FormSession(cached, origin, account)
+        session, expected_user_id = cached
+        current = FormSession(session, origin, account, expected_user_id=expected_user_id)
         try:
             current.open({"formId": "pc_main_console"})
             return current
         except SessionExpired:
-            cached.close()
+            session.close()
         except Exception:
-            cached.close()
+            session.close()
             raise
     return None
 
@@ -234,7 +254,7 @@ def cache_verified(origin, account, username, session):
     current = FormSession(session, origin, account)
     try:
         current.open({"formId": "pc_main_console"})
-        save_session(cache_path(session_target(origin), account, username), session)
+        save_session(cache_path(session_target(origin), account, username), session, current.user_id)
     except Exception:
         session.close()
         raise

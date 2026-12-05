@@ -30,7 +30,12 @@ async function openAuthenticatedBrowserPage(page, target, timeout) {
     const fs = await import("node:fs/promises");
     const info = await fs.lstat(cache.path);
     if (!info.isFile() || info.mode & 0o077 || info.size > 65536) throw new Error("CLI 会话文件不符合复用条件");
-    const cookies = JSON.parse(await fs.readFile(cache.path, "utf8"));
+    const entry = JSON.parse(await fs.readFile(cache.path, "utf8"));
+    if (entry?.version !== 1 || entry.scope !== cache.scope || !cache.scope ||
+        entry.user_id !== cache.userId || !Array.isArray(entry.cookies)) {
+        throw new Error("CLI 会话缓存与已校验的浏览器目标身份不一致");
+    }
+    const cookies = entry.cookies;
     const host = new URL(origin).hostname.toLowerCase();
     const now = Math.floor(Date.now() / 1000);
     const scoped = cookies.filter(cookie => cookie.domain?.replace(/^\./, "").toLowerCase() === host &&
