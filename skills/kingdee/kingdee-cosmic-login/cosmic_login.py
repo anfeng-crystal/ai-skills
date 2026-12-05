@@ -314,6 +314,13 @@ def login(base_url: str, username: str, password: str,
             result["challenge"] = str(login_json["errorcode"])
             result["error"] = "平台要求验证码" if result["challenge"] == "needVerification" else "账号已有其他设备会话"
             return result
+        code = login_json.get("errorcode")
+        if code is not None and str(code) != "0":
+            safe_code = str(code)
+            if not re.fullmatch(r"[A-Za-z0-9_.-]{1,64}", safe_code):
+                safe_code = "unknown"
+            result["error"] = f"平台拒绝登录（错误码 {safe_code}）"
+            return result
         if login_json.get("errorCode") or login_json.get("error"):
             result["error"] = login_json.get("message",
                                 login_json.get("errorMsg",

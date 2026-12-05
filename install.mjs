@@ -16,7 +16,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { listSourceSkills } from "./skills/meta/skill-installer/src/sync-links.mjs";
+import { listSourceSkills, targetHelp } from "./skills/meta/skill-installer/src/sync-links.mjs";
 
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const SKILLS_DIR = path.join(SCRIPT_DIR, "skills");
@@ -94,13 +94,13 @@ Options:
   --source-root <path>
                      Skills source root (default: checkout skills/ or AI_SKILLS_HOME)
   --tool <name>      Install for a specific host tool; repeatable
-                     (claude, claude-code, codebuddy, codex, copilot, junie, agents,
-                      hermes, qoder, qoder-cn, qoderwork, workbuddy, trae, trae-cn, openclaw, opencode,
-                      antigravity, antigravity-cli, agy, antigravity-desktop)
   --skill <name>     Install a specific skill; repeatable
   --list             List all available skills
   --skip-doctor      Skip dependency checks
   --help             Show this help
+
+Target names, aliases and default directories:
+${targetHelp()}
 
 Examples:
   node install.mjs                          # install all skills

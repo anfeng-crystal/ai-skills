@@ -272,27 +272,17 @@ class UrlToMarkdown:
         if no_cache:
             extra_headers["X-No-Cache"] = "true"
 
-        # 确定引擎顺序
-        if self.prefer_engine == "defuddle":
-            if self.enable_fallback:
-                engines = [("defuddle", self._fetch_with_defuddle), ("jina", self._fetch_with_jina)]
-            else:
-                engines = [("defuddle", self._fetch_with_defuddle)]
-        else:  # auto or jina - 优先 Jina
-            if self.enable_fallback:
-                engines = [("jina", lambda u, rj, t: self._fetch_with_jina(u, extra_headers, rj, t)), ("defuddle", self._fetch_with_defuddle)]
-            else:
-                engines = [("jina", lambda u, rj, t: self._fetch_with_jina(u, extra_headers, rj, t))]
+        engines = ("defuddle", "jina") if self.prefer_engine == "defuddle" else ("jina", "defuddle")
+        if not self.enable_fallback:
+            engines = engines[:1]
 
         last_error = None
-        engine_used = "unknown"
-
-        for engine_name, fetch_func in engines:
+        for engine_name in engines:
             try:
                 if engine_name == "jina":
-                    result = fetch_func(url, return_json, request_timeout)
+                    result = self._fetch_with_jina(url, extra_headers, return_json, request_timeout)
                 else:
-                    result = fetch_func(url, return_json, request_timeout)
+                    result = self._fetch_with_defuddle(url, return_json, request_timeout)
 
                 # 添加引擎使用信息
                 result["_engine_used"] = engine_name

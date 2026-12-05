@@ -676,6 +676,28 @@ def build_mainentity_contract(main_records: Iterable[dict[str, Any]]) -> dict[st
     }
 
 
+def knowledge_counts(payloads: dict[str, Any]) -> dict[str, int]:
+    fields = {
+        "entity_node_types": ("entity-types.json", "node_types"),
+        "form_node_types": ("form-types.json", "node_types"),
+        "control_types": ("control-types.json", "control_types"),
+        "models": ("model-matrix.json", "models"),
+        "binding_combinations": ("binding-matrix.json", "bindings"),
+        "operation_binding_combinations": ("binding-matrix.json", "operation_bindings"),
+        "form_action_binding_combinations": ("binding-matrix.json", "form_action_bindings"),
+        "identity_contracts": ("identity-contracts.json", "contracts"),
+        "localization_term_contracts": ("localization-term-contracts.json", "contracts"),
+        "mainentity_columns": ("mainentity-contract.json", "columns"),
+    }
+    counts = {}
+    for name, (file, key) in fields.items():
+        items = payloads[file][key]
+        if not isinstance(items, (list, dict)):
+            raise ValueError(f"{file} 的 {key} 须为可计数的记录")
+        counts[name] = len(items)
+    return counts
+
+
 def build_knowledge_bundle(
     entity_records: list[dict[str, Any]],
     form_records: list[dict[str, Any]],
@@ -695,18 +717,6 @@ def build_knowledge_bundle(
         "source": source,
         "status": "observed",
         "authoring_verified_contracts": 0,
-        "counts": {
-            "entity_node_types": entity_catalog["summary"]["node_types"],
-            "form_node_types": form_catalog["summary"]["node_types"],
-            "control_types": control_catalog["summary"]["control_types"],
-            "models": len(model_matrix["models"]),
-            "binding_combinations": binding_matrix["summary"]["combinations"],
-            "operation_binding_combinations": binding_matrix["summary"]["operation_binding_combinations"],
-            "form_action_binding_combinations": binding_matrix["summary"]["form_action_binding_combinations"],
-            "identity_contracts": len(identity_contracts["contracts"]),
-            "localization_term_contracts": len(related_contracts["contracts"]),
-            "mainentity_columns": len(mainentity_contract["columns"]),
-        },
     }
     payloads = {
         "entity-types.json": entity_catalog,
@@ -718,6 +728,7 @@ def build_knowledge_bundle(
         "localization-term-contracts.json": related_contracts,
         "mainentity-contract.json": mainentity_contract,
     }
+    manifest["counts"] = knowledge_counts(payloads)
     manifest["payload_sha256"] = {
         name: sha256_text(canonical_json(payload)) for name, payload in payloads.items()
     }
@@ -735,6 +746,13 @@ def validate_knowledge_bundle(
         errors.append("knowledge_version 不匹配")
     elif required_version is None and version not in {1, SCHEMA_VERSION}:
         errors.append("knowledge_version 不受支持")
+    if version == SCHEMA_VERSION:
+        try:
+            expected_counts = knowledge_counts(payloads)
+            if canonical_json(expected_counts) != canonical_json(manifest.get("counts")):
+                errors.append("知识库计数与数据文件不一致")
+        except (KeyError, TypeError, ValueError) as exc:
+            errors.append(f"知识库计数输入无效: {exc}")
     for name, expected in (manifest.get("payload_sha256") or {}).items():
         payload = payloads.get(name)
         if payload is None:

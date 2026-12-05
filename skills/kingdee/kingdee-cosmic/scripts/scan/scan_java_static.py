@@ -12,6 +12,8 @@ import json
 import time
 from pathlib import Path
 
+from scan_rules import load_scan_rules, scan_arguments
+
 try:
     import javalang
 except ImportError:
@@ -31,7 +33,7 @@ SCRIPT_DIR = Path(__file__).parent
 PROJECT_ROOT = SCRIPT_DIR.parent.parent.parent.parent
 
 # 规则文件路径（相对于脚本目录）
-RULE_FILE = SCRIPT_DIR.parent / "references" / "sonar_cve_static.md"
+RULE_FILE = SCRIPT_DIR.parents[1] / "references" / "quality" / "scan-rules" / "sonar_cve_static.csv"
 
 
 def parse_static_rule_file(rule_file):
@@ -39,6 +41,8 @@ def parse_static_rule_file(rule_file):
     解析静态集合变量规则文件
     规则格式：static variable = java.util.HashMap
     """
+    if Path(rule_file).suffix.lower() == ".csv":
+        return load_scan_rules(rule_file, "static")
     rules = []
     
     if not rule_file.exists():
@@ -447,16 +451,9 @@ def scan_specified_files(file_paths):
 
 def main():
     """主函数"""
-    # 检查是否有 --file 参数
-    specified_files = []
-    if '--file' in sys.argv:
-        file_idx = sys.argv.index('--file')
-        # 获取 --file 后面的所有参数（直到遇到下一个 -- 开头的参数或结束）
-        for i in range(file_idx + 1, len(sys.argv)):
-            if sys.argv[i].startswith('--'):
-                break
-            specified_files.append(sys.argv[i])
-    
+    global PROJECT_ROOT
+    PROJECT_ROOT, specified_files = scan_arguments()
+
     print("=" * 60)
     print("Java代码静态集合变量检测工具（语法解析版）")
     print("=" * 60)

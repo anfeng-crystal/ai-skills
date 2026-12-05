@@ -128,7 +128,7 @@ def download_with_resume(url: str, dest: Path, expected_md5: str = "", timeout: 
                         break
                     out.write(chunk)
     except urllib.error.HTTPError as exc:
-        if exc.code == 416 and part.exists():
+        if exc.code == 416 and expected_md5 and part.exists():
             part.replace(dest)
         else:
             raise
@@ -227,6 +227,12 @@ def cmd_update_env(args: argparse.Namespace) -> None:
         worker_run(Path(args.job_file))
         return
     cosmic_home = resolve_cosmic_home(args, Path(args.project).expanduser().resolve() if args.project else None)
+    if action == "rollback" and args.backup:
+        backup = Path(args.backup).expanduser().resolve()
+        if cosmic_home / ".kddt-backups" not in backup.parents:
+            fail("backup is outside the selected COSMIC_HOME")
+        rollback_backup(backup)
+        return
     jf = Path(args.job_file) if args.job_file else (job_path(cosmic_home, args.job_id) if args.job_id else latest_job_file(cosmic_home))
     if action == "status":
         print(json.dumps(load_job(jf), ensure_ascii=False, indent=2))
@@ -246,15 +252,18 @@ def cmd_update_env(args: argparse.Namespace) -> None:
         save_job(job)
         print(json.dumps({"ok": True, "job_id": job["job_id"], "status": "cancel_requested"}, ensure_ascii=False, indent=2))
     elif action == "apply":
+        if cosmic_home / ".kddt-staging" not in jf.resolve().parents:
+            fail("job is outside the selected COSMIC_HOME")
         apply_job(jf)
     elif action == "rollback":
-        if args.backup:
-            rollback_backup(Path(args.backup).expanduser().resolve())
-        else:
-            job = load_job(jf)
-            backup = job.get("backup_dir")
-            if not backup:
-                fail("no backup_dir on job; pass --backup")
-            rollback_backup(Path(backup))
+        if cosmic_home / ".kddt-staging" not in jf.resolve().parents:
+            fail("job is outside the selected COSMIC_HOME")
+        backup = load_job(jf).get("backup_dir")
+        if not backup:
+            fail("no backup_dir on job; pass --backup")
+        backup_dir = Path(backup).expanduser().resolve()
+        if cosmic_home / ".kddt-backups" not in backup_dir.parents:
+            fail("backup is outside the selected COSMIC_HOME")
+        rollback_backup(backup_dir)
     else:
         fail(f"unknown update-env action: {action}")

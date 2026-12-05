@@ -1,7 +1,10 @@
 from __future__ import annotations
 
+from contextlib import contextmanager
+import errno
 import hashlib
 import json
+import os
 import re
 import shutil
 import stat
@@ -15,6 +18,31 @@ from kddt_common import KddtError, fail, load_job, load_json, now_text, save_job
 
 TARGETS = {"static", "legacy-static", "legacy-libs", "lib/biz", "lib/bos", "lib/trd", "lib/cus"}
 UPDATER_DIRS = (".kddt-staging", ".kddt-cache", ".kddt-backups")
+
+
+@contextmanager
+def resource_lock(home: Path):
+    state = home / ".kddt-staging"
+    lock = state / ".resources.lock"
+    if state.is_symlink() or lock.is_symlink():
+        fail("resource lock path must not be a symlink")
+    state.mkdir(exist_ok=True)
+    # Both backends release the lock on close, including after process termination.
+    # Keep the lock file in place so every process locks the same file.
+    with lock.open("a+b") as stream:
+        try:
+            if os.name == "nt":
+                import msvcrt
+                stream.seek(0)
+                msvcrt.locking(stream.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(stream.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError as exc:
+            if exc.errno in {errno.EAGAIN, errno.EACCES, errno.EDEADLK}:
+                raise KddtError(f"resource update busy: {home}") from exc
+            raise
+        yield
 
 
 def _inside(path: Path, root: Path) -> bool:
@@ -179,7 +207,16 @@ def _prepare(job: dict[str, Any], home: Path, stage: Path, prepared: Path) -> tu
                     files += 1
         if not files:
             fail("resource ZIP contains no files")
+    _check_destination_names(writes, home, prepared)
+    # Keep one recovery unit when legacy and modern entries overlap.
+    roots = [path for path in sorted(components) if not any(parent in components for parent in path.parents)]
+    return writes, roots
+
+
+def _check_live_targets(home: Path, writes: list) -> None:
+    file_destinations = {destination for source, destination in writes if source is not None}
     for source, destination in writes:
+        _resource_path(home, destination)
         if ((source is not None and destination.is_dir())
                 or (source is None and (destination.is_file() or destination in file_destinations))):
             fail(f"resource file/directory conflict: {destination.relative_to(home)}")
@@ -188,10 +225,6 @@ def _prepare(job: dict[str, Any], home: Path, stage: Path, prepared: Path) -> tu
                 break
             if parent in file_destinations or (parent.exists() and not parent.is_dir()):
                 fail(f"resource parent is not a directory: {parent.relative_to(home)}")
-    _check_destination_names(writes, home, prepared)
-    # Keep one recovery unit when legacy and modern entries overlap.
-    roots = [path for path in sorted(components) if not any(parent in components for parent in path.parents)]
-    return writes, roots
 
 
 def _backup(home: Path, components: list[Path]) -> Path:
@@ -220,33 +253,44 @@ def _backup(home: Path, components: list[Path]) -> Path:
 def apply_job(job_file: Path) -> None:
     job = load_job(job_file)
     home, stage = _validate_job(job_file, job)
-    try:
-        # Every archive is fully read before any resource backup or mutation.
-        # Applying these prepared files never reopens a mutable staged ZIP.
-        with tempfile.TemporaryDirectory(prefix="apply-verify-", dir=stage) as temporary:
+    with tempfile.TemporaryDirectory(prefix="apply-verify-", dir=stage) as temporary:
+        # Fully read each archive before locking the live resources.
+        try:
             writes, components = _prepare(job, home, stage, Path(temporary))
-            backup_dir = _backup(home, components)
-            job["backup_dir"] = str(backup_dir)
-            job["phase"] = "applying"
-            save_job(job)
-            for source, destination in writes:
-                if source is None:
-                    destination.mkdir(parents=True, exist_ok=True)
-                else:
-                    destination.parent.mkdir(parents=True, exist_ok=True)
-                    shutil.copy2(source, destination)
-        job["status"] = "applied"
-        job["phase"] = "applied"
-        job.pop("error", None)
-        save_job(job)
-    except Exception as exc:
-        job["status"] = "failed"
-        job["phase"] = "apply_failed" if job.get("phase") == "applying" else "verification_failed"
-        job["error"] = str(exc)
-        save_job(job)
-        if isinstance(exc, KddtError):
-            raise
-        raise KddtError(f"resource apply failed; inspect job status and its backup: {exc}") from exc
+        except Exception as exc:
+            with resource_lock(home):
+                if load_job(job_file) == job:
+                    job.update(status="failed", phase="verification_failed", error=str(exc))
+                    save_job(job)
+            raise KddtError(str(exc)) from exc
+
+        with resource_lock(home):
+            if load_job(job_file) != job:
+                fail("job changed during verification; check its status before retrying")
+            backup_dir = None
+            try:
+                _check_live_targets(home, writes)
+                backup_dir = _backup(home, components)
+                job.update(backup_dir=str(backup_dir), phase="applying")
+                save_job(job)
+                for source, destination in writes:
+                    if source is None:
+                        destination.mkdir(parents=True, exist_ok=True)
+                    else:
+                        destination.parent.mkdir(parents=True, exist_ok=True)
+                        shutil.copy2(source, destination)
+                job.update(status="applied", phase="applied")
+                job.pop("error", None)
+                save_job(job)
+            except Exception as exc:
+                message = str(exc)
+                phase = "verification_failed"
+                if backup_dir is not None:
+                    message = f"{exc}. To restore the previous resources, use update-env rollback --cosmic-home {json.dumps(str(home), ensure_ascii=False)} --backup {json.dumps(str(backup_dir), ensure_ascii=False)}"
+                    phase = "apply_failed"
+                job.update(status="failed", phase=phase, error=message)
+                save_job(job)
+                raise KddtError(message) from exc
     print(json.dumps({"ok": True, "job_id": job["job_id"], "backup_dir": str(backup_dir)}, ensure_ascii=False, indent=2))
 
 
@@ -263,8 +307,14 @@ def rollback_backup(backup_dir: Path) -> None:
     home = Path(home_value).resolve()
     if not _inside(backup_dir, home / ".kddt-backups"):
         fail("backup is outside this COSMIC_HOME backup directory")
+    with resource_lock(home):
+        _restore_components(home, backup_dir, manifest["components"])
+    print(json.dumps({"ok": True, "backup_dir": str(backup_dir)}, ensure_ascii=False, indent=2))
+
+
+def _restore_components(home: Path, backup_dir: Path, components: list) -> None:
     checked = []
-    for component in manifest["components"]:
+    for component in components:
         if (not isinstance(component, dict) or not isinstance(component.get("target"), str)
                 or not isinstance(component.get("backup"), str) or not isinstance(component.get("existed"), bool)):
             fail("backup component is incomplete")
@@ -291,4 +341,3 @@ def rollback_backup(backup_dir: Path) -> None:
             else:
                 target.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(backup, target)
-    print(json.dumps({"ok": True, "backup_dir": str(backup_dir)}, ensure_ascii=False, indent=2))

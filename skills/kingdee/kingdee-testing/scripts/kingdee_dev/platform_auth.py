@@ -23,16 +23,33 @@ def session_module():
 
 
 def platform_credentials():
-    return f"KINGDEE_{environment.selected.upper()}_"
+    from dotenv import dotenv_values
 
-
-def acquire_platform(origin, account):
-    prefix = platform_credentials()
-    username = os.environ.get(prefix + "USERNAME", "").strip()
+    prefix = f"KINGDEE_{environment.selected.upper()}_"
+    user_key, password_key = prefix + "USERNAME", prefix + "PASSWORD"
+    path = environment.PROJECT_ROOT / ".env"
+    local = dotenv_values(path, interpolate=False) if path.is_file() else {}
+    local_user = (local.get(user_key) or "").strip()
+    username = os.environ.get(user_key, local_user).strip()
     if not username:
-        raise ValueError(f"请配置 {prefix}USERNAME 以识别可复用会话")
+        raise ValueError(f"请在进程环境或项目 .env 配置 {user_key}")
+
+    def password():
+        value = os.environ.get(password_key)
+        if value is None and username == local_user:
+            value = local.get(password_key)
+        if not value:
+            raise ValueError(f"无可复用的平台会话，请为当前账号在进程环境或项目 .env 配置 {password_key}")
+        return value
+
+    return username, password
+
+
+def acquire_platform(origin, account, *, credentials=None):
+    username, password = credentials or platform_credentials()
+    prefix = f"KINGDEE_{environment.selected.upper()}_"
     session = session_module()
-    return session.acquire(origin, account, username, lambda: os.environ.get(prefix + "PASSWORD"),
+    return session.acquire(origin, account, username, password,
                            allow_kick=os.environ.get(prefix + "ALLOW_SESSION_TAKEOVER") == "1",
                            project_root=environment.PROJECT_ROOT)
 
@@ -42,7 +59,8 @@ def browser_session_cache(origin, account):
     import requests
 
     try:
-        current = acquire_platform(origin, account)
+        credentials = platform_credentials()
+        current = acquire_platform(origin, account, credentials=credentials)
         with current.session:
             response = current.session.get(current.base + "/api/login/getUserLanguage.do", timeout=10, allow_redirects=False)
             identity = response.json() if response.status_code == 200 else None
@@ -50,7 +68,7 @@ def browser_session_cache(origin, account):
             if not user or str(user) != current.user_id or str(identity.get("accountId")) != str(account):
                 raise ValueError("CLI 会话未返回可用于浏览器核对的身份")
             module = session_module()
-            username = os.environ[platform_credentials() + "USERNAME"].strip()
+            username, _ = credentials
             path = module.cache_path(module.session_target(origin), account, username)
             return {"path": str(path), "scope": path.stem, "userId": current.user_id}
     except requests.RequestException:

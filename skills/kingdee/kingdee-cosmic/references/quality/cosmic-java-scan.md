@@ -6,11 +6,11 @@
 - 扫描规则只作为风险提示；最终以当前项目依赖、官方资料和编译结果为准。
 
 ## 规则入口
-- 指定类禁用：`incoming/market/cosmic-cus-java-scan/raw/cosmic-cus-java-scan/references/sonar_cve_class.md`
-- 指定方法禁用：`incoming/market/cosmic-cus-java-scan/raw/cosmic-cus-java-scan/references/sonar_cve_method.md`
-- 关键字禁用：`incoming/market/cosmic-cus-java-scan/raw/cosmic-cus-java-scan/references/sonar_cve_keyword.md`
-- 静态变量/集合风险：`incoming/market/cosmic-cus-java-scan/raw/cosmic-cus-java-scan/references/sonar_cve_static.md`
-- 循环内高风险类/方法：`incoming/market/cosmic-cus-java-scan/raw/cosmic-cus-java-scan/references/sonar_cve_loop_class.md`、`sonar_cve_loop_method.md`
+- 指定类禁用：`scan-rules/sonar_cve_class.csv`
+- 指定方法禁用：`scan-rules/sonar_cve_method.csv`
+- 关键字禁用：`scan-rules/sonar_cve_keyword.csv`
+- 静态变量/集合风险：`scan-rules/sonar_cve_static.csv`
+- 循环内高风险类/方法：`scan-rules/sonar_cve_loop_class.csv`、`scan-rules/sonar_cve_loop_method.csv`
 
 ## 禁止事项
 - 不运行会改动 skill 目录结构的维护脚本。

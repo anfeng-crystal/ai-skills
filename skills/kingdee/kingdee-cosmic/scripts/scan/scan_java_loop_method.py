@@ -14,6 +14,8 @@ import sys
 import json
 import time
 from pathlib import Path
+
+from scan_rules import load_scan_rules, scan_arguments
 from typing import List, Dict, Tuple, Optional
 
 try:
@@ -46,13 +48,15 @@ SCRIPT_DIR = Path(__file__).parent
 PROJECT_ROOT = SCRIPT_DIR.parent.parent.parent.parent
 
 # 规则文件路径（相对于脚本目录）
-RULE_FILE = SCRIPT_DIR.parent / "references" / "sonar_cve_loop_method.md"
+RULE_FILE = SCRIPT_DIR.parents[1] / "references" / "quality" / "scan-rules" / "sonar_cve_loop_method.csv"
 
 
 # ==================== 规则解析 ====================
 
 def parse_loop_method_rule_file(rule_file: Path) -> List[Dict]:
     """解析循环内禁止方法规则文件"""
+    if Path(rule_file).suffix.lower() == ".csv":
+        return load_scan_rules(rule_file, "loop_method")
     rules = []
     
     if not rule_file.exists():
@@ -1491,14 +1495,9 @@ def dedup_violations(violations: List[Dict]) -> List[Dict]:
 
 def main():
     """主函数"""
-    specified_files = []
-    if '--file' in sys.argv:
-        file_idx = sys.argv.index('--file')
-        for i in range(file_idx + 1, len(sys.argv)):
-            if sys.argv[i].startswith('--'):
-                break
-            specified_files.append(sys.argv[i])
-    
+    global PROJECT_ROOT
+    PROJECT_ROOT, specified_files = scan_arguments()
+
     print("=" * 60)
     print("Java代码循环内禁止方法检测工具")
     print("=" * 60)

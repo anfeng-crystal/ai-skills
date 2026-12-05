@@ -250,12 +250,12 @@ kingdee-cosmic/
 │   │   └── platform-baseline.md      # 平台总规范摘要
 │   ├── quality/
 │   │   ├── scan-rules/               # 扫描规则文件
-│   │   │   ├── sonar_cve_class.md   # 禁用类规则
-│   │   │   ├── sonar_cve_method.md  # 禁用方法规则
-│   │   │   ├── sonar_cve_static.md  # 静态集合规则
-│   │   │   ├── sonar_cve_loop_method.md  # 循环内禁用方法规则
-│   │   │   ├── sonar_cve_loop_class.md   # 循环内禁用类规则
-│   │   │   └── sonar_cve_keyword.md      # 禁用关键字规则
+│   │   │   ├── sonar_cve_class.csv   # 禁用类规则
+│   │   │   ├── sonar_cve_method.csv  # 禁用方法规则
+│   │   │   ├── sonar_cve_static.csv  # 静态集合规则
+│   │   │   ├── sonar_cve_loop_method.csv  # 循环内禁用方法规则
+│   │   │   ├── sonar_cve_loop_class.csv   # 循环内禁用类规则
+│   │   │   └── sonar_cve_keyword.csv      # 禁用关键字规则
 │   │   ├── cosmic-java-scan.md      # 扫描指南
 │   │   └── ai-code-review-patterns.md  # 自检规则
 │   ├── base/

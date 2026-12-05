@@ -354,6 +354,8 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
+    from analyze_service_flow import InspectionError, atomic_write
+
     args = build_parser().parse_args(argv)
     try:
         dml, precheck, _, contract, script = prepare(args, require_approved=args.command == "generate")
@@ -374,16 +376,15 @@ def main(argv: list[str] | None = None) -> int:
             print(json.dumps(summary, ensure_ascii=False, indent=2))
             return 0
         output_path = resolve_user_path(args.output)
-        if output_path == baseline_path:
+        if output_path == baseline_path or (output_path.exists() and output_path.samefile(baseline_path)):
             raise ContractError("baseline cannot be overwritten in place")
         if output_path.exists() and not args.overwrite:
             raise ContractError("output exists; pass --overwrite to replace it")
-        output_path.parent.mkdir(parents=True, exist_ok=True)
         patched = patch_dts(read_text(baseline_path), contract, script)
-        output_path.write_text(patched, encoding="utf-8", newline="\n")
+        atomic_write(output_path, patched, overwrite=args.overwrite)
         print(json.dumps({"status": "generated_not_executed", "output": str(output_path)}, ensure_ascii=False))
         return 0
-    except (OSError, UnicodeError, json.JSONDecodeError, ContractError) as error:
+    except (OSError, UnicodeError, json.JSONDecodeError, ContractError, InspectionError) as error:
         print(json.dumps({"status": "error", "error": str(error)}, ensure_ascii=False), file=sys.stderr)
         return 2
 

@@ -4,6 +4,10 @@
   "title": "Kingdee UI normalized test cases",
   "type": "object",
   "required": ["schemaVersion", "mode", "cases"],
+  "$defs": {
+    "readAction": {"enum": ["assert", "close", "inspect", "navigate", "open", "paginate", "screenshot", "search", "switch-tab", "wait"]},
+    "writeAction": {"enum": ["audit", "cleanup", "create", "delete", "disable", "enable", "input", "rollback", "save", "select", "submit", "unaudit", "update", "upload", "workflow"]}
+  },
   "properties": {
     "schemaVersion": {"const": "1.0"},
     "mode": {
@@ -30,7 +34,7 @@
               "properties": {
                 "stepId": {"type": "string", "minLength": 1},
                 "order": {"type": "integer", "minimum": 1},
-                "action": {"type": "string", "minLength": 1},
+                "action": {"oneOf": [{"$ref": "#/$defs/readAction"}, {"$ref": "#/$defs/writeAction"}, {"const": "click"}]},
                 "target": {"type": "string"},
                 "data": {},
                 "expected": {"type": "string"},

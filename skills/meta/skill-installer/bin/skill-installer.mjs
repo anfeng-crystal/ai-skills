@@ -7,7 +7,7 @@
 
 import { parseArgs } from '../src/cli.mjs';
 import { printOutput } from '../src/output.mjs';
-import { buildPlan, applyPlan, buildRemovePlan, applyRemovePlan } from '../src/sync-links.mjs';
+import { buildPlan, applyPlan, buildRemovePlan, applyRemovePlan, targetHelp } from '../src/sync-links.mjs';
 import { checkAllUpdates } from '../src/update-checker.mjs';
 import { diffSkill, updateSkill, updateAll } from '../src/updater.mjs';
 import { buildInstallPlan, applyInstallPlan } from '../src/install.mjs';
@@ -335,9 +335,7 @@ Options:
   --source-root <path>   Source skills root. Defaults to AI_SKILLS_HOME, config, or the current source tree.
   --home <path>          Host home. Defaults to AI_HOST_HOME or $HOME.
   --skill <name>         Skill name or relative path. Can be repeated or comma-separated.
-  --tool <name>          codex, claude, claude-code, codebuddy, copilot, junie, agents, hermes,
-                         qoder, qoder-cn, qoderwork, workbuddy, trae, trae-cn, openclaw, opencode,
-                         antigravity, antigravity-cli, or antigravity-desktop.
+  --tool <name>          Select a host by name or alias. Repeatable.
   --category <name>      core, automation, kingdee, meta, incoming, or auto (default).
   --name <name>          Override installed skill directory name.
   --path <subdir>        Use a subdirectory inside a Git source.
@@ -349,5 +347,8 @@ Options:
   --sync                 Sync after update.
   --purge                Remove source directory after unlinking.
   --help                 Show this help.
+
+Target names, aliases and default directories:
+${targetHelp()}
 `);
 }

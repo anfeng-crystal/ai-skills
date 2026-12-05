@@ -10,7 +10,6 @@ import re
 import sys
 from datetime import datetime
 from typing import List, Dict, Any
-import feedparser
 
 
 DEFAULT_RSS_FEEDS = [
@@ -116,6 +115,8 @@ def load_feeds_from_file(filepath: str) -> List[str]:
 
 def fetch_rss_feed(url: str, timeout: int = 30) -> Dict[str, Any]:
     """获取并解析 RSS feed"""
+    import feedparser
+
     try:
         # 设置 User-Agent 避免被某些网站拒绝
         feedparser.USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
@@ -199,10 +200,12 @@ def _clean_entry(entry: Any) -> Dict[str, Any]:
 
     # 清洗 content 中的HTML标签（如果存在）
     if "content" in cleaned and cleaned["content"]:
-        if isinstance(cleaned["content"], list) and len(cleaned["content"]) > 0:
-            content_item = cleaned["content"][0]
-            if isinstance(content_item, dict) and "value" in content_item:
-                cleaned["content"][0]["value"] = _strip_html(content_item.get("value", ""))
+        if isinstance(cleaned["content"], list):
+            cleaned["content"] = [
+                {**part, "value": _strip_html(part["value"])}
+                if isinstance(part, dict) and isinstance(part.get("value"), str) else part
+                for part in cleaned["content"]
+            ]
         elif isinstance(cleaned["content"], str):
             cleaned["content"] = _strip_html(cleaned["content"])
 
@@ -242,9 +245,8 @@ def save_parsed_feeds(feeds_data: List[Dict[str, Any]], folder: str) -> None:
     all_feeds = []
     for feed_data in feeds_data:
         # 添加解析时间
-        feed_data["parsed_at"] = datetime.now().isoformat()
-        # 清洗数据
         cleaned_data = _clean_feed_data(feed_data)
+        cleaned_data["parsed_at"] = datetime.now().isoformat()
         all_feeds.append(cleaned_data)
 
     # 保存为合并文件
@@ -295,18 +297,11 @@ def load_parsed_feeds(folder: str, latest_only: bool = True) -> List[Dict[str, A
 
 
 def _extract_content(entry: Any) -> str:
-    """提取条目的内容，同时支持对象和字典访问"""
-    # 支持字典访问（从JSON加载后）
-    if isinstance(entry, dict):
-        if "content" in entry and entry["content"]:
-            content_list = entry["content"]
-            if content_list and len(content_list) > 0:
-                return content_list[0].get("value", "") if isinstance(content_list[0], dict) else ""
-        return ""
-    # 支持对象属性访问（原始feedparser返回）
-    if "content" in entry and entry.content:
-        return entry.content[0].get("value", "")
-    return ""
+    content = _get_entry_value(entry, "content", [])
+    if isinstance(content, str):
+        return content
+    return "\n".join(part["value"] for part in content or []
+                     if isinstance(part, dict) and isinstance(part.get("value"), str))
 
 
 def _extract_weixin_link(summary: str, default_link: str) -> str:
@@ -356,18 +351,19 @@ def _format_published_date(entry: Any) -> str:
     return published
 
 
-def _matches_query(title: str, summary: str, query: str, case_sensitive: bool) -> bool:
+def _matches_query(title: str, summary: str, content: str, query: str, case_sensitive: bool) -> bool:
     """检查条目是否匹配查询"""
     if not query:
         return True
 
-    search_text = f"{title} {summary}"
+    search_text = f"{title} {summary} {content}"
     if case_sensitive:
         return query in search_text
     return query.lower() in search_text.lower()
 
 
-def search_entries(entries: List[Any], query: str, case_sensitive: bool = False) -> List[Dict[str, Any]]:
+def search_entries(entries: List[Any], query: str, case_sensitive: bool = False,
+                   full: bool = False) -> List[Dict[str, Any]]:
     """在 RSS 条目中搜索关键词"""
     results = []
 
@@ -375,7 +371,8 @@ def search_entries(entries: List[Any], query: str, case_sensitive: bool = False)
         title = _get_entry_value(entry, "title", "")
         summary = _get_entry_value(entry, "summary", "")
 
-        if not _matches_query(title, summary, query, case_sensitive):
+        content = _extract_content(entry)
+        if not _matches_query(title, summary, content, query, case_sensitive):
             continue
 
         # 获取各种字段
@@ -385,7 +382,7 @@ def search_entries(entries: List[Any], query: str, case_sensitive: bool = False)
         author = _get_entry_value(entry, "author", "")
         tags = _get_entry_value(entry, "tags", [])
 
-        results.append({
+        result = {
             "title": title,
             "link": original_link,
             "weixin_link": weixin_link,
@@ -393,7 +390,10 @@ def search_entries(entries: List[Any], query: str, case_sensitive: bool = False)
             "author": author,
             "summary": summary,
             "tags": tags,
-        })
+        }
+        if full:
+            result["content"] = content
+        results.append(result)
 
     return results
 
@@ -404,14 +404,20 @@ def _format_header(query: str, result_count: int) -> List[str]:
     return [header, f"找到 {result_count} 条结果", ""]
 
 
+def _display_tags(tags) -> str:
+    names = (tag.get("term") if isinstance(tag, dict) else tag for tag in tags)
+    return ", ".join(name for name in names if isinstance(name, str) and name)
+
+
 def _add_full_details(lines: List[str], item: Dict[str, Any]) -> None:
     """添加完整详情到输出行"""
     if item['summary']:
         lines.append(f"  摘要: {item['summary'][:200]}...")
     if item['tags']:
-        lines.append(f"  标签: {', '.join(item['tags'])}")
-    if item['content'] and item['content'] != item['summary']:
-        lines.append(f"  内容: {item['content'][:300]}...")
+        lines.append(f"  标签: {_display_tags(item['tags'])}")
+    content = item.get("content")
+    if content and content != item["summary"]:
+        lines.append(f"  内容: {content[:300]}...")
 
 
 def format_text(results: List[Dict[str, Any]], query: str, full: bool = False) -> str:
@@ -439,9 +445,10 @@ def _add_markdown_full_details(lines: List[str], item: Dict[str, Any]) -> None:
     if item['summary']:
         lines.append(f"- **摘要**: {item['summary']}")
     if item['tags']:
-        lines.append(f"- **标签**: {', '.join(item['tags'])}")
-    if item['content'] and item['content'] != item['summary']:
-        lines.append(f"\n**内容**:\n\n{item['content']}\n")
+        lines.append(f"- **标签**: {_display_tags(item['tags'])}")
+    content = item.get("content")
+    if content and content != item["summary"]:
+        lines.append(f"\n**内容**:\n\n{content}\n")
 
 
 def format_markdown(results: List[Dict[str, Any]], query: str, full: bool = False) -> str:
@@ -474,7 +481,7 @@ def _determine_feeds(args: argparse.Namespace) -> List[str]:
     return DEFAULT_RSS_FEEDS
 
 
-def _fetch_and_search_feed(feed_url: str, query: str, case_sensitive: bool, timeout: int) -> List[Dict[str, Any]]:
+def _fetch_and_search_feed(feed_url: str, query: str, case_sensitive: bool, timeout: int, full: bool = False) -> List[Dict[str, Any]]:
     """获取并搜索单个 RSS feed"""
     print(f"  - 获取: {feed_url}", file=sys.stderr)
     feed_data = fetch_rss_feed(feed_url, timeout=timeout)
@@ -485,7 +492,7 @@ def _fetch_and_search_feed(feed_url: str, query: str, case_sensitive: bool, time
 
     print(f"    成功: {feed_data['title']} ({len(feed_data['entries'])} 条)", file=sys.stderr)
 
-    results = search_entries(feed_data["entries"], query, case_sensitive)
+    results = search_entries(feed_data["entries"], query, case_sensitive, full)
 
     for result in results:
         result["feed_title"] = feed_data["title"]
@@ -519,6 +526,10 @@ def main() -> int:
     load_env_file(env_file)
     args = parse_args()
 
+    if args.no_fetch and not args.parse_folder:
+        print("错误: --no-fetch 需要 --parse-folder。", file=sys.stderr)
+        return 2
+
     feeds = _determine_feeds(args)
     if not feeds:
         print("错误: 未指定 RSS feed。使用 --feed 或 --feeds 参数。", file=sys.stderr)
@@ -544,7 +555,7 @@ def main() -> int:
             for feed_data in feeds_data:
                 if feed_data.get("status") != "success":
                     continue
-                results = search_entries(feed_data["entries"], args.query, args.case_sensitive)
+                results = search_entries(feed_data["entries"], args.query, args.case_sensitive, args.full)
                 for result in results:
                     result["feed_title"] = feed_data.get("title", "Unknown")
                     result["feed_url"] = feed_data.get("url", "")
@@ -576,7 +587,7 @@ def main() -> int:
             for feed_data in feeds_data:
                 if feed_data.get("status") != "success":
                     continue
-                results = search_entries(feed_data["entries"], args.query, args.case_sensitive)
+                results = search_entries(feed_data["entries"], args.query, args.case_sensitive, args.full)
                 for result in results:
                     result["feed_title"] = feed_data.get("title", "Unknown")
                     result["feed_url"] = feed_data.get("url", "")
@@ -586,7 +597,7 @@ def main() -> int:
         print(f"正在获取 {len(feeds)} 个 RSS feed...", file=sys.stderr)
 
         for feed_url in feeds:
-            results = _fetch_and_search_feed(feed_url, args.query, args.case_sensitive, args.timeout)
+            results = _fetch_and_search_feed(feed_url, args.query, args.case_sensitive, args.timeout, args.full)
             all_results.extend(results)
 
     if args.limit > 0:

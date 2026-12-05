@@ -19,6 +19,7 @@
   "files": [
     "bin/",
     "src/",
+    "references/",
     "README.md",
     "SKILL.md"
   ],

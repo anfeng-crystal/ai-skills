@@ -66,8 +66,12 @@ class Client:
         headers = {'Accept': 'application/json'}
         payload = None
         if method == 'POST':
-            headers['Content-Type'] = 'application/json'
-            payload = json.dumps(data or {}).encode()
+            if path == 'getPublicKey':
+                headers['Content-Type'] = 'application/x-www-form-urlencoded; charset=UTF-8'
+                payload = urllib.parse.urlencode(data or {}).encode()
+            else:
+                headers['Content-Type'] = 'application/json'
+                payload = json.dumps(data or {}).encode()
         if self.csrf:
             headers['monitor-csrf-token'] = self.csrf
         req = urllib.request.Request(self.base + path, data=payload, headers=headers, method=method)
@@ -231,6 +235,11 @@ def login(client, username, password, mode, attempts, interactive):
             if not answer:
                 print(f'未识别出 4 位验证码，换图重试（{attempt}/{attempts}）。', file=sys.stderr)
                 continue
+        # 前端在获取公钥之前写入验证码 Cookie，部分环境会在此步骤校验验证码。
+        if answer:
+            host = urllib.parse.urlsplit(client.base).hostname
+            client.jar.set_cookie(http.cookiejar.Cookie(0, 'verifyCode', answer, None, False, host, False,
+                                                        False, '/', True, False, None, True, None, None, {}, False))
         public = client.checked('getPublicKey', {'userName': username})
         if not isinstance(public, dict) or not public.get('publicKey'):
             raise MonitorError('登录公钥响应结构不受支持。')
@@ -238,10 +247,6 @@ def login(client, username, password, mode, attempts, interactive):
         keyobj = serialization.load_pem_public_key(pem)
         encrypted = keyobj.encrypt(password.encode(), padding.OAEP(mgf=padding.MGF1(hashes.SHA1()),
                                                                    algorithm=hashes.SHA1(), label=None))
-        if answer:
-            host = urllib.parse.urlsplit(client.base).hostname
-            client.jar.set_cookie(http.cookiejar.Cookie(0, 'verifyCode', answer, None, False, host, False,
-                                                        False, '/', True, False, None, True, None, None, {}, False))
         result = client.request('login', {'username': username.strip(),
                                           'password': base64.b64encode(encrypted).decode(),
                                           'key': '', 'loginId': data['loginId']})

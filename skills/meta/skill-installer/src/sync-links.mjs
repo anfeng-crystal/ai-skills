@@ -37,6 +37,13 @@ const TOOL_ALIASES = {
 
 const DEFAULT_EXCLUDED_SOURCE_PREFIXES = ["incoming/", "skills/incoming/"];
 
+export function targetHelp() {
+  return Object.entries(TARGET_DIR_SUFFIXES).map(([name, suffix]) => {
+    const names = [name, ...Object.keys(TOOL_ALIASES).filter(alias => TOOL_ALIASES[alias] === name)];
+    return `  ${names.join(', ')}  ${suffix}`;
+  }).join('\n');
+}
+
 /**
  * 只把带 SKILL.md 的可见目录视为可分发 skill。
  * 支持递归扫描子目录（最多 2 层）。

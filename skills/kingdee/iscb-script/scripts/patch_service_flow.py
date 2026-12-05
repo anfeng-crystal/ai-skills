@@ -1140,6 +1140,30 @@ def build_baseline_snapshot(
     }
 
 
+def manifest_template(report: dict[str, Any]) -> dict[str, Any]:
+    """Populate baseline identity and script preconditions; leave proposed changes unsigned."""
+    snapshot = report["manifest_snapshot"]
+    return {
+        "schema_version": report["schema_version"],
+        "input_sha256": snapshot["input_sha256"],
+        "flow_number": snapshot["flow_number"],
+        "metadata": {**snapshot["metadata"], "new_modifytime": "", "comment_separator": " | ", "summary": ""},
+        "changes": [
+            {
+                "scope_path": node["scope_path"],
+                "node_id": node["node_id"],
+                "expected_script_sha256": node["expected_script_sha256"],
+                "replacement_file": "",
+                "replacement_sha256": "",
+                "evidence_level": "",
+                "experience_rules": [],
+                "allow_sensitive_flags": [],
+            }
+            for node in snapshot["changes"]
+        ],
+    }
+
+
 def positive_int(value: str) -> int:
     parsed = int(value)
     if parsed <= 0:
@@ -1153,6 +1177,7 @@ def build_parser() -> argparse.ArgumentParser:
     snapshot = subparsers.add_parser("snapshot")
     snapshot.add_argument("--baseline", required=True, type=Path)
     snapshot.add_argument("--flow", required=True)
+    snapshot.add_argument("--manifest-template", action="store_true", help="print an editable patch manifest on stdout")
     snapshot.add_argument(
         "--max-input-bytes",
         type=positive_int,
@@ -1187,6 +1212,8 @@ def main(argv: list[str] | None = None) -> int:
                 args.flow,
                 args.max_input_bytes,
             )
+            if args.manifest_template:
+                report = manifest_template(report)
             print(json.dumps(report, ensure_ascii=False, indent=2, allow_nan=False))
             return 0
         output_raw, report, snapshots = build_review_copy(

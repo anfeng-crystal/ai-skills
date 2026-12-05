@@ -408,9 +408,20 @@ def cmd_inspect(args: argparse.Namespace) -> None:
     print(json.dumps(info, ensure_ascii=False, indent=2))
 
 
+def cmd_templates(_: argparse.Namespace) -> None:
+    def layouts(templates: dict[bool, dict[str, str]]) -> dict[str, dict[str, str]]:
+        return {"legacy": templates[False], "project_flag": templates[True]}
+
+    print(json.dumps({"version": VERSION, "create-project": layouts(FULL_TEMPLATES),
+                      "add-module": layouts(SUB_TEMPLATES), "create-plugin": PLUGIN_TEMPLATES},
+                     ensure_ascii=False, indent=2))
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="kddt_devtools.py")
     sub = parser.add_subparsers(dest="command", required=True)
+
+    sub.add_parser("templates", help="list packaged templates by operation and project layout").set_defaults(func=cmd_templates)
 
     create = sub.add_parser("create-project")
     add_common_project_args(create)
@@ -455,11 +466,11 @@ def add_common_project_args(parser: argparse.ArgumentParser, include_target: boo
     if include_target:
         parser.add_argument("--target")
     parser.add_argument("--project-name")
-    parser.add_argument("--template-type", choices=["app", "cloud", "multi"])
-    parser.add_argument("--developer-flag")
-    parser.add_argument("--project-flag")
-    parser.add_argument("--cloud-flag")
-    parser.add_argument("--app-flag")
+    parser.add_argument("--template-type", choices=sorted(FULL_TEMPLATES[True]))
+    parser.add_argument("--developer-flag", help=f"format {DEV_FLAG_RE.pattern}")
+    parser.add_argument("--project-flag", help=f"optional for legacy projects; format {PROJECT_FLAG_RE.pattern}")
+    parser.add_argument("--cloud-flag", help=f"format {CLOUD_FLAG_RE.pattern}")
+    parser.add_argument("--app-flag", help=f"format {APP_FLAG_RE.pattern}")
     parser.add_argument("--cosmic-home")
     parser.add_argument("--res-url")
     parser.add_argument("--mc-url")

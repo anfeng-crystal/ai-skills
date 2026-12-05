@@ -70,7 +70,9 @@ def load_session(path):
         raise ValueError("CLI 会话文件须为权限 600 的普通文件")
     entry = json.loads(path.read_text(encoding="utf-8"))
     if isinstance(entry, list):
-        raise ValueError("旧版 CLI 会话未绑定身份；请移走该缓存后重新登录")
+        # Legacy cookies have no verified owner. Leave them unused until a
+        # successful, independently authenticated session replaces this file.
+        return None
     if (not isinstance(entry, dict) or entry.get("version") != 1 or entry.get("scope") != path.stem
             or not isinstance(entry.get("user_id"), str) or not entry["user_id"]
             or not isinstance(entry.get("cookies"), list)):
@@ -140,10 +142,11 @@ def login(origin, account, username, password, *, project_root=None, allow_kick=
             image = challenge["content"]
             if not isinstance(image, str) or not image.startswith("data:image/") or len(image) > 1024 * 1024:
                 raise ValueError()
-            answer = captcha_candidate(base64.b64decode(image.split(",", 1)[1], validate=True), project_root or Path.cwd())
+            content = base64.b64decode(image.split(",", 1)[1], validate=True)
             identifier = challenge["loginId"]
-        except (KeyError, ValueError, TypeError):
+        except (KeyError, ValueError, TypeError, IndexError):
             raise ValueError("平台验证码响应无效") from None
+        answer = captcha_candidate(content, project_root or Path.cwd())
         if not answer:
             continue
         result = submit(identifier, answer)
@@ -222,7 +225,7 @@ class FormSession:
 
 
 def acquire(origin, account, username, password_provider, *, allow_kick=False, project_root=None):
-    """Validate an existing CLI session first; only confirmed expiry permits login."""
+    """Reuse a verified identity or request credentials for a fresh login."""
     current = reuse(origin, account, username)
     if current is not None:
         return current

@@ -27,6 +27,18 @@ from control_metadata import build_control_catalog, control_catalog_markdown, fi
 from metadata_schema import build_knowledge_bundle, validate_knowledge_bundle
 
 SNAPSHOT_VERSION = 3
+SNAPSHOT_SOURCE_FILES = (
+    "discovery.json",
+    "catalog.json",
+    "reference-index.json",
+    "control-catalog.json",
+    "control-catalog-summary.md",
+    "entitydesign.jsonl.gz",
+    "formdesign.jsonl.gz",
+    "mainentityinfo.jsonl.gz",
+    "app-context.jsonl.gz",
+    "reference-registry.jsonl.gz",
+)
 TEMPLATE_VALUE = "1"
 PRIMARY = {
     "entity": "t_meta_entitydesign",
@@ -161,7 +173,11 @@ def connect(config: dict[str, Any], config_path: Path):
         application_name="codex-metadata-change-readonly",
         options=f"-c search_path={schema}",
     )
-    connection.set_session(readonly=True, autocommit=False)
+    try:
+        connection.set_session(readonly=True, autocommit=False)
+    except Exception:
+        connection.close()
+        raise
     return connection, source
 
 
@@ -247,6 +263,20 @@ def query_by_ids(cursor, schema: str, table: str, ids: Iterable[str]) -> list[di
     if not values:
         return []
     return query_rows(cursor, schema, table, "fid = ANY(%s)", (values,))
+
+
+def collect_ancestors(cursor, schema, table, templates):
+    seen = {str(row["fid"]) for row in templates}
+    pending = referenced_ids(templates) - seen
+    ancestors = []
+    unresolved = set()
+    while pending:
+        rows = query_by_ids(cursor, schema, table, pending)
+        ancestors.extend(rows)
+        seen.update(pending)
+        unresolved.update(pending - {str(row["fid"]) for row in rows})
+        pending = referenced_ids(rows) - seen
+    return ancestors, unresolved
 
 
 def query_reference_registry(cursor, schema: str, ids: Iterable[str]) -> list[dict[str, Any]]:
@@ -495,6 +525,20 @@ def prepare_output(path: Path, allow_git_output: bool) -> Path:
     return path
 
 
+def snapshot_counts(entities, forms, main_entities, apps, registry, controls, knowledge):
+    counts = dict(knowledge["counts"])
+    for kind, records in (("entity", entities), ("form", forms)):
+        scopes = Counter(row["scope"] for row in records)
+        counts[kind + "_templates"] = scopes["template"]
+        counts[kind + "_ancestor_context"] = scopes["ancestor_context"]
+    counts["mainentity_templates"] = sum(1 for _ in main_entities)
+    counts["app_context"] = sum(1 for _ in apps)
+    counts["reference_registry_ids"] = sum(1 for _ in registry)
+    for key in ("form_pages", "control_nodes", "control_types"):
+        counts[key] = controls["summary"][key]
+    return counts
+
+
 def snapshot(args: argparse.Namespace) -> int:
     config_path = Path(args.config).expanduser().resolve()
     config = load_config(config_path)
@@ -517,11 +561,8 @@ def snapshot(args: argparse.Namespace) -> int:
         for kind in ("entity", "form"):
             table = PRIMARY[kind]
             templates = query_rows(cursor, schema, table, "fistemplate=%s", (TEMPLATE_VALUE,))
-            template_ids = {str(row["fid"]) for row in templates}
-            dependency_ids = referenced_ids(templates) - template_ids
-            ancestors = query_by_ids(cursor, schema, table, dependency_ids)
-            captured_ids = template_ids | {str(row["fid"]) for row in ancestors}
-            missing_definition = dependency_ids - captured_ids
+            ancestors, missing_definition = collect_ancestors(cursor, schema, table, templates)
+            captured_ids = {str(row["fid"]) for row in templates + ancestors}
             registry_rows = query_reference_registry(cursor, schema, missing_definition)
             registered_ids = {str(row.get("fid")) for row in registry_rows}
             for row in registry_rows:
@@ -567,9 +608,11 @@ def snapshot(args: argparse.Namespace) -> int:
             {"fid": fid, "registrations": rows}
             for fid, rows in sorted(registry_by_id.items())
         ]
-        connection.rollback()
     finally:
-        connection.close()
+        try:
+            connection.rollback()
+        finally:
+            connection.close()
 
     write_json(output / "discovery.json", discovery)
     catalog = compact_catalog("entity", all_records["entity"]) + compact_catalog("form", all_records["form"])
@@ -621,19 +664,7 @@ def snapshot(args: argparse.Namespace) -> int:
         if not item["fname_zh_CN"]
     ]
     files = {}
-    snapshot_files = [
-        "discovery.json",
-        "catalog.json",
-        "reference-index.json",
-        "control-catalog.json",
-        "control-catalog-summary.md",
-        "entitydesign.jsonl.gz",
-        "formdesign.jsonl.gz",
-        "mainentityinfo.jsonl.gz",
-        "app-context.jsonl.gz",
-        "reference-registry.jsonl.gz",
-        *(f"knowledge/{name}" for name in knowledge_names),
-    ]
+    snapshot_files = [*SNAPSHOT_SOURCE_FILES, *(f"knowledge/{name}" for name in knowledge_names)]
     for name in snapshot_files:
         path = output / name
         files[name] = {"bytes": path.stat().st_size, "sha256": sha256_file(path)}
@@ -651,19 +682,8 @@ def snapshot(args: argparse.Namespace) -> int:
             "template_filter": "fistemplate='1'",
             "statement_timeout_seconds": args.timeout_seconds,
         },
-        "counts": {
-            "entity_templates": sum(1 for row in all_records["entity"] if row["scope"] == "template"),
-            "entity_ancestor_context": sum(1 for row in all_records["entity"] if row["scope"] == "ancestor_context"),
-            "form_templates": sum(1 for row in all_records["form"] if row["scope"] == "template"),
-            "form_ancestor_context": sum(1 for row in all_records["form"] if row["scope"] == "ancestor_context"),
-            "mainentity_templates": len(all_records["mainentity"]),
-            "app_context": len(app_context),
-            "reference_registry_ids": len(reference_registry),
-            "form_pages": control_catalog["summary"]["form_pages"],
-            "control_nodes": control_catalog["summary"]["control_nodes"],
-            "control_types": control_catalog["summary"]["control_types"],
-            **knowledge_bundle["manifest"]["counts"],
-        },
+        "counts": snapshot_counts(all_records["entity"], all_records["form"], all_records["mainentity"],
+                                  app_context, reference_registry, control_catalog, knowledge_bundle["manifest"]),
         "quality": {
             "duplicate_numbers": duplicates,
             "invalid_or_non_xml": invalid_xml,
@@ -701,20 +721,46 @@ def load_manifest(snapshot_dir: Path) -> dict[str, Any]:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
-def verify(args: argparse.Namespace) -> int:
-    root = Path(args.snapshot).expanduser().resolve()
-    manifest = load_manifest(root)
+def verified_design_records(path: Path, registered: set[str]) -> Iterator[dict[str, Any]]:
+    numbers = set()
+    present = set()
+    referenced = set()
+    for row in read_jsonl_gz(path):
+        if row["scope"] not in {"template", "ancestor_context"}:
+            raise ValueError(f"{path.name} 的记录范围无效")
+        if row["scope"] == "template":
+            number = row["fnumber"]
+            if number in numbers:
+                raise ValueError(f"{path.name} 有重复模板编码")
+            numbers.add(number)
+            if xml_summary(row.get("fdata"))["format"] != "xml":
+                raise ValueError(f"{path.name} 中模板的 fdata 无法解析")
+        present.add(str(row["fid"]))
+        referenced.update(referenced_ids((row,)))
+        yield row
+    if referenced - present - registered:
+        raise ValueError(f"{path.name} 存在未采集且无登记的祖先")
+
+
+def snapshot_errors(root: Path, manifest: dict[str, Any]) -> list[str]:
     errors = []
     if manifest.get("snapshot_version") != SNAPSHOT_VERSION:
         errors.append(f"快照版本不是当前版本 {SNAPSHOT_VERSION}，需重新采集")
-    for name, expected in manifest.get("files", {}).items():
+    files = manifest.get("files")
+    if not isinstance(files, dict):
+        return ["缺少快照文件清单"]
+    for name in sorted(set(SNAPSHOT_SOURCE_FILES) | {"knowledge/manifest.json"}):
+        if name not in files:
+            errors.append(f"文件未登记哈希: {name}")
+    for name, expected in files.items():
         path = root / name
-        if not path.is_file():
-            errors.append(f"缺少文件: {name}")
+        if not path.resolve().is_relative_to(root) or not path.is_file():
+            errors.append(f"缺少快照内文件: {name}")
             continue
-        actual = sha256_file(path)
-        if actual != expected.get("sha256"):
+        if not isinstance(expected, dict) or sha256_file(path) != expected.get("sha256"):
             errors.append(f"哈希不一致: {name}")
+    if errors:
+        return errors
     quality = manifest.get("quality", {})
     duplicate_numbers = quality.get("duplicate_numbers") or {}
     if any(duplicate_numbers.get(kind) for kind in ("entity", "form")):
@@ -740,12 +786,14 @@ def verify(args: argparse.Namespace) -> int:
             errors.append("引用索引缺少模型类型: " + ", ".join(missing_model_types))
     except (ContractError, OSError, json.JSONDecodeError) as exc:
         errors.append(f"引用索引不可用: {exc}")
+    control_catalog = None
     control_catalog_path = root / "control-catalog.json"
     if not control_catalog_path.is_file():
         errors.append("缺少 control-catalog.json")
     else:
         try:
-            control_errors = validate_control_catalog(json.loads(control_catalog_path.read_text(encoding="utf-8")))
+            control_catalog = json.loads(control_catalog_path.read_text(encoding="utf-8"))
+            control_errors = validate_control_catalog(control_catalog)
             errors.extend(control_errors)
         except (OSError, json.JSONDecodeError) as exc:
             errors.append(f"控件目录不可用: {exc}")
@@ -755,12 +803,35 @@ def verify(args: argparse.Namespace) -> int:
         # historical derived-knowledge schema; active authoring knowledge is
         # rematerialized and checked against the current schema separately.
         errors.extend(validate_knowledge_bundle(knowledge_manifest, knowledge_payloads, required_version=None))
-    except (ContractError, OSError, json.JSONDecodeError) as exc:
-        errors.append(f"写入知识库不可用: {exc}")
+        for name in knowledge_payloads:
+            if f"knowledge/{name}" not in files:
+                errors.append(f"知识文件未登记快照哈希: {name}")
+        if control_catalog is not None:
+            registry = list(read_jsonl_gz(root / "reference-registry.jsonl.gz"))
+            registered = {str(row["fid"]) for row in registry if row.get("registrations")}
+            expected_counts = snapshot_counts(
+                verified_design_records(root / "entitydesign.jsonl.gz", registered),
+                verified_design_records(root / "formdesign.jsonl.gz", registered),
+                read_jsonl_gz(root / "mainentityinfo.jsonl.gz"), read_jsonl_gz(root / "app-context.jsonl.gz"),
+                registry, control_catalog, knowledge_manifest,
+            )
+            # JSON distinguishes booleans from integers, unlike Python dict equality.
+            if canonical_json(manifest.get("counts")) != canonical_json(expected_counts):
+                errors.append("快照计数与数据文件不一致")
+    except (ContractError, OSError, EOFError, KeyError, TypeError, ValueError) as exc:
+        errors.append(f"快照或知识库不可用: {exc}")
+    return errors
+
+
+def verify(args: argparse.Namespace) -> int:
+    root = Path(args.snapshot).expanduser().resolve()
+    manifest = load_manifest(root)
+    errors = snapshot_errors(root, manifest)
     if errors:
         for error in errors:
             print(f"[ERROR] {error}", file=sys.stderr)
         return 1
+    quality = manifest.get("quality", {})
     missing_names = quality.get("missing_zh_CN_name") or []
     reference_only = quality.get("reference_only_ancestor_ids") or {}
     if missing_names:
@@ -2071,6 +2142,9 @@ def materialize_knowledge(args: argparse.Namespace) -> int:
     if output.exists() and not args.overwrite:
         raise ContractError(f"知识库输出已存在；明确使用 --overwrite 才能更新: {output}")
     snapshot_manifest = load_manifest(snapshot_root)
+    errors = snapshot_errors(snapshot_root, snapshot_manifest)
+    if errors:
+        raise ContractError("无法固化快照：" + "；".join(errors))
     control_catalog = load_control_catalog(snapshot_root)
     bundle = build_knowledge_bundle(
         load_kind_records(snapshot_root, "entity"),

@@ -62,6 +62,10 @@ main();
 
 function main() {
   const options = parseArgs(process.argv.slice(2));
+  if (options.resultsHeader) {
+    console.log(CANONICAL_RESULT_FIELDS.join("\t"));
+    return;
+  }
   const report = buildReport(options);
 
   if (options.json) {
@@ -98,6 +102,9 @@ function parseArgs(argv) {
       case "--json":
         parsed.json = true;
         break;
+      case "--results-header":
+        parsed.resultsHeader = true;
+        break;
       case "--strict-results":
         parsed.strictResults = true;
         break;
@@ -127,6 +134,7 @@ Options:
   --source-root <path>   Category root containing <category>/<skill>/SKILL.md (repository: skills/).
                          Defaults to AI_SKILLS_HOME or this script's bundled skills/ directory.
   --json                 Emit JSON.
+  --results-header       Print the canonical TSV header without scanning files.
   --strict-results       Treat legacy results.tsv headers as errors.
   --include-incoming     Include incoming/ skills in the scan.
   --require-eval-assets  Require every skill to have local test-prompts.json and results.tsv.
@@ -148,6 +156,7 @@ function buildReport(options) {
 
   for (const skill of skills) {
     checkEvalAssets(skill, options, errors, warnings);
+    checkTriggerCases(skill, errors);
   }
 
   checkPortableText(options.sourceRoot, options.includeIncoming, errors);
@@ -187,6 +196,36 @@ function findSkills(sourceRoot, includeIncoming, errors) {
     }
   }
   return skills;
+}
+
+function checkTriggerCases(skill, errors) {
+  const file = path.join(skill.dir, "evals", "trigger_eval.json");
+  let cases;
+  try {
+    cases = JSON.parse(fs.readFileSync(file, "utf8"));
+  } catch (error) {
+    if (error.code !== "ENOENT") errors.push(issue(skill, "unreadable_trigger_eval", "Cannot read trigger_eval.json as JSON"));
+    return;
+  }
+  if (!Array.isArray(cases)) {
+    errors.push(issue(skill, "invalid_trigger_eval", "Trigger cases must be an array"));
+    return;
+  }
+  const labels = new Map();
+  for (const [index, row] of cases.entries()) {
+    if (typeof row?.query !== "string" || !row.query.trim() || typeof row.should_trigger !== "boolean") {
+      errors.push(issue(skill, "invalid_trigger_case", `Trigger case #${index + 1} requires a query and a boolean label`));
+      continue;
+    }
+    const query = row.query.trim();
+    if (labels.has(query) && labels.get(query) !== row.should_trigger) {
+      errors.push(issue(skill, "conflicting_trigger_label", `Trigger case #${index + 1} contradicts an earlier label`));
+    }
+    labels.set(query, row.should_trigger);
+  }
+  if (new Set(labels.values()).size !== 2) {
+    errors.push(issue(skill, "missing_trigger_polarity", "Trigger cases must include both positive and negative examples"));
+  }
 }
 
 function checkEvalAssets(skill, options, errors, warnings) {

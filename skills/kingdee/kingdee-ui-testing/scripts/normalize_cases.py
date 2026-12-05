@@ -15,36 +15,10 @@ from typing import Any
 from page_evidence import expected_page
 
 
-MODES = {"generate", "safe-smoke", "approved-crud", "prod-safe-smoke", "approved-prod-e2e"}
-READ_ONLY_ACTIONS = {
-    "navigate",
-    "inspect",
-    "assert",
-    "screenshot",
-    "wait",
-    "search",
-    "open",
-    "close",
-    "paginate",
-    "switch-tab",
-}
-WRITE_ACTIONS = {
-    "input",
-    "select",
-    "upload",
-    "save",
-    "create",
-    "update",
-    "delete",
-    "submit",
-    "audit",
-    "unaudit",
-    "enable",
-    "disable",
-    "workflow",
-    "cleanup",
-    "rollback",
-}
+CASE_SCHEMA = json.loads((Path(__file__).resolve().parents[1] / "schemas" / "test-case.schema.json").read_text(encoding="utf-8"))
+MODES = set(CASE_SCHEMA["properties"]["mode"]["enum"])
+READ_ONLY_ACTIONS = set(CASE_SCHEMA["$defs"]["readAction"]["enum"])
+WRITE_ACTIONS = set(CASE_SCHEMA["$defs"]["writeAction"]["enum"])
 ALL_ACTIONS = READ_ONLY_ACTIONS | WRITE_ACTIONS | {"click"}
 READ_ONLY_EFFECTS = {"navigation", "open", "close", "paginate", "switch-tab", "inspect"}
 FORBIDDEN_KEY_PARTS = {
@@ -131,9 +105,20 @@ def normalize_step(raw: dict[str, Any], index: int, mode: str) -> dict[str, Any]
     target = str(raw.get("target") or "").strip()
     if "://" in target:
         raise ValueError(f"step {index}: target must be a logical page/control reference, not a URL")
+    raw_order = raw.get("order", raw.get("step_order"))
+    if raw_order is None or raw_order == "":
+        order = index
+    elif isinstance(raw_order, int) and not isinstance(raw_order, bool):
+        order = raw_order
+    elif isinstance(raw_order, str) and re.fullmatch(r"[+]?[0-9]+", raw_order.strip()):
+        order = int(raw_order)
+    else:
+        raise ValueError(f"step {index}: order must be a positive integer")
+    if order < 1:
+        raise ValueError(f"step {index}: order must be a positive integer")
     step = {
         "stepId": str(raw.get("stepId") or raw.get("step_id") or f"step-{index}").strip(),
-        "order": int(raw.get("order") or raw.get("step_order") or index),
+        "order": order,
         "action": action,
         "target": target,
         "data": parse_data(raw.get("data", raw.get("value"))),
@@ -243,7 +228,10 @@ def normalize(raw_cases: list[dict[str, Any]], mode: str) -> dict[str, Any]:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Normalize Kingdee UI test cases from JSON or CSV.")
+    parser = argparse.ArgumentParser(
+        description="Normalize Kingdee UI test cases from JSON or CSV.",
+        epilog="Click requires an explicit effect. Read-only effects: " + ", ".join(sorted(READ_ONLY_EFFECTS)),
+    )
     parser.add_argument("--input", required=True)
     parser.add_argument("--mode", required=True, choices=sorted(MODES))
     parser.add_argument("--output")

@@ -12,17 +12,10 @@ import json
 import time
 from pathlib import Path
 
+from scan_rules import load_scan_rules, scan_arguments
+
 # 技能根目录（当前脚本所在目录）
 SCRIPT_DIR = Path(__file__).parent
-
-# Direct debug file write at module load
-_debug_file = str(SCRIPT_DIR.parent / "result" / "scan_method_debug.txt")
-try:
-    os.makedirs(os.path.dirname(_debug_file), exist_ok=True)
-    with open(_debug_file, 'w', encoding='utf-8') as f:
-        f.write("=== scan_java_method.py module loaded ===\n")
-except Exception as e:
-    pass
 
 try:
     import javalang
@@ -62,7 +55,7 @@ def debug_print(msg):
 PROJECT_ROOT = SCRIPT_DIR.parent.parent.parent.parent
 
 # 规则文件路径（相对于脚本目录）
-RULE_FILE = SCRIPT_DIR.parent / "references" / "sonar_cve_method.md"
+RULE_FILE = SCRIPT_DIR.parents[1] / "references" / "quality" / "scan-rules" / "sonar_cve_method.csv"
 
 
 def parse_method_rule_file(rule_file):
@@ -70,6 +63,8 @@ def parse_method_rule_file(rule_file):
     解析方法规则文件
     规则格式：class = xxx; method = yyy
     """
+    if Path(rule_file).suffix.lower() == ".csv":
+        return load_scan_rules(rule_file, "method")
     rules = []
     
     if not rule_file.exists():
@@ -193,7 +188,7 @@ def scan_java_file_with_ast(file_path, rules):
     使用javalang语法解析器扫描Java文件，检测方法调用
     """
     # Clear debug file at start of scan
-    if DEBUG_OUTPUT_FILE:
+    if DEBUG_LOG and DEBUG_OUTPUT_FILE:
         try:
             with open(DEBUG_OUTPUT_FILE, 'w', encoding='utf-8') as f:
                 f.write(f"=== Scan started for: {file_path} ===\n")
@@ -1004,27 +999,14 @@ def scan_project(project_root=None, rule_file=None, target_files=None):
 
 def main():
     """主函数"""
-    import argparse
-    
-    parser = argparse.ArgumentParser(description='Java代码方法检测工具（语法解析版）')
-    parser.add_argument('--file', dest='target_file',
-                        help='指定要扫描的Java文件路径（相对于项目根目录），不指定则扫描整个项目')
-    
-    args = parser.parse_args()
-    
+    global PROJECT_ROOT
+    PROJECT_ROOT, specified_files = scan_arguments()
+
     print("=" * 60)
     print("Java代码方法检测工具（语法解析版）")
     print("=" * 60)
     
-    # 确定目标文件
-    target_files = None
-    if args.target_file:
-        target_files = [args.target_file]
-        print(f"\n[模式] 指定文件扫描: {args.target_file}")
-    else:
-        print(f"\n[模式] 全项目扫描")
-    
-    violations = scan_project(target_files=target_files)
+    violations = scan_project(project_root=PROJECT_ROOT, target_files=specified_files)
     
     # 统计
     violation_files = set(v['file_path'] for v in violations)

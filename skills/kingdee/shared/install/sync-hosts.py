@@ -54,8 +54,7 @@ def main() -> int:
         hosts = resolve_hosts(registry, args.host, root)
         skills = list_kingdee_skills(root)
         records = build_plan(root, hosts, skills)
-        applied = [] if args.dry_run else apply_plan(records)
-        report = build_report(root, hosts, skills, records, applied, args.dry_run)
+        report = build_report(root, hosts, skills, records)
     except UserFacingError as exc:
         report = {
             "ok": False,
@@ -339,29 +338,11 @@ def inspect_symlink_target(host: Host, skill: dict[str, str]) -> dict[str, Any]:
     return {**record, "action": "skip", "status": "real_path_conflict", "reason": f"real_{kind}_exists"}
 
 
-def apply_plan(records: list[dict[str, Any]]) -> list[dict[str, str]]:
-    applied: list[dict[str, str]] = []
-    for record in records:
-        if record["action"] != "create_link" or record["status"] != "planned":
-            continue
-        target = Path(record["targetPath"])
-        target.parent.mkdir(parents=True, exist_ok=True)
-        os.symlink(record["sourcePath"], target, target_is_directory=True)
-        record["action"] = "noop"
-        record["status"] = "applied"
-        record["reason"] = "created_symlink"
-        record["wouldChange"] = False
-        applied.append({"host": record["host"], "skill": record["skill"], "targetPath": record["targetPath"]})
-    return applied
-
-
 def build_report(
     root: Path,
     hosts: list[Host],
     skills: list[dict[str, str]],
     records: list[dict[str, Any]],
-    applied: list[dict[str, str]],
-    dry_run: bool,
 ) -> dict[str, Any]:
     hard_statuses = {"missing_target_root", "needs_external_dir_config", "real_path_conflict", "external_symlink_conflict"}
     errors = [
@@ -377,13 +358,13 @@ def build_report(
 
     return {
         "ok": not errors,
-        "dryRun": dry_run,
+        "dryRun": True,
         "root": str(root),
         "hosts": [host.id for host in hosts],
         "skillCount": len(skills),
         "summary": summary,
         "errors": errors,
-        "applied": applied,
+        "applied": [],
         "records": records,
     }
 
