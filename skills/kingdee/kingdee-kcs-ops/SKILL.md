@@ -1,16 +1,16 @@
 ---
 name: kingdee-kcs-ops
-description: "查询金蝶 KCS 控制面状态，或按已批准计划执行服务重启与运维变更；不处理 COSMIC_HOME 资源包。"
+description: "查金蝶 KCS 服务状态，按批准计划执行重启、运维变更和回滚。"
 ---
 
-# Kingdee KCS Ops
+# Kingdee KCS Operations
 
 > Cross-platform Agent Skill: use task-relative UTF-8 plans and the current host's Python launcher; no shell-specific command is required.
 
 ## 路由
 
 - 负责 KCS 控制面状态查询、计划和批准执行。状态查询以只读证据完成；变更以已批准动作及其验证结果完成，失败时按计划验证或回滚，不要求每次执行全部阶段。
-- `COSMIC_HOME`、工程模板和资源包 staging/apply 交给 `kingdee-cosmic-devtools`。
+- `COSMIC_HOME`、工程模板和资源包 staging/apply 交给 `kingdee-kddt`。
 - 业务插件、运行诊断和部署验收交给 `kingdee-cosmic` 与 `kingdee-testing`。
 
 ## 契约门禁

@@ -2,7 +2,7 @@
 
 适用于用户导出的基础资料、树形资料或单据数据模板，不是元数据 ZIP。表格工具负责值写入，本 skill 负责平台导入合同；不直接修改 bundled/cache 表格 Skill。
 
-DEV 需要取模板时，用 `kingdee-testing` 的 `template download`。已授权正式导入且工作簿结构在命令支持范围内时，用 `bill import` 按实际模式导入，再用 `bill check` 核对编码及数量，按需回读变更字段。只交填好的工作簿时，完成本地预检后交付。
+目标环境支持下载且已授权时，用 `kingdee-testing` 的 `template download`。已授权正式导入且工作簿结构在命令支持范围内时，用 `bill import` 按实际模式导入，再用 `bill check` 核对编码及数量，按需回读变更字段。只交填好的工作簿时，完成本地预检后交付。
 
 ## 先确认输入
 

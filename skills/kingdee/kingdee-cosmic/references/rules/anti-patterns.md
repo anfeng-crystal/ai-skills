@@ -53,8 +53,8 @@
 
 | 可扫描模式 | 风险 | 正确做法 | 层级 |
 |---|---|---|---|
-| `StringUtils.*Blank/*Empty/*equals` | 风格不一致 | 使用 `CharSequenceUtils` | `[B层]` |
-| `!= null && !collection.isEmpty()` | 风格不一致 | 使用 `CollectionUtils.isNotEmpty(...)` | `[B层]` |
+| `StringUtils.*Blank/*Empty/*equals` | 替换时可能改变空白或比较语义 | 仅复用现有等价写法 | `[B层]` |
+| `!= null && !collection.isEmpty()` | 风格差异 | 有等价工具时可复用，局部判断可保留 | `[B层]` |
 | 散落调用 `OperationServiceHelper.save/submit/audit` | 缺少错误聚合 | 使用 `OpUtils` 或 `OperateChain` | `[B层]` |
 | `new PushArgs(...)` / `new DrawArgs(...)` | 手拼转换参数，重复样板多 | 使用 `BotpUtils` | `[B层]` |
 | `BusinessDataServiceHelper.loadFromCache(...)` 以外反复查基础资料 | 容易退化成逐条查询 | 优先 `loadFromCache(...)` 或批量查询 | `[B层]` |

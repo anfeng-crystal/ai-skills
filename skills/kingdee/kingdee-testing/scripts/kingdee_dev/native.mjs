@@ -3,7 +3,7 @@ const { origin, mode, context, path, timeout } = input;
 const fs = await import("node:fs/promises");
 const crypto = await import("node:crypto");
 const flowHomeOperation = mode === "service-flow-operation" && context.operation === "release";
-const task = await taskSpace("苍穹 DEV CLI " + Date.now());
+const task = await taskSpace("苍穹 " + input.environment.toUpperCase() + " CLI " + Date.now());
 const page = task.page("p1");
 const deadline = Date.now() + timeout * 1000;
 const formEndpoint = "/ierp/form/batchInvokeAction.do";
@@ -77,7 +77,7 @@ async function action(pageId, key, methodName, args = [], postData = [], verifyF
         const message = typeof result?.msg === "string"
             ? result.msg.split(/\r?\n/)[0].replace(/https?:\/\/\S+/g, "[地址]").slice(0, 180) : "";
         step("unexpected-platform-response", { method: methodName, control: key, keys: replyKeys, code: permittedCode, message });
-        throw new Error("平台拒绝该动作或 DEV 会话失效");
+        throw new Error("平台拒绝该动作或当前会话失效");
     }
     if (polling && findObject(result, item => item.percent === 100)) {
         step("terminal-progress", { control: key, traceIds });
@@ -86,7 +86,7 @@ async function action(pageId, key, methodName, args = [], postData = [], verifyF
         value.a === "showErrMsg" || typeof value.content === "string" && value.type === 1 ||
         typeof value.msg === "string" && /导入失败|无权限|构建运行期元数据失败|请先上传/.test(value.msg)
     );
-    if (failure && !verifyFromRunLog) throw new Error("平台动作报错，请按上一步 TraceId 查看 DEV 日志");
+    if (failure && !verifyFromRunLog) throw new Error("平台动作报错，请按上一步 TraceId 查看对应日志");
     if (methodName === "close" && findObject(result, item => ["closeWindow", "closeBrowserPage"].includes(item.a))) {
         nativePageOwners.delete(pageId);
     }
@@ -163,7 +163,7 @@ async function upload(pageId, formId, key, filePath, contentType, expectedSha256
     if (typeof staged.url !== "string" || !staged.url
         || (!bill && (staged.status !== "success" || Number(staged.size) !== bytes.length))
         || (bill && staged.size != null && Number(staged.size) !== bytes.length)) {
-        throw new Error("DEV 文件服务未确认完整暂存");
+        throw new Error("文件服务未确认完整暂存");
     }
     step("uploaded", { bytes: bytes.length, transport: "HTTP multipart" });
     if (bill) return action(pageId, key, "upload", [[{ ...file, url: staged.url, newFormat: true }]], [{}, []]);
@@ -444,6 +444,10 @@ try {
         await deleteTimestampLog();
     } else if (mode === "integration-export") {
         await exportIntegrationResource();
+    } else if (mode === "data-integration-import-parse") {
+        await parseWebApiImport("data-integration");
+    } else if (mode === "data-integration-import-apply") {
+        await applyWebApiImport("data-integration");
     } else if (mode.startsWith("custom-api-")) {
         await operateCustomApiRegistration();
     } else if (/^(mservice|external)-api-/.test(mode)) {

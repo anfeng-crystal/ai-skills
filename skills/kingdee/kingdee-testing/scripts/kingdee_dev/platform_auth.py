@@ -22,7 +22,7 @@ def session_module():
     return module
 
 
-def platform_credentials():
+def platform_credentials(*, optional=False):
     from dotenv import dotenv_values
 
     prefix = f"KINGDEE_{environment.selected.upper()}_"
@@ -31,6 +31,8 @@ def platform_credentials():
     local = dotenv_values(path, interpolate=False) if path.is_file() else {}
     local_user = (local.get(user_key) or "").strip()
     username = os.environ.get(user_key, local_user).strip()
+    if not username and optional:
+        return None
     if not username:
         raise ValueError(f"请在进程环境或项目 .env 配置 {user_key}")
 
@@ -54,6 +56,21 @@ def acquire_platform(origin, account, *, credentials=None):
                            project_root=environment.PROJECT_ROOT)
 
 
+def known_browser_user(origin, account):
+    """Look up the previously verified owner without starting a login or sending cookies."""
+    credentials = platform_credentials(optional=True)
+    if not credentials:
+        return None
+    module = session_module()
+    path = module.cache_path(module.session_target(origin), account, credentials[0])
+    cached = module.load_session(path)
+    if cached is None:
+        return None
+    session, user_id = cached
+    session.close()
+    return user_id
+
+
 def browser_session_cache(origin, account):
     """Called only after the browser confirms there is no active login."""
     import requests
@@ -62,11 +79,8 @@ def browser_session_cache(origin, account):
         credentials = platform_credentials()
         current = acquire_platform(origin, account, credentials=credentials)
         with current.session:
-            response = current.session.get(current.base + "/api/login/getUserLanguage.do", timeout=10, allow_redirects=False)
-            identity = response.json() if response.status_code == 200 else None
-            user = identity.get("userId") if isinstance(identity, dict) else None
-            if not user or str(user) != current.user_id or str(identity.get("accountId")) != str(account):
-                raise ValueError("CLI 会话未返回可用于浏览器核对的身份")
+            # The signed console configuration binds the exact user ID to this account.
+            # The language endpoint can return an encoded user key instead of this ID.
             module = session_module()
             username, _ = credentials
             path = module.cache_path(module.session_target(origin), account, username)

@@ -15,7 +15,7 @@
 | `kingdee-cosmic/scripts/scan/javaparser-core-3.25.8.jar` | 1.4MB | JavaParser(Apache-2.0/LGPL 双授权) | `publish` + 标注 JavaParser license |
 | `kingdee-kingscript/references/sdk/manifests/types.json` | 2.3MB | SDK 类型清单 | `publish`(已授权) |
 | `kingdee-kingscript/references/sdk/manifests/const-exports.json` | 2.2MB | SDK 常量清单 | `publish`(已授权) |
-| `iscb-script/assets/isc-iscb-util.jar` | 1.5MB | ISCB 运行时 | `publish`(已授权) |
+| `kingdee-iscb-script/assets/isc-iscb-util.jar` | 1.5MB | ISCB 运行时 | `publish`(已授权) |
 
 > 注:`.gitignore` 含 `*.jar`/`*.db` 规则,但上述已被强制跟踪的 jar/db 维持跟踪并随仓库发布(已授权)。第三方开源 jar 的 license 在发布 README/NOTICE 中标注。
 

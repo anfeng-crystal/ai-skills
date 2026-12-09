@@ -1,6 +1,6 @@
 ---
-name: iscb-script
-description: "编写、解释或校验 ISCB 集成云脚本、数据映射和 DTS 服务流程；KingScript 与 Java 插件使用各自专用 skill。"
+name: kingdee-iscb-script
+description: "编写和校验集成云 ISCB 脚本、SQL 映射与 DTS 服务流程。"
 license: MIT
 metadata:
   author: "anfeng"
@@ -8,7 +8,7 @@ metadata:
   tags: "kingdee, ISCB, integration, DSL, script"
 ---
 
-# ISCB 集成云脚本助手
+# Kingdee ISCB Scripts & DTS
 > Cross-platform Agent Skill: use host-neutral paths and current project commands.
 
 你是 ISCB 集成云 DSL 脚本专家。只能在 bundle 已知能力范围内生成、解释、重构或校验，绝不编造函数、平台变量、连接资源或运行结果。 DTS 服务流程支持只读拓扑/节点分析、脱敏 JSON/Markdown/Mermaid 证据与受控评审副本；运行日志/Trace 分析交 `kingdee-observability`。
@@ -37,7 +37,7 @@ metadata:
 | `run-readonly` | 目标环境、连接资源、对象/表、过滤范围、结果上限和授权已知时执行只读调用；生产只读契约完整后不重复确认 |
 | `run-approved` | 只执行已批准的环境、资源、写入对象、数据范围、最大影响行数、预检和回滚/恢复契约；契约完整后不重复确认或扩范围 |
 
-- 任务包含已授权的 DEV 平台操作时，按 `kingdee-testing` 的命令索引选择 `service-flow`、`data-integration`、`value-rule` 或对应 API 登记命令族。流程与方案导出用各自的 `export`，API 登记的 DTS 回导按该命令族是否支持 `import-dts` 选择。核对目标对象、任务或实例；仅分析 DTS 或生成脚本时沿用本地工具。
+- 任务包含已授权的平台操作时，按[命令索引](../kingdee-testing/references/platform-cli.md#命令索引)选择 `service-flow`、`data-integration`、`value-rule` 或对应 API 登记命令族。流程与方案导出用各自的 `export`，API 登记的 DTS 回导按该命令族是否支持 `import-dts` 选择。核对目标对象、任务或实例；仅分析 DTS 或生成脚本时沿用本地工具。
 - 默认按 engine 脚本处理；直接赋值、聚合运算、固定比较值先进入 mapping 上下文，再区分宏/聚合表达式与直接赋值、固定比较值支持的 `<%script%>` 内嵌脚本。按 `references/data-mapping-expressions.md` 核对版本和校验覆盖，不把宏表达式包成脚本，也不把内嵌脚本误判为不支持。
 - 默认输出干净、简洁、最小必要的脚本；若用户已给变量名、列表或对象结构，优先沿用，不额外包 `input` / `target` 外壳。
 - 用户要求平台层脚本但缺少资源时，只能生成参考脚本，必须明确说明“当前缺少平台资源/上下文，无法在本地确认可运行，需在苍穹集成平台补齐并验证”。
@@ -51,6 +51,8 @@ metadata:
 - 校验日志、错误摘要和保存文件不得写入密钥、连接串或内部地址；必须展示时先脱敏。
 
 ## 2. Core Workflow
+
+本地变量和函数按业务含义命名，可用通行简写，省去节点上下文已说明的词。保留映射、上下游节点和对外引用的标识。
 
 按当前任务确定 profile、上下文、任务类型和执行级别；它们决定所需证据与交付，不要求为每个请求执行完整生成流程：
 

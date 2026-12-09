@@ -7,7 +7,8 @@
 - 扩展项目推荐命名：`<isv>-<cloud>-<system>[-<type>]-ext`
 - 扩展包强制命名：`<isv>.<cloud>[.<app>][.<feature>][.<suffix>]`
 - 类名使用 `UpperCamelCase`，方法和变量使用 `lowerCamelCase`
-- 不要使用难以理解的随意缩写；抽象类以 `Abstract` 开头，异常类以 `Exception` 结尾，枚举类以 `Enum` 结尾
+- 来源和目标优先用通行简写 `srcTeam`、`destTeam`。短作用域已明确对象时可用 `src`、`dest`。同一概念沿用项目写法。
+- 抽象类以 `Abstract` 开头，异常类以 `Exception` 结尾，枚举类以 `Enum` 结尾
 - Service/DAO 命名遵守语义前缀：单条 `get`，列表 `list`，统计 `count`，新增 `save/insert`，删除 `remove/delete`，修改 `update`
 - 插件类推荐后缀：
     - 表单插件：`{Name}FormPlugin`

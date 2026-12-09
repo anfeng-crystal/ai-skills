@@ -1,4 +1,4 @@
-"""Read actual DEV identifiers for platform feature tests."""
+"""Read actual platform identifiers for platform feature tests."""
 from database import route_database, cursor
 from xml.etree import ElementTree
 
@@ -118,7 +118,7 @@ def service_flow(code):
         """, (code,))
         flows = query.fetchall()
         if len(flows) != 1:
-            raise ValueError("DEV 服务流程编码没有唯一匹配")
+            raise ValueError("服务流程编码没有唯一匹配")
         flow = dict(flows[0])
         query.execute("""
             SELECT fname, ftype, fis_input_param, fis_output_param, fis_array

@@ -4,14 +4,23 @@ async function verifiedBrowserUser(page, origin, expectedAccount, timeout) {
     const location = new URL(await page.url());
     if (location.origin !== origin) throw new Error("平台会话未加载指定站点");
     if (location.pathname.endsWith("/login.html")) return null;
-    const response = await page.fetch("/ierp/api/login/getUserLanguage.do", { timeout });
-    if (response.status === 401) return null;
+    const response = await page.evaluate(async (timeoutMs) => {
+        const reply = await fetch("/ierp/form/getConfig.do", {
+            method: "POST", redirect: "manual", signal: AbortSignal.timeout(timeoutMs),
+            body: new URLSearchParams({ params: JSON.stringify({ formId: "pc_main_console" }) }),
+        });
+        return { status: reply.status, type: reply.type, ok: reply.ok,
+            hasCsrf: Boolean(reply.headers.get("kd-csrf-token")), body: await reply.text() };
+    }, timeout);
+    if (response.status === 401 || response.type === "opaqueredirect") return null;
     if (!response.ok) throw new Error("平台身份校验请求失败");
-    const body = typeof response.body === "string" ? response.body : JSON.stringify(response.body) ?? "";
-    const account = body.match(/"accountId"\s*:\s*"?([0-9]+)"?/)?.[1];
-    const user = body.match(/"userId"\s*:\s*(?:"([^"\\]{1,128})"|([1-9][0-9]*))/)?.slice(1).find(Boolean);
-    if (!user && /"(?:defaultLang|language)"\s*:/.test(body)) return null;
-    if (!user || !account) throw new Error("平台未明确回显用户及数据中心");
+    // Parse the raw response so numeric identifiers are retained without JavaScript rounding.
+    const body = JSON.parse(response.body.replace(/("(?:accountId|userId)"\s*:\s*)(\d+)(?=\s*[,}])/g, '$1"$2"'));
+    if (body.success === false && String(body.error_code) === "100" && body.error_desc?.includes("会话缓存丢失")) return null;
+    const { accountId: account, userId: user, formId, pageId } = body;
+    if (body.success === false || !user || !account || formId !== "pc_main_console" || !pageId || !response.hasCsrf) {
+        throw new Error("平台未明确回显用户及数据中心");
+    }
     if (account !== expectedAccount) throw new Error("已登录的苍穹数据中心与所选配置不符");
     return user;
 }
@@ -23,10 +32,15 @@ async function openAuthenticatedBrowserPage(page, target, timeout) {
     const user = await verifiedBrowserUser(page, origin, input.account, timeout);
     const cache = input.browserSession;
     if (user) {
-        if (cache && user !== cache.userId) throw new Error("浏览器会话与已校验的 CLI 用户不一致");
+        if ((input.expectedUser && user !== input.expectedUser) || (cache && user !== cache.userId)) {
+            throw new Error("浏览器会话与已校验的 CLI 用户不一致");
+        }
         return;
     }
     if (!cache) throw new BrowserSessionRequired("当前浏览器没有可复用的苍穹登录会话");
+    if (input.expectedUser && cache.userId !== input.expectedUser) {
+        throw new Error("CLI 用户身份已变化，停止复用");
+    }
     const fs = await import("node:fs/promises");
     const info = await fs.lstat(cache.path);
     if (!info.isFile() || info.mode & 0o077 || info.size > 65536) throw new Error("CLI 会话文件不符合复用条件");

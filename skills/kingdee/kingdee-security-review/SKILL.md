@@ -1,6 +1,6 @@
 ---
 name: kingdee-security-review
-description: "审查金蝶云苍穹安全问题、OpenAPI 鉴权与 MCP 服务范围，或在授权范围内验证漏洞线索；普通插件排错不触发。"
+description: "审查苍穹安全、OpenAPI 鉴权和 MCP 权限，按授权验证漏洞线索。"
 license: MIT
 metadata:
   author: "anfeng"

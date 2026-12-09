@@ -1,4 +1,7 @@
 [
+  {"query": "在生产授权范围内从首页进入列表验证 F7 和分录保存，再核对回写", "should_trigger": true},
+  {"query": "按菜单导出苍穹普通页面元数据原包", "should_trigger": true},
+  {"query": "只用数据库准备验收数据并取主键，页面我来测", "should_trigger": false},
   {"query": "帮我生成苍穹插件的单元测试", "should_trigger": true},
   {"query": "跑一下苍穹项目的 Gradle 测试", "should_trigger": true},
   {"query": "生成一个本地 Java 测试 harness", "should_trigger": true},

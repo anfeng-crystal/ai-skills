@@ -251,3 +251,17 @@ test("a platform operation-resolution error retains the page and TraceId", () =>
     assert.throws(() => checkServerError([{ a: "showErrMsg", p: [{ errorTitle: "操作未定义实现类" }] }],
         "form", "click", "test", [], ["aabbccdd"]), /isc_data_copy.*TraceId aabbccdd/);
 });
+
+test("a DTS export must contain only the selected primary resource plus references", () => {
+    const source = readFileSync(new URL("./dataintegration.mjs", import.meta.url), "utf8");
+    const verify = runInNewContext(source + "\nvalidIntegrationDts;");
+    const main = { $entityname: "isc_data_copy", number: "example", $isref: false };
+    const other = { ...main, number: "other" };
+    const valid = (...rows) => verify(Buffer.from(rows.map(row => "(" + JSON.stringify(row) + ")").join("\n")),
+                                     main.$entityname, main.number);
+    assert.equal(valid(main, { ...other, $isref: true }), true);
+    assert.equal(valid(main, other), false);
+    assert.equal(valid(main, { ...other, $isref: "false" }), false);
+    assert.equal(valid({ ...main, $isref: true }), false);
+    assert.equal(valid({ ...main, $entityname: "isc_service_flow" }), false);
+});

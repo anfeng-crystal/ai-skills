@@ -1,6 +1,6 @@
 ---
 name: kingdee-report
-description: "开发或审查金蝶云苍穹报表取数、DataSet/Algo 流水线及相关 API；普通表单和操作插件使用 kingdee-cosmic。"
+description: "开发苍穹报表取数、Algo/DataSet 流水线，核对报表与接口结果。"
 license: MIT
 metadata:
   author: "anfeng"
@@ -8,7 +8,7 @@ metadata:
   tags: "kingdee, cosmic, report, algo, dataset, plugin"
 ---
 
-# Kingdee Report
+# Kingdee Reports & DataSet
 > Cross-platform Agent Skill: use host-neutral paths and current project commands.
 
 本 skill 承载报表取数与 Algo 流水线，通用 Java 二开走 `kingdee-cosmic`。references 是 API 与写法候选；生成或修改平台相关代码前，先复用用户已确认的产品与目标版本，再用目标项目依赖、匹配目标实际版本的 SDK/Javadoc 或声明确认本次具体 API，不等到资料冲突才核对。
@@ -42,6 +42,8 @@ metadata:
 - 代码生成规范与验证清单:`references/codegen-checklist.md`
 
 ## 契约与门禁
+- 局部改动保留原插件。提取共用逻辑前，核对各调用方的取值、空值和单位约定。单处列名直接写，已有字段契约优先复用。变量可用 `srcRows`、`destRows`，金额保留单位和含税口径。
+- 报表与接口对账时，先对齐环境、组织、权限、期间、过滤和分页。按需求核对明细行、动态列、排序、合计与顶部统计，分清原值、格式化值、空值和零。要求与导出一致时用同条件实际导出逐项比对。跨环境分别核验，不拼接样本。
 - 报表是纯只读查询:禁用 `SaveServiceHelper` / `OperationServiceHelper` / 直接写库。
 - 数据源实体编码或用于 query/group/sum 的关键字段 key 未确认时，先自主取证，只暂停依赖它们的取数代码；不得生成带占位字段或未核实 SDK 签名的可粘贴插件模板。用户明确要求的架构伪代码不得冒充可运行实现。
 - 无状态:禁用实例字段缓存数据,所有数据走局部变量与方法参数;唯一例外 `private static final` 常量。

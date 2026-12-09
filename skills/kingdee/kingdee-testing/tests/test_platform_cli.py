@@ -3,7 +3,7 @@ import importlib.util
 import io
 import json
 import os
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 import subprocess
 import sys
@@ -12,13 +12,24 @@ import unittest
 from unittest.mock import Mock, patch
 
 
-ENTRY = Path(__file__).resolve().parents[1] / "scripts" / "kingdee-dev.py"
+ENTRY = Path(__file__).resolve().parents[1] / "scripts" / "kingdee-platform.py"
 spec = importlib.util.spec_from_file_location("platform_cli", ENTRY)
 cli = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(cli)
 
 
 class PlatformCliTests(unittest.TestCase):
+    def test_data_plan_readback_accepts_only_observed_empty_mapping_defaults(self):
+        from webapi_transfer import import_design
+        entity = "isc_data_copy"
+        original = {"mapping_entries": [{"disable_key": True, "mapping_tar_column": "role"}]}
+        reexport = {"mapping_entries": [{**original["mapping_entries"][0], "op": "", "privacy_num": ""}]}
+        self.assertEqual(import_design(original, entity), import_design(reexport, entity))
+        reexport["mapping_entries"][0]["disable_key"] = False
+        self.assertNotEqual(import_design(original, entity), import_design(reexport, entity))
+        reexport["mapping_entries"][0].update(disable_key=True, op="test")
+        self.assertNotEqual(import_design(original, entity), import_design(reexport, entity))
+
     def test_ego_recovers_only_from_session_preflight(self):
         import runner
         from contextlib import ExitStack
@@ -28,6 +39,7 @@ class PlatformCliTests(unittest.TestCase):
             stack.enter_context(patch.object(runner, "dev_settings", return_value=({}, "https://dev.example.test", "123")))
             stack.enter_context(patch.object(runner, "browser_executable", return_value="browser"))
             stack.enter_context(patch.object(runner, "read_operation_routes", return_value={}))
+            stack.enter_context(patch.object(runner, "known_browser_user", return_value=None))
             cache = stack.enter_context(patch.object(runner, "browser_session_cache", return_value={"path": "private"}))
             worker = stack.enter_context(patch.object(runner, "run_native_process"))
             worker.side_effect = [(1, [{"step": "platform-session-required"}]), (0, [reply])]
@@ -83,8 +95,11 @@ class PlatformCliTests(unittest.TestCase):
         for mode in ("show", "resources", "export", "run", "release", "wait", "instances"):
             environment.check_operation(argparse.Namespace(env="prod", command="service-flow", mode=mode))
         environment.check_operation(argparse.Namespace(env="prod", command="mservice-api", mode="export"))
+        environment.check_operation(argparse.Namespace(env="prod", command="data-integration", mode="export"))
         for command, mode in (("service-flow", "create"), ("service-flow", "update"),
-                              ("mservice-api", "create"), ("mservice-api", "enable")):
+                              ("mservice-api", "create"), ("mservice-api", "enable"),
+                              ("data-integration", "import-dts"), ("data-integration", "trigger-run"),
+                              ("integration-object", "sync-entity")):
             with self.subTest(command=command, mode=mode), self.assertRaises(ValueError):
                 environment.check_operation(argparse.Namespace(env="prod", command=command, mode=mode))
         environment.select("dev")
@@ -137,7 +152,7 @@ class PlatformCliTests(unittest.TestCase):
             config = {"meta": {"apiUrl": "https://dev.example.invalid/ierp/", "auth": {"accountId": "11"}},
                       "metadataAnalyzer": {"database": {"host": "dev.example.invalid"}}}
             env = {**os.environ, "KINGDEE_PROJECT_ROOT": str(project)}
-            for filename in ("kingdee-dev.py", "kingdee-dev-menu.py"):
+            for filename in ("kingdee-platform.py", "kingdee-menu.py", "kingdee-dev.py", "kingdee-dev-menu.py"):
                 subprocess.run([sys.executable, str(ENTRY.with_name(filename)), "--help"], cwd=tmp,
                                env=env, capture_output=True, check=True)
             for label in ("dev", "prod"):
@@ -168,16 +183,137 @@ class PlatformCliTests(unittest.TestCase):
                     self.assertEqual(evidence["passed"], status == 0)
                     self.assertEqual(evidence["counts"], {k: found.count(k) for k in ("A", "B")})
 
+    def test_prod_menu_uses_its_own_site_and_only_opens(self):
+        spec = importlib.util.spec_from_file_location("menu_cli", ENTRY.with_name("kingdee-menu.py"))
+        menu = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(menu)
+        with patch.object(menu.environment, "selected", "prod"), \
+             patch.object(menu, "production_platform_settings", return_value=({}, "https://prod.example.test", "22")), \
+             patch.object(menu, "known_browser_user", return_value="101"), \
+             patch.object(menu, "dev_settings", side_effect=AssertionError("wrong environment")), \
+             patch.object(menu, "browser_executable", return_value="browser"), \
+             patch.object(menu.subprocess, "run", return_value=Mock(stdout="", stderr="", returncode=0)) as run:
+            self.assertEqual(menu.run_browser({}, "open", {"id": "7"}), 0)
+            raw = run.call_args.kwargs["input"].splitlines()[0]
+            payload = json.loads(raw.removeprefix("const input = ").removesuffix(";"))
+            self.assertEqual(payload["expectedUser"], "101")
+            self.assertEqual((payload["base"], payload["account"]), ("https://prod.example.test/ierp/", "22"))
+            for mode in ("refresh", "mount", "preview"):
+                with self.assertRaises(ValueError):
+                    menu.run_browser({}, mode)
+            run.assert_called_once()
+
+    def test_prod_reads_and_exports_use_the_production_runner(self):
+        import environment
+        import runner
+        import dataintegration
+        self.addCleanup(environment.select, "dev")
+        for command, mode in [("metadata", "inspect"), ("metadata", "export"), ("integration-object", "show-entity"),
+                              ("data-integration", "show"), ("template", "show")]:
+            environment.check_operation(argparse.Namespace(env="prod", command=command, mode=mode))
+        with self.assertRaises(ValueError):
+            environment.check_operation(argparse.Namespace(env="prod", command="template", mode="list", code=None, form=None))
+        with patch.object(runner, "production_platform_settings", return_value=({}, "https://prod.example.test", "22")), \
+             patch.object(runner, "known_browser_user", return_value="202"), \
+             patch.object(runner, "dev_settings", side_effect=AssertionError("wrong environment")), \
+             patch.object(runner, "browser_executable", return_value="browser"), \
+             patch.object(runner, "read_operation_routes", return_value={}), \
+             patch.object(runner, "run_native_process", return_value=(0, [{"step": "download-verified"}])) as run, \
+             patch.object(dataintegration, "read_plan", return_value={"id": "12", "code": "example"}), \
+             patch.object(sys, "argv", [str(ENTRY), "--env", "prod", "data-integration", "export", "example"]):
+            self.assertEqual(cli.main(), 0)
+            payload = run.call_args.args[1]
+            self.assertEqual(payload["context"], {"entity": "isc_data_copy", "id": "12", "code": "example"})
+            self.assertEqual(payload["environment"], "prod")
+            self.assertEqual(payload["expectedUser"], "202")
+            self.assertEqual(payload["origin"], "https://prod.example.test")
+            runner.invoke("metadata-export", 20, context={"code": "example"})
+            self.assertEqual(run.call_args.args[1]["account"], "22")
+            with self.assertRaises(ValueError):
+                runner.invoke("metadata-import", 20, context={"code": "example"})
+            self.assertEqual(run.call_count, 2)
+
+    def test_entity_sync_checks_the_same_row_and_requested_property(self):
+        import integrationobjects as objects
+        row = {"id": "7", "properties": 20, "initialized": "1"}
+        args = [str(ENTRY), "integration-object", "sync-entity", "demo", "--system", "source", "--expect-property", "role"]
+        with patch.object(sys, "argv", args), patch.object(objects, "integration_entity") as read, \
+             patch.object(objects, "invoke") as invoke, patch.object(objects, "cursor") as cursor, \
+             patch.object(objects, "route_database", return_value="eip"), redirect_stdout(io.StringIO()):
+            query = cursor.return_value.__enter__.return_value
+            read.return_value = None
+            with self.assertRaises(ValueError):
+                objects.run_integration_object(argparse.Namespace(form="demo", system="source", mode="sync-entity",
+                                                                 expect_property=["role"], timeout=20))
+            invoke.assert_not_called()
+            read.return_value = row
+            query.__iter__.return_value = []
+            self.assertEqual(cli.main(), 1)
+            query.__iter__.return_value = [{"fname": "role"}]
+            self.assertEqual(cli.main(), 0)
+            self.assertEqual(invoke.call_args.args[0], "integration-object-sync-entity")
+            read.side_effect = [row, {**row, "id": "8"}]
+            with self.assertRaises(SystemExit), redirect_stderr(io.StringIO()):
+                cli.main()
+
+    def test_plan_import_preview_changed_target_and_reexport(self):
+        import dataintegration as plans
+        import webapi_transfer as transfer
+        plan = {"code": "plan", "id": "12"}
+        package = {"$entityname": "isc_data_copy", "number": "plan", "id": "12",
+                   "mapping_entries": [{"mapping_tar_column": "role"}]}
+        item = {"code": "plan", "state": "READY", "operation": "UPDATE", "type": "Plan(isc_data_copy)"}
+        preview = {"id": "34", "task": "Task1", "state": "READY", "resources": [item], "references": []}
+        done = {**preview, "state": "SUCCESS", "resources": [{**item, "state": "SUCCESS"}]}
+        started = [{"step": "data-integration-import-parse-started", "task": "Task1"}]
+        with tempfile.TemporaryDirectory() as temp, patch.object(plans, "read_plan", return_value=plan) as read, \
+             patch.object(transfer, "route_database", return_value="eip"), patch.object(transfer, "cursor") as cursor, \
+             patch.object(transfer, "invoke", return_value=started) as invoke, \
+             patch.object(transfer, "wait_import_task", return_value=preview) as wait, \
+             patch.object(transfer, "export_integration_resource") as export, redirect_stdout(io.StringIO()):
+            path = Path(temp) / "plan.dts"
+            path.write_text("(" + json.dumps(package) + ")", encoding="utf-8")
+            cursor.return_value.__enter__.return_value.fetchone.return_value = {"fnumber": "plan"}
+            args = argparse.Namespace(code="plan", mode="import-dts", file=path, timeout=20, verify_timeout=30,
+                                      replace=False, parse_only=False)
+            with self.assertRaisesRegex(ValueError, "--replace"):
+                plans.run_data_integration(args)
+            invoke.assert_not_called()
+            args.parse_only = True
+            self.assertEqual(plans.run_data_integration(args), 0)
+            self.assertEqual(invoke.call_count, 1)
+            args.replace, args.parse_only = True, False
+            read.side_effect = [plan, {**plan, "remark": "changed"}]
+            with self.assertRaisesRegex(ValueError, "发生变化"):
+                plans.run_data_integration(args)
+            self.assertEqual([call.args[0] for call in invoke.call_args_list], ["data-integration-import-parse"] * 2)
+            read.side_effect = None
+            wait.side_effect = [preview, done, preview, done]
+            export.side_effect = lambda dest, *a, **kw: dest.write_bytes(path.read_bytes())
+            self.assertEqual(plans.run_data_integration(args), 0)
+            self.assertEqual(invoke.call_args.args[0], "data-integration-import-apply")
+            export.side_effect = lambda dest, *a, **kw: dest.write_bytes(path.read_bytes().replace(b"role", b"other"))
+            with self.assertRaisesRegex(ValueError, "DTS 与提交配置不一致"):
+                plans.run_data_integration(args)
+
+    def test_plan_timeout_can_be_queried_without_reimporting(self):
+        import dataintegration
+        argv = [str(ENTRY), "data-integration", "import-results", "plan", "--task", "Task1"]
+        with patch.object(sys, "argv", argv), patch.object(dataintegration, "webapi_import_results", return_value=0) as results:
+            self.assertEqual(cli.main(), 0)
+            self.assertEqual(results.call_args.args[0].task, "Task1")
+            self.assertEqual(results.call_args.kwargs["entity"], "isc_data_copy")
+
     def test_prod_blocks_platform_actions_before_reading_connections(self):
         with tempfile.TemporaryDirectory() as tmp:
             env = {**os.environ, "KINGDEE_PROJECT_ROOT": tmp}
             for filename, arguments in [
-                ("kingdee-dev.py", ["schedule-detect", "example"]),
-                ("kingdee-dev.py", ["metadata", "import", "absent.zip"]),
-                ("kingdee-dev.py", ["platform-menu", "disp", "--check-platform"]),
-                ("kingdee-dev.py", ["resource", "schedule-run"]),
-                ("kingdee-dev-menu.py", ["example", "--preview", "--parent", "group"]),
-                ("kingdee-dev-menu.py", ["example", "--refresh"]),
+                ("kingdee-platform.py", ["schedule-detect", "example"]),
+                ("kingdee-platform.py", ["metadata", "import", "absent.zip"]),
+                ("kingdee-platform.py", ["platform-menu", "disp", "--check-platform"]),
+                ("kingdee-platform.py", ["resource", "schedule-run"]),
+                ("kingdee-menu.py", ["example", "--preview", "--parent", "group"]),
+                ("kingdee-menu.py", ["example", "--refresh"]),
             ]:
                 with self.subTest(arguments=arguments):
                     result = subprocess.run([sys.executable, str(ENTRY.with_name(filename)), "--env", "prod", *arguments],

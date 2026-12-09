@@ -1,4 +1,4 @@
-// Run by kingdee-dev-menu.py inside the authenticated ego-browser session.
+// Run by kingdee-menu.py inside the authenticated ego-browser session.
 const { mode, plan, menu, base } = input;
 const { app, form, target } = plan;
 const timeout = 9000;
@@ -183,7 +183,7 @@ async function openMenu(page) {
     return destination;
 }
 
-const task = await taskSpace("苍穹 DEV 测试菜单 " + form.code + " " + Date.now());
+const task = await taskSpace("苍穹 " + input.environment.toUpperCase() + " 菜单 " + form.code + " " + Date.now());
 const page = task.page("p1");
 try {
     if (mode === "refresh") {
@@ -210,7 +210,7 @@ try {
         await task.finish({ keep: [] }).catch(() => {});
     } else {
         console.error(error.message);
-        console.error("浏览器停在当前步骤，可检查 DEV 测试菜单任务空间。");
+        console.error("浏览器停在当前步骤，可检查当前菜单任务空间。");
         process.exitCode = 1;
     }
 }

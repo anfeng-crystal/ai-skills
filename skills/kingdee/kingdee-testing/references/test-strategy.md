@@ -6,10 +6,16 @@
 |---|---|---|
 | Write tests for helper or pure logic | Pure unit test | Targeted Gradle test task |
 | Write tests for service, manager, or plugin logic | Mockito unit test | Static gate, then Gradle test |
-| Verify a plugin against dev runtime | Runtime probe | Explicit read-only HTTP probe and evidence collection |
+| Verify a plugin against a target runtime | Runtime probe | Explicit read-only HTTP probe and evidence collection |
 | Check existing tests | Test rot scan | Identify fake assertions, wildcard imports, and resource leaks |
 | Guard a refactor | Regression guard | Replay `regression-playbook.md` rules |
 | Diagnose a failing test or runtime check | Diagnose/fix/verify loop | Preserve failure evidence, apply an authorized fix, rerun the affected check; broaden when impact or evidence requires it |
+
+## 平台测试依据
+
+- 从需求映射到调用链、分支、断言和证据。元数据复用已核实的实体与事件，按需查 [metadata-driven-testing](metadata-driven-testing.md)。SDK、JDK、目标版本及测试基类以项目实际依赖为准，不强制 `SvcUnitTest*`，不用异版编译证明兼容。可按需核对 `deprecated-api-blacklist.md` 和 `cross-module-allowed.json` 的适用条件。
+- 区分临时验证 `task-local` 与正式回归 `formal`。`scripts/create_test_harness.py`、`scripts/collect_runtime_evidence.py` 使用明确输出目录。一次性探测勿混入交付包。
+- 不用假断言、自比较、吞异常、未执行断言或按实现倒推的回调证明真实链路。核对独立的事件输入与保存、返回、关闭或刷新结果。目标编译与真实入口证据分别报告。
 
 ## Unit Test Rules
 

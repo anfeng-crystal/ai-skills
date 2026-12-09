@@ -1,7 +1,7 @@
 interface:
-  display_name: "Kingdee Metadata Analyzer"
-  short_description: "苍穹实体元数据、绑定插件、源码来源和上下游关系分析"
-  default_prompt: "使用 $kingdee-metadata-analyzer 在目标环境只读采集实体、字段、页面和插件挂载证据；输出脱敏事实、证据边界和可复用途径。"
+  display_name: "Kingdee Metadata Analysis"
+  short_description: "只读查苍穹实体字段、列表、表单、规则、插件挂载和业务库路由"
+  default_prompt: "使用 $kingdee-metadata-analyzer 只读核对目标实体、字段及挂载，注明来源环境和证据缺口。"
 
 policy:
   allow_implicit_invocation: true

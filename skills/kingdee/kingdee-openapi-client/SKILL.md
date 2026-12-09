@@ -1,6 +1,6 @@
 ---
 name: kingdee-openapi-client
-description: "从外部客户端调用金蝶云苍穹/星瀚 OpenAPI，处理鉴权、接口与 MCP 工具发现、调用代码；服务端接口开发使用 kingdee-cosmic。"
+description: "从外部调用苍穹和星瀚 OpenAPI，处理 OAuth、接口与 MCP 工具发现。"
 license: MIT
 metadata:
   author: "anfeng"

@@ -1,6 +1,6 @@
 ---
-name: kingdee-cosmic-devtools
-description: "创建 KDDT 工程、模块或类骨架，管理本机 COSMIC_HOME 资源包；普通业务模块构建、部署和服务运维不使用。"
+name: kingdee-kddt
+description: "用 KDDT 创建苍穹工程和类骨架，维护本机 COSMIC_HOME 资源。"
 license: MIT
 metadata:
   author: "anfeng"
@@ -8,7 +8,7 @@ metadata:
   tags: "kingdee, cosmic, kddt, scaffold, cosmic-home, resource-pack"
 ---
 
-# Kingdee Cosmic DevTools
+# Kingdee KDDT & Local Resources
 > Cross-platform Agent Skill: use host-neutral paths and current project commands.
 
 ## 路由边界

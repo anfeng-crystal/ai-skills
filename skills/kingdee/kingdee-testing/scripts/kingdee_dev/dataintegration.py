@@ -1,4 +1,4 @@
-"""Save and read DEV integration plans used by candidate-key conversions."""
+"""Save and read integration plans used by candidate-key conversions."""
 from datetime import datetime
 import json
 from pathlib import Path
@@ -15,6 +15,7 @@ from integrationscheduler import execution_report
 from integrationtimestamps import add_trigger_tracking, trigger_tracking_options
 from runner import export_integration_resource, invoke
 from valuerules import find_rule, source_ids
+from webapi_transfer import add_dts_import_options, webapi_import_dts, webapi_import_results
 
 
 PLAN_OPTIONS = {"remark": str, "record_oid_mappings": bool, "record_oid_log": bool,
@@ -27,7 +28,7 @@ TRIGGER_CREATE_TYPES = {"trigger-create-manual": "manual", "trigger-create-auto"
 
 
 def add_data_integration_command(commands):
-    menu = commands.add_parser("data-integration", help="配置或回读 DEV 数据集成方案")
+    menu = commands.add_parser("data-integration", help="配置或回读数据集成方案")
     modes = menu.add_subparsers(dest="mode", required=True)
     wizard = modes.add_parser("wizard-check", help="加载原生向导并核对源和目标选择")
     for side in ("source", "target"):
@@ -43,6 +44,13 @@ def add_data_integration_command(commands):
     for mode in ("create", "wizard-create"):
         modes.choices[mode].add_argument("config", type=Path, help="包含源和目标对象及映射的 JSON 文件")
     modes.choices["export"].add_argument("--output", type=Path, help="指定路径保留原生 DTS 文件")
+    for mode in ("import-dts", "import-results"):
+        parser = modes.add_parser(mode)
+        parser.add_argument("code")
+        parser.add_argument("--timeout", type=int, default=65)
+        parser.set_defaults(handler=run_data_integration)
+    modes.choices["import-results"].set_defaults(verify_timeout=0)
+    add_dts_import_options(modes)
     for mode in (*TRIGGER_CREATE_TYPES, "trigger-show", "trigger-enable",
                  "trigger-disable", "trigger-run", "trigger-executions", "trigger-wait", "trigger-export"):
         parser = modes.add_parser(mode)
@@ -255,6 +263,10 @@ def plan_target_actions(target, configured):
 def run_data_integration(args):
     if not re.fullmatch(r"[\w.-]{1,80}", args.code):
         raise ValueError("数据集成方案编码无效")
+    if args.mode == "import-dts":
+        return webapi_import_dts(args, read_plan, entity="isc_data_copy", prefix="data-integration")
+    if args.mode == "import-results":
+        return webapi_import_results(args, entity="isc_data_copy", prefix="data-integration")
     plan = read_plan(args.code)
     if args.mode in {"create", "wizard-create"}:
         if plan:
@@ -288,7 +300,7 @@ def run_data_integration(args):
                 raise ValueError("DEV 向导启动方案回读未与输入一致")
             print(json.dumps({"step": "data-integration-wizard-trigger-readback", **trigger}, ensure_ascii=False))
     if not plan:
-        raise ValueError("DEV 中没有该数据集成方案")
+        raise ValueError("目标环境中没有该数据集成方案")
     if args.mode == "export":
         return export_integration_resource(args.output, args.timeout, "isc_data_copy", plan["id"], args.code)
     print(json.dumps({"step": "data-integration-plan-readback", **plan}, ensure_ascii=False))

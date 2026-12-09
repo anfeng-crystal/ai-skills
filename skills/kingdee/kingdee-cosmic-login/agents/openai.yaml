@@ -1,0 +1,4 @@
+interface:
+  display_name: "Kingdee Console Login"
+  short_description: "登录苍穹控制台、列数据中心，验证账号、Cookie 与 CSRF 会话"
+  default_prompt: "使用 $kingdee-cosmic-login 复用或建立指定数据中心的控制台会话，验证身份并隐藏凭据。"

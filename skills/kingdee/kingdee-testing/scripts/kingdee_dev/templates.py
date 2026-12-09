@@ -1,4 +1,4 @@
-"""Validate template configuration and read it back from DEV."""
+"""Validate template configuration and read it back from the selected environment."""
 from collections.abc import Mapping
 from hashlib import sha256
 import json
@@ -51,7 +51,7 @@ def template_rows(kind, code=None, form=None, limit=10):
 def template_details(kind, code):
     rows = template_rows(kind, code, limit=2)
     if len(rows) != 1:
-        raise ValueError("DEV 模板编码没有唯一匹配，请核对模板类型和编码")
+        raise ValueError("模板编码没有唯一匹配，请核对模板类型和编码")
     definition = rows[0]
     if kind in {"import", "export"}:
         with cursor(route_database("sys")) as query:

@@ -24,16 +24,16 @@ STYLE_RULES = [
     {
         "pattern": r"\bStringUtils\s*\.\s*(isBlank|isNotBlank|isEmpty|isNotEmpty|equals)\b",
         "rule_id": "STYLE-001",
-        "severity": Severity.WARNING,
-        "message": "字符串判空应使用 CharSequenceUtils 而非 StringUtils",
-        "fix_hint": "使用 CharSequenceUtils.isBlank() / isNotBlank()",
+        "severity": Severity.INFO,
+        "message": "核对项目已有字符串工具的语义",
+        "fix_hint": "区分空串、纯空白和相等比较，只有语义一致时才复用现有工具",
     },
     {
         "pattern": r"(?:!=\s*null\s*&&\s*!\w+\.isEmpty\(\))|(?:==\s*null\s*\|\|\s*\w+\.isEmpty\(\))",
         "rule_id": "STYLE-002",
-        "severity": Severity.WARNING,
-        "message": "手写 null/isEmpty 判空应使用工具类封装",
-        "fix_hint": "字符串用 CharSequenceUtils.isBlank() / isNotBlank()；集合用 CollectionUtils.isEmpty() / isNotEmpty()",
+        "severity": Severity.INFO,
+        "message": "局部判空可保留",
+        "fix_hint": "只复用已有且语义等价的方法，不为简单判空新增封装或改变空白处理",
     },
     {
         "pattern": r"\bOperationServiceHelper\s*\.\s*(save|submit|audit)\b",

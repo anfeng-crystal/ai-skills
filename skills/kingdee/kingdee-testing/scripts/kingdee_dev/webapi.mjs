@@ -395,6 +395,7 @@ async function parseWebApiImport(prefix = "webapi") {
     await action(list, "", "loadData");
     const [button, operation] = {
         "mservice-api": ["import_data", "import_data"], "flow-api": ["importAPI", "importapi"],
+        "data-integration": ["导入方案", "importschema"],
     }[prefix] ?? ["import", "import"];
     const opened = await invokeNativeToolbar(list, { owner, view: "list", operation, button });
     const id = form(opened, "isc_dts_imp");
@@ -432,7 +433,7 @@ async function applyWebApiImport(prefix = "webapi") {
     const result = await action(id, "tbmain", "itemClick", ["btn_import", "import"], [{}, []]);
     const prompt = findObject(result, item => item.id === "import" &&
         item.msg?.startsWith("导入前，请确认下列内容已检查完毕：") && item.msg.includes("主资源仅支持覆盖"));
-    if (!prompt) throw new Error("DEV 未返回已核实的 API 文件导入确认");
+    if (!prompt) throw new Error("DEV 未返回已核实的 DTS 文件导入确认");
     const job = await action(id, "", "afterConfirm", [prompt.id, 6, prompt.callbackValue || ""], [{}, []]);
     const executor = form(job, "isc_job_executor");
     step(prefix + "-import-apply-started", { task: context.task });

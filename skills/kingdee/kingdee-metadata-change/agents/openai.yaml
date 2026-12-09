@@ -1,4 +1,4 @@
 interface:
-  display_name: "苍穹元数据新增修改"
-  short_description: "按目标环境实际模型安全变更苍穹元数据"
-  default_prompt: "使用 $kingdee-metadata-change 从可信基线自动识别目标节点，按同环境固化的实际类型、父容器、字段和操作绑定合同生成可审查候选、验证与回滚。"
+  display_name: "Kingdee Metadata Changes"
+  short_description: "新增、修改、迁移或删除苍穹元数据节点，恢复继承并验证候选包"
+  default_prompt: "使用 $kingdee-metadata-change 从同环境基线生成并校验元数据候选，说明如何回退。"

@@ -49,7 +49,7 @@ async function saveAndCloseServiceFlow(id, owner) {
         const fields = validation?.p?.map(item => item.f).filter(key => /^[a-zA-Z_]+$/.test(key ?? "")) ?? [];
         const confirmation = findObject(prompt, item => typeof item.id === "string")?.id;
         step("service-flow-save-validation", { fields, confirmation });
-        throw new Error("DEV 服务流程未通过原生保存校验");
+        throw new Error("服务流程未通过原生保存校验");
     }
     if (!result.some(item => ["closeWindow", "closeBrowserPage"].includes(item.a))) await closeWebApiEditor(id, true);
 }
@@ -134,7 +134,7 @@ async function editServiceFlow(write) {
         const loaded = await action(id, "", "loadData");
         const editing = await invokeNativeToolbar(id, { owner, view: "form", operation: "modify" }, [{}, []], true);
         const prompt = findObject(editing, item => item.a === "showConfirm" || item.a === "showFormValidMsg");
-        if (prompt) throw new Error("DEV 服务流程未进入修改状态");
+        if (prompt) throw new Error("服务流程未进入修改状态");
         await write(id, owner, loaded);
         await saveAndCloseServiceFlow(id, owner);
     } catch (error) {
@@ -207,14 +207,14 @@ async function submitServiceFlowParameters(started) {
     try {
         const loaded = await action(id, "", "loadData");
         const grid = findObject(loaded, item => item.k === "entryentity" && Array.isArray(item.data?.rows))?.data;
-        if (grid?.rows.length !== context.parameters.length) throw new Error("DEV 原生入参数量与发布定义不一致");
+        if (grid?.rows.length !== context.parameters.length) throw new Error("原生入参数量与发布定义不一致");
         const edits = [];
         for (const parameter of context.parameters) {
             const matches = grid.rows.filter(row => row[grid.dataindex.name] === parameter.name);
             const [row] = matches;
             if (matches.length !== 1 || row[grid.dataindex.type]?.[0] !== parameter.type ||
                 row[grid.dataindex.is_array] !== parameter.array) {
-                throw new Error("DEV 原生入参名称、类型或多值属性不一致：" + parameter.name);
+                throw new Error("原生入参名称、类型或多值属性不一致：" + parameter.name);
             }
             if (parameter.field) edits.push({ k: parameter.field, v: parameter.value, r: row[0] });
         }

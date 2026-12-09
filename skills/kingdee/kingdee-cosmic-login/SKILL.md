@@ -1,6 +1,6 @@
 ---
 name: kingdee-cosmic-login
-description: "金蝶云苍穹 dev/test/prod 登录、数据中心枚举与 Cookie/CSRF 会话校验；仅负责鉴权，业务调用返回原任务。"
+description: "登录苍穹控制台、列数据中心，验证账号、Cookie 与 CSRF 会话。"
 license: MIT
 metadata:
   author: "anfeng"
@@ -8,7 +8,7 @@ metadata:
   tags: "kingdee, cosmic, login, authentication, cookie"
 ---
 
-# Kingdee Cosmic Login
+# Kingdee Console Login
 > Cross-platform Agent Skill: use host-neutral paths and current project commands.
 
 ## 触发与路由
@@ -26,7 +26,7 @@ metadata:
 - 环境由当前任务决定；目标是 prod 时可使用任务相关的生产凭据，鉴权本身不改变业务数据。
 - 优先复用当前任务已提供或已配置的凭据和登录态；只有关键值无法发现时才询问。
 - 登录 CLI 先核对同一站点、数据中心和账号的私有 CLI 会话。密码不写入会话文件，Cookie 只保存在限制权限的会话目录。CLI 不输出 Cookie 或 CSRF 原值。
-- 复用时核对首次登录验证得到的用户 ID。旧版无身份绑定的缓存须单独移走并重新登录；身份冲突和普通请求失败不自动重登。
+- 复用时核对首次登录验证得到的用户 ID。忽略无身份绑定的旧 Cookie 列表，独立登录且控制台身份验证成功后才能替换；身份冲突和普通请求失败不自动重登。
 - 下游副作用由调用方的执行合同控制；本 skill 不额外禁止已获批的生产测试或写入。
 - `check` 的 `True` 仅命中现有 `userId` 兼容分支，成功认证含义仍需目标部署证据；HTTP 200、语言配置或非空文本不能证明会话有效。`False` 不单独证明过期，不据此自动重登；详见 `reference.md`。
 

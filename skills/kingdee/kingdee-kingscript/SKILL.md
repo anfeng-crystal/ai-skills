@@ -1,6 +1,6 @@
 ---
 name: kingdee-kingscript
-description: "编写、解释或修复 KingScript 服务端脚本插件，查询脚本 SDK 声明；ISCB 与浏览器页面脚本使用各自专用 skill。"
+description: "编写、校验或排查苍穹服务端 KingScript 脚本插件及 SDK。"
 license: MIT
 metadata:
   author: "anfeng"
@@ -15,11 +15,13 @@ metadata:
 - 用户明确涉及 KingScript/Kingscript、苍穹脚本插件、脚本 SDK 声明、脚本运行错误或风险审查时使用。
 - 普通苍穹 Java 插件开发不使用；改用 `kingdee-cosmic`。
 - KingScript 报表查询/表单插件由本 skill 处理脚本语法、导入和注册形态，同时使用 `kingdee-report` 核对取数、字段与 Algo 合同。官方已有 TS 继承 `AbstractReportListDataPlugin` 的开发指南，不因出现该基类或 DataSet 就强制转 Java；目标版本仍须有匹配的声明/SDK 证据，新建实现不以已有同类插件为前提。见 `references/official-report-support.md`。
-- ISCB、ISC 脚本、集成云 DSL 或数据集成方案脚本不使用；改用 `iscb-script`。
+- ISCB、ISC 脚本、集成云 DSL 或数据集成方案脚本不使用；改用 `kingdee-iscb-script`。
 - 前端页面/扩展 `index.js`、`index_m.js` 或浏览器端页面脚本不使用；改用 `kingdee-frontend-script`。独立 KDApi 自定义控件源码、生命周期、构建和交付改用 `kingdee-custom-control`。
 - 用户只说“脚本”时，先用当前会话、所附文件、路径、导入和生命周期入口判断脚本体系；证据明确则直接路由。只有仍存在会改变实现结果的多种解释时才询问一次，并继续不依赖该选择的只读检查。
 
 ## 实现与证据
+
+脚本方法按动作和对象命名，变量说明业务用途。保留平台事件签名，沿用通行简写并去掉类名已说明的前缀。简单改动就地完成。
 
 - 按用户请求完成生成、修改、SDK 解释、运行错误排查或风险审查；先复用当前项目或工作区已有脚本、公共/工具函数、SDK wrapper、模板、示例与同类实现，能覆盖需求时不复制同逻辑脚本。已有实现与目标签名足够时，不为局部修改另读模板或完整索引链。
 - 沿用已确认的产品与目标版本。`7.0` 不等于某个补丁，也不能被 `8.0` 示例/声明提升；用户指定其他版本时按该目标处理。

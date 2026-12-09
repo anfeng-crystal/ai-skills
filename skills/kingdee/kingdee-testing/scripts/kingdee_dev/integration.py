@@ -1,4 +1,4 @@
-"""Read integration menu paths and form identifiers from DEV runtime metadata."""
+"""Read integration menu paths and form identifiers from runtime metadata."""
 import json
 import re
 from xml.etree import ElementTree
@@ -59,7 +59,7 @@ def menu_entry(row):
     options = json.loads(raw) if raw else {}
     form, bill = options.get("formId"), options.get("billFormId")
     if any(value and not re.fullmatch(r"[A-Za-z0-9_]+", value) for value in (form, bill)):
-        raise ValueError("DEV 菜单包含无法校验的表单标识")
+        raise ValueError("菜单包含无法校验的表单标识")
     if parameter_type == "ListShowParameter":
         row["entry"] = {"form": form or "bos_templatetreelist", "bill": bill or row["form"]}
     else:

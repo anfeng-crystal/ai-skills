@@ -12,22 +12,35 @@ class AccessTokenExpired(ValueError):
     pass
 
 
-def inspect_api(path):
+def inspect_api(path, *, registration=False):
     if not re.fullmatch(r"/v[12]/[A-Za-z0-9_./-]{1,240}", path) or ".." in path.split("/"):
         raise ValueError("请输入平台 API 管理中的完整路由，如 /v2/应用/接口")
+    # Some older installations expose only the base definition. Require the extra
+    # registration tables only when the caller needs their independent evidence.
+    fields = joins = ""
+    if registration:
+        fields = """, trim(s.fmethodname) AS handler_method,
+                    trim(c.fnumber) AS custom_sort_code, trim(g.fnumber) AS group_code,
+                    cast(s.fcustomsort AS text) AS custom_sort_id, cast(s.fgroup AS text) AS group_id"""
+        joins = """
+            LEFT JOIN public.t_openapi_custom_sort c ON c.fid = s.fcustomsort
+            LEFT JOIN public.t_open_customgroup g ON g.fid = s.fgroup"""
     with cursor(route_database("sys")) as query:
-        query.execute("""
-            SELECT trim(fnumber) AS code, trim(furlformat) AS route, trim(fhttpmethod) AS method,
-                   fstatus AS status, fenable AS enabled, fapiservicetype AS development_mode,
-                   fisasync AS asynchronous, foperation AS operation, fbizobject AS business_object
-            FROM public.t_open_apiservice
-            WHERE furlformat = %s LIMIT 2
+        query.execute(f"""
+            SELECT trim(s.fnumber) AS code, trim(s.furlformat) AS route, trim(s.fhttpmethod) AS method,
+                   s.fstatus AS status, s.fenable AS enabled, s.fapiservicetype AS development_mode,
+                   s.fisasync AS asynchronous, s.foperation AS operation, s.fbizobject AS business_object
+                   {fields}
+            FROM public.t_open_apiservice s
+            {joins}
+            WHERE s.furlformat = %s LIMIT 2
         """, (path,))
         rows = query.fetchall()
     if len(rows) != 1:
-        raise ValueError("DEV API 完整路由没有唯一匹配")
+        raise ValueError("API 完整路由没有唯一匹配")
     definition = dict(rows[0])
     definition["method_name"] = {"0": "GET", "1": "POST", "9": "ALL"}.get(definition["method"])
+    definition["http_method"] = definition["method_name"]  # Keep the original HTTP alias for callers.
     definition["development_mode_name"] = {
         "0": "零代码配置", "1": "AI", "2": "Java插件", "3": "脚本开发", "4": "Servlet开发",
     }.get(definition["development_mode"])
@@ -35,7 +48,15 @@ def inspect_api(path):
 
 
 def check_api_configuration(args):
-    print(json.dumps({"step": "openapi-definition-readback", **inspect_api(args.path)}, ensure_ascii=False), flush=True)
+    expected = {"handler_method": args.expect_handler, "custom_sort_code": args.expect_custom_sort}
+    expected = {key: value.strip() for key, value in expected.items() if value is not None}
+    if any(not value for value in expected.values()):
+        raise ValueError("登记方法名和自定义分类的预期值不能为空")
+    definition = inspect_api(args.path, registration=args.registration or bool(expected))
+    mismatches = [key for key, value in expected.items() if definition[key] != value]
+    print(json.dumps({"step": "openapi-definition-readback", "environment": args.env, **definition}, ensure_ascii=False), flush=True)
+    if mismatches:
+        raise ValueError("OpenAPI 登记不符合预期：" + ", ".join(mismatches))
     return 0
 
 

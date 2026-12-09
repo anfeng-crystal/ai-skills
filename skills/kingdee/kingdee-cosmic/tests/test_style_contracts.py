@@ -17,6 +17,16 @@ class StyleContractTest(unittest.TestCase):
         return [x for x in style_check.check("Demo.java", source.splitlines())
                 if x.rule_id == rule]
 
+    def test_local_empty_checks_do_not_require_new_helpers_or_change_whitespace(self):
+        for code, rule in [('return StringUtils.equals(x, y);', 'STYLE-001'),
+                           ('return StringUtils.isEmpty(x);', 'STYLE-001'),
+                           ('return x == null || x.isEmpty();', 'STYLE-002')]:
+            with self.subTest(code=code):
+                issue, = self.findings(code, rule)
+                self.assertEqual(Severity.INFO, issue.severity)
+                self.assertIn("语义", issue.fix_hint)
+                self.assertNotIn("isBlank()", issue.fix_hint)
+
     def test_positive_and_range_checks_are_not_empty_pk_checks(self):
         for comparison in ("pk <= 0", "id < 1", "billId < 0L", "recordPk <= 1", "id == 1"):
             with self.subTest(comparison=comparison):

@@ -25,11 +25,11 @@
 ### 工具类与实现风格
 
 - **[B1.5]** 需要错误汇总时，优先使用 `OpUtils.addErrorMessage(...)`、`OpUtils.getCompleteFailMsg(...)`、`PushResult.failThenThrow()`
-- **[B1.6]** 字符串判空优先使用 `CharSequenceUtils`；不要在**新示例代码**里混用 `StringUtils`、`ObjectUtils` 做字符串空白判断。
-- **[B1.7]** 集合判空优先使用 `CollectionUtils`；不要在**新示例代码**里手写 `!= null && !isEmpty()`。
+- **[B1.6]** 区分 null、空串和纯空白。项目已有且语义匹配时复用 `CharSequenceUtils` 等工具，保留原来的比较、空值和返回约定。
+- **[B1.7]** 集合判空可复用现有 `CollectionUtils`。一处简单判断可直接写，不专门引入依赖、工具类或包装方法。
 - **[B1.8]** 对异常优先使用日志框架记录；`*Ext` 基类里直接使用内置的 `public final Log log`，非插件类可直接使用 `kd.bos.logging.LogFactory`。
-- **[B1.9]** 未经用户明确要求，不要偏离 `assets/FormPluginTemplate.java` 的代码风格；确需偏离时，在答案里说明原因。
-- **[B1.10]** 若必须新增模板之外的 `import`，需仅新增最小集合，并说明新增原因。
+- **[B1.9]** 修改沿用所在类的结构。仅新建插件时按项目约定参考 `assets/FormPluginTemplate.java`，按实际事件取舍。
+- **[B1.10]** 仅引入本次需要的依赖。共享方法须有相同的业务语义，字段同名不代表应共用常量。
 
 ### 业务封装优先级
 

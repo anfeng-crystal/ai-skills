@@ -1,7 +1,7 @@
 interface:
-  display_name: "Kingdee SDK Helper"
-  short_description: "苍穹 SDK 类、精确签名、Javadoc 与来源版本核验"
-  default_prompt: "使用 $kingdee-sdk-helper 查询苍穹 SDK 类或方法，按核心规则分别给出来源版本、目标版本及兼容依据；索引命中仅作索引事实，生成项目示例前确认所用 API 适用于目标。"
+  display_name: "Kingdee SDK Reference"
+  short_description: "查苍穹 SDK 类、方法签名、Javadoc 及目标版本兼容依据"
+  default_prompt: "使用 $kingdee-sdk-helper 核对目标版本实际依赖，给出所用方法的精确签名和来源。"
 
 policy:
   allow_implicit_invocation: true

@@ -1,6 +1,6 @@
 ---
 name: kingdee-sdk-helper
-description: "查询和核验金蝶云苍穹 SDK 类、方法签名、Javadoc 与目标版本依据；业务实现交回对应领域 skill。"
+description: "查苍穹 SDK 类、方法签名、Javadoc 及目标版本兼容依据。"
 license: MIT
 metadata:
   author: "anfeng"
@@ -8,7 +8,7 @@ metadata:
   tags: "kingdee, cosmic, SDK, API, Javadoc"
 ---
 
-# Kingdee SDK Helper
+# Kingdee SDK Reference
 > Cross-platform Agent Skill: use host-neutral paths and current project commands.
 
 ## 职责

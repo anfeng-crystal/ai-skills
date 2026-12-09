@@ -1,6 +1,6 @@
 ---
 name: kingdee-cosmic
-description: "开发、修复或审查金蝶云苍穹 Java 插件、扩展点、服务端 OpenAPI 与工作流配置，评审相关需求与技术方案；报表、脚本和外部 OpenAPI 调用使用各自专用 skill。"
+description: "开发和评审苍穹 Java 插件、工作流、扩展点与服务端 OpenAPI。"
 license: MIT
 metadata:
   author: "anfeng"
@@ -8,7 +8,7 @@ metadata:
   tags: "kingdee, cosmic, java, plugin, BOS, SDK"
 ---
 
-# Kingdee Cosmic
+# Kingdee Java Extensions
 > Cross-platform Agent Skill: use host-neutral paths and current project commands.
 
 ## 职责与路由
@@ -20,11 +20,11 @@ metadata:
 | 字段、实体、页面、派生布局、挂载和上下游证据 | `kingdee-metadata-analyzer`；复用仍适用的 inventory/quick cache，缺失、过期或范围不足才补查 |
 | SDK 类、重载、事件、参数及返回语义 | `kingdee-sdk-helper` |
 | 元数据修改；页面 JS/CSS；独立控件 | `kingdee-metadata-change`；`kingdee-frontend-script`；`kingdee-custom-control` |
-| KingScript；ISCB；外部 OpenAPI 客户端 | `kingdee-kingscript`；`iscb-script`；`kingdee-openapi-client` |
+| KingScript；ISCB；外部 OpenAPI 客户端 | `kingdee-kingscript`；`kingdee-iscb-script`；`kingdee-openapi-client` |
 | 报表、DataSet/Algo、GroupbyDataSet、FilterInfo 与报表 API | `kingdee-report` |
-| 工程骨架/COSMIC_HOME；鉴权；KSQL/数据；Trace/性能；平台开发操作及测试 | `kingdee-cosmic-devtools`；`kingdee-cosmic-login`；`kingdee-sql-and-data`；`kingdee-observability`；`kingdee-testing` |
+| 工程骨架/COSMIC_HOME；鉴权；KSQL/数据；Trace/性能；平台开发操作及测试 | `kingdee-kddt`；`kingdee-cosmic-login`；`kingdee-sql-and-data`；`kingdee-observability`；`kingdee-testing` |
 
-涉及已授权的平台操作时，先按 `kingdee-testing` 的命令索引选择对应 CLI；需要验证按钮、控件或页面反馈时再走 `kingdee-ui-testing`。本地启动、模块构建和部署沿用当前仓库流程，不因涉及 Gradle 就转工程骨架 Skill。
+平台操作直接查[命令索引](../kingdee-testing/references/platform-cli.md#命令索引)，页面行为按[页面验收](../kingdee-testing/references/ui-testing.md)检查。启动、构建和部署沿用项目流程。
 
 ## 工作边界
 
@@ -39,9 +39,9 @@ metadata:
 ## 实施流程
 
 1. **固定业务结果**：明确对象与真实入口、哪些记录/字段可改、允许状态、权限由哪层承担、保存或内存回填、取消/失败行为，以及验收负责人。合并最新用户口径，不把旧方案、模板限制或排障假设变成业务规则。
-2. **核对事实**：先查实际挂载、继承链、字段类型和目标依赖，再选事件与 API。区分元数据身份、实体编码、记录主键和业务编码；字符串传输不改变数据库字段类型。涉及移动/派生页面或页面行为时分析 `pageElement`、`formPage` 和插件链，实体 quick-query 不足以证明入口。仅问工作流客户端支持时先查功能说明。
+2. **核对事实**：只补查会影响本次判断且证据不足的挂载、继承、字段或依赖。区分元数据身份、实体编码、记录主键和业务编码；字符串传输不改变数据库字段类型。涉及移动/派生页面或页面行为时分析 `pageElement`、`formPage` 和插件链，实体 quick-query 不足以证明入口。仅问工作流客户端支持时先查功能说明。
 3. **设计完整调用链**：把输入、初始化、交互、确认、保存、回调及失败出口串起来，标明各阶段可用对象和数据类型。列表批改、动态控件、F7、父子页回填或保存关闭问题读[弹窗与分录合同](references/dialog-entry-contract.md)。按同一字段映射修改元数据与代码，不把选值过滤和保存目标匹配混在一起。
-4. **实现最小闭合改动**：从当前模块及可用依赖查找已有实现，对照调用点核对参数、返回值和副作用后复用。仅在项目允许时使用 `kd.cd.common.plugin`、`OpUtils`、`BotpUtils`、`QueryUtils`、`DynamicObjectUtils` 等封装，原生 API 作合适的替代。有实际共用逻辑或独立职责时再拆分。示例阈值、开关和参数仅在当前需求需要时采用。已配置的权限/可见性/编辑限制不重复编码，存在已确认绕过入口时才补充。
+4. **就地修改**。先复用现有等价实现。局部条件直接写，复杂局部逻辑优先放同类私有方法。仅在已有共用逻辑、独立职责或平台挂载要求时新增类。单次使用的明确字段名直接写，已有契约常量优先复用。无业务依据不加开关、权限或状态限制。
 5. **定位并修复失败**：沿调用链找第一个不符阶段，核对完整异常和目标事实。字段/过滤类型错误按[错误复核](references/error-review-patterns.md)闭合元数据、过滤列、默认值和操作数类型，不靠 Long/String、相似字段名试错。撤掉本轮已否决的实现，保留无关成果。
 6. **验证并交付**：按[rules/post-check.md](rules/post-check.md)完成受影响编译、场景/资源检查及适用测试；已有等价证据不重跑，纯注释/格式只查差异。元数据导入、插件部署、服务就绪和业务验收分别取证；完成获授权的交付点后收口，不用编译通过代替运行结论。
 
@@ -73,7 +73,7 @@ metadata:
 ## 实现约束
 
 - 局部修改保留原接口、查询策略、空值/异常和返回语义；只做必要连带调整，不顺带拆类、改依赖或格式化。显式重构按授权范围执行。
-- 从调用处检查方法名。业务方法写清动作和对象，通用方法写清技术用途。保留平台回调签名。
+- 业务方法标明动作和对象，转换方法标明转换关系，变量标明角色。省去类名或接收者已表达的词。来源和目标可用 `srcTeam`、`destTeam`。保留区分主键与编码、单位或状态的词，保留平台回调和对外签名。
 - 已有挂载/继承或页面事件覆盖验收路径时不重复注册、追加打开参数或另设保存/接口兜底。没有挂载授权时交类引用、挂载建议和验证步骤，不代改元数据。
 - 只写长期有效的功能性注释：类、公共/复杂方法和平台调用、事务、跨库、回写、DataSet、工作流边界；实施流水账不进入源码或长期说明。
 - 不直接 SQL，不拼 SQL/KSQL 条件；验证性核对可用独立只读脚本，不混入业务交付。关闭 DataSet/流等资源，避免循环内数据库/Redis/远程调用和反复 `updateView()`，不用 `printStackTrace()`。

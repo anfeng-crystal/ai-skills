@@ -157,7 +157,7 @@ function verifyNativeToolbarRoute(pageId, method, control, args) {
         .filter(([other, data]) => other !== owner && data.operations[operation] === true)
         .slice(0, 4).map(([other]) => other) : [];
     step("operation-route-rejected", { owner, view, control, item, operation, registered, bindings, alternatives });
-    const location = `DEV ${list ? "列表" : "表单"} ${owner} ${control}/${item ?? "未知按钮"}`;
+    const location = `${list ? "列表" : "表单"} ${owner} ${control}/${item ?? "未知按钮"}`;
     const detail = bindings.length ? `按钮登记为 ${bindings.map(key => key || "插件事件").join("、")}` :
         alternatives.length ? `${alternatives.join("、")} 已登记该操作` : "请核对运行期工具栏配置";
     const reason = registered ? "按钮与操作不匹配" : "未注册可用操作";

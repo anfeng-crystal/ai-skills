@@ -1,4 +1,4 @@
-"""Export an ordinary page ZIP from the native DEV development portal."""
+"""Export an ordinary page ZIP from the target development portal."""
 import json
 import os
 from pathlib import Path
@@ -22,7 +22,7 @@ def metadata_location(code):
         """, (code,))
         rows = query.fetchall()
     if len(rows) != 1:
-        raise ValueError("DEV 页面及所属开发应用、功能分组没有唯一匹配")
+        raise ValueError("页面及所属开发应用、功能分组没有唯一匹配")
     location = dict(rows[0])
     return {**portal_context(location["app_id"], location["unit_id"]), "form_id": location["form_id"], "code": code}
 

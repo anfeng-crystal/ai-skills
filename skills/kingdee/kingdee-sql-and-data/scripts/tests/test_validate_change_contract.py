@@ -12,12 +12,12 @@ SCRIPT = Path(__file__).resolve().parents[1] / "validate_change_contract.py"
 
 
 class ValidateChangeContractTest(unittest.TestCase):
-    def run_contract(self, contract: dict) -> subprocess.CompletedProcess[str]:
+    def run_contract(self, contract: dict, *args: str) -> subprocess.CompletedProcess[str]:
         with tempfile.TemporaryDirectory() as temp_dir:
             path = Path(temp_dir) / "contract.json"
             path.write_text(json.dumps(contract), encoding="utf-8")
             return subprocess.run(
-                [sys.executable, str(SCRIPT), "--contract", str(path)],
+                [sys.executable, str(SCRIPT), "--contract", str(path), *args],
                 check=False,
                 capture_output=True,
                 text=True,
@@ -73,6 +73,90 @@ class ValidateChangeContractTest(unittest.TestCase):
             "no_old_value_for_insert", "absence_check_required", "insert_concurrency_guard_required", "insert_concurrency_evidence_required",
             "inserted_image_required", "safe_delete_required",
         } <= codes, codes)
+
+    def test_documented_fixture_keys_are_exact_repeatable_and_scoped(self) -> None:
+        contract = fixture_contract()
+        self.assertNotIn("candidate_keys", json.loads(self.run_contract(contract).stdout))
+        contract["insert"]["fixture"]["rows"] = ["first", "second"]
+        contract["scope"].update(expected_rows=2, max_rows=2)
+
+        def candidates():
+            result = self.run_contract(contract, "--fixture-keys")
+            self.assertEqual(result.returncode, 0, result.stdout)
+            return json.loads(result.stdout)["candidate_keys"]
+
+        keys = candidates()
+        self.assertEqual(set(keys), {"first", "second"})
+        self.assertEqual(len(set(keys.values())), 2)
+        self.assertTrue(all(isinstance(k, str) and 0 < int(k) < 2**63 for k in keys.values()))
+        contract["insert"]["fixture"]["rows"].reverse()
+        self.assertEqual(keys, candidates())
+        contract["target"]["table"] = "example_entry"
+        self.assertTrue(set(keys.values()).isdisjoint(candidates().values()))
+        contract["target"]["table"] = "example_header"
+        contract["insert"]["fixture"]["batch"] = "TST_example_02"
+        self.assertNotEqual(keys, candidates())
+
+    def test_production_fixture_uses_its_own_scope_and_needs_write_approval(self) -> None:
+        contract = fixture_contract()
+        dev = json.loads(self.run_contract(contract, "--fixture-keys").stdout)["candidate_keys"]
+        contract["environment"] = "prod"
+        for approval in ("", "tbd", None):
+            contract["approval_ref"] = approval
+            result = self.run_contract(contract, "--fixture-keys")
+            self.assertEqual(result.returncode, 1)
+            self.assertNotIn("candidate_keys", json.loads(result.stdout))
+        contract["approval_ref"] = "approved isolated production fixture"
+        result = self.run_contract(contract, "--fixture-keys")
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertNotEqual(dev, json.loads(result.stdout)["candidate_keys"])
+        contract["insert"]["fixture"]["temporary"] = False
+        self.assertEqual(self.run_contract(contract, "--fixture-keys").returncode, 1)
+
+    def test_fixture_requires_one_nonnullable_assignment_for_the_actual_key(self) -> None:
+        original = fixture_contract()["assignments"]
+        key, *other = original
+        for assignments in (other, original + [key], [dict(key, nullable=True, mapping_missing="set_null"), *other],
+                            [dict(key, column="wrong_id"), *other], [dict(key, nullable=None), *other]):
+            with self.subTest(assignments=assignments):
+                contract = fixture_contract()
+                contract["assignments"] = assignments
+                result = self.run_contract(contract, "--fixture-keys")
+                self.assertEqual(result.returncode, 1)
+                report = json.loads(result.stdout)
+                self.assertNotIn("candidate_keys", report)
+                self.assertIn("fixture_requires_exact_key_assignment", {e["code"] for e in report["errors"]})
+
+    def test_no_fixture_keys_for_plans_formal_records_or_unsafe_inserts(self) -> None:
+        for section, field, value in [
+            (None, "mode", "plan-only"), (None, "approval_ref", ""),
+            (None, "environment", "unknown"), (None, "change_kind", {}),
+            ("fixture", "rows", ["row.1"]), ("target", "key_columns", ["wrong_key"]),
+            (None, "environment", None), (None, "change_kind", "entity-migration"),
+            ("target", "key_columns", ["parent", "child"]),
+            ("insert", "evidence_ref", "tbd"), ("insert", "key_source", "platform-long"),
+            ("fixture", "key_type", "uuid"), ("fixture", "opaque_key", False),
+            ("fixture", "temporary", False), ("fixture", "cleanup_ref", ""),
+            ("fixture", "batch", ""), ("fixture", "rows", ["x", "y"]),
+            ("fixture", "rows", [None]), ("fixture", "rows", ["row", "row"]),
+            ("concurrency", "absence_guard", "not-exists"), ("rollback", "compare_before_delete", False),
+        ]:
+            with self.subTest(section=section, field=field, value=value):
+                contract = fixture_contract()
+                if value == ["row", "row"]:
+                    contract["scope"].update(expected_rows=2, max_rows=2)
+                if section == "fixture":
+                    contract["insert"]["fixture"][field] = value
+                else:
+                    (contract[section] if section else contract)[field] = value
+                result = self.run_contract(contract, "--fixture-keys")
+                self.assertIn(result.returncode, (1, 2))
+                self.assertNotIn("candidate_keys", json.loads(result.stdout))
+        for contract in (safe_contract(), documented_insert_contract()):
+            contract.update(mode="execute-approved", approval_ref="approved")
+            result = self.run_contract(contract, "--fixture-keys")
+            self.assertEqual(result.returncode, 2)
+            self.assertNotIn("candidate_keys", json.loads(result.stdout))
 
     def test_insert_requires_explicit_operation_and_nullable_mapping(self) -> None:
         contract = documented_insert_contract()
@@ -132,6 +216,14 @@ def documented_insert_contract() -> dict:
     reference = SCRIPT.parents[1] / "references" / "insert-with-platform-id.md"
     example = reference.read_text(encoding="utf-8").split("```json\n", 1)[1].split("\n```", 1)[0]
     return json.loads(example)
+
+
+def fixture_contract() -> dict:
+    contract = documented_insert_contract()
+    reference = SCRIPT.parents[1] / "references" / "test-fixtures.md"
+    example = reference.read_text(encoding="utf-8").split("```json\n", 1)[1].split("\n```", 1)[0]
+    contract.update(mode="execute-approved", approval_ref="approved temporary fixture", insert=json.loads(example))
+    return contract
 
 
 def safe_contract() -> dict:

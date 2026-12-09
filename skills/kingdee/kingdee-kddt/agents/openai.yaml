@@ -1,0 +1,7 @@
+interface:
+  display_name: "Kingdee KDDT & Local Resources"
+  short_description: "用 KDDT 创建苍穹工程和类骨架，维护本机 COSMIC_HOME 资源"
+  default_prompt: "使用 $kingdee-kddt 检查工程环境，按需创建类骨架或可回退地更新本机资源。"
+
+policy:
+  allow_implicit_invocation: true

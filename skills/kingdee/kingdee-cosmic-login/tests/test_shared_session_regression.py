@@ -133,12 +133,26 @@ class SharedSessionRegression(unittest.TestCase):
         self.no_login()
 
     def browser_handoff(self, user=UID):
-        self.queue()
-        self.queue(body={"accountId": DC, "userId": user})
-        return platform_auth.browser_session_cache(ORIGIN, DC)
+        self.queue(body=form(userId=user))
+        before = len(self.requests)
+        handoff = platform_auth.browser_session_cache(ORIGIN, DC)
+        self.assertEqual(len(self.requests), before + 1)
+        self.assertTrue(self.requests[-1].url.endswith("/form/getConfig.do"))
+        return handoff
 
     @unittest.skipUnless(platform_auth, "kingdee-testing companion skill required")
-    def test_browser_identity_probe_cannot_replace_form_identity(self):
+    def test_owner_lookup_never_logs_in_or_contacts_the_platform(self):
+        self.assertIsNone(platform_auth.known_browser_user(ORIGIN, DC))
+        self.seed()
+        before = len(self.requests)
+        self.assertEqual(platform_auth.known_browser_user(ORIGIN, DC), UID)
+        self.assertIsNone(platform_auth.known_browser_user(OTHER, DC))
+        self.assertIsNone(platform_auth.known_browser_user(ORIGIN, "13"))
+        self.assertEqual(len(self.requests), before)
+        self.no_login()
+
+    @unittest.skipUnless(platform_auth, "kingdee-testing companion skill required")
+    def test_browser_handoff_rejects_changed_console_identity(self):
         self.seed()
         with self.assertRaises(ValueError):
             self.browser_handoff("202")
@@ -150,13 +164,18 @@ class SharedSessionRegression(unittest.TestCase):
 const input = INPUT_DATA;
 let installedUser;
 let target;
+globalThis.fetch = async (url, options) => {
+  if (url !== "/ierp/form/getConfig.do" || options.method !== "POST" ||
+      JSON.parse(options.body.get("params")).formId !== "pc_main_console") throw new Error("unexpected request");
+  return { ok: !!installedUser, status: installedUser ? 200 : 401, type: "basic",
+    headers: { get: key => key === "kd-csrf-token" && installedUser ? "fixture" : null },
+    text: async () => JSON.stringify({ accountId: "12", userId: installedUser,
+                                      formId: "pc_main_console", pageId: "fixture" }) };
+};
 const page = {
   async goto(url) { target = url; },
   async url() { return target; },
-  async fetch() {
-    return installedUser ? { ok: true, status: 200, body: { accountId: "12", userId: installedUser } }
-                    : { ok: false, status: 401 };
-  },
+  async evaluate(fn, timeout) { return fn(timeout); },
   async cdp(method, opts) {
     if (method !== "Network.setCookies" || opts.cookies.length !== 1) throw new Error("bad fixture handoff");
     installedUser = { "fixture-alice-cookie": "101", "fixture-bob-cookie": "202" }[opts.cookies[0].value];
@@ -242,10 +261,11 @@ try {
 
     def test_legacy_unbound_cookie_list_cannot_reuse(self):
         dest = self.path()
-        dest.write_text('[]', encoding="utf-8")
+        legacy = '[{"name":"sid","value":"unbound"}]'
+        dest.write_text(legacy, encoding="utf-8")
         dest.chmod(0o600)
-        with self.assertRaises(ValueError):
-            ps.reuse(ORIGIN, DC, USER)
+        self.assertIsNone(ps.reuse(ORIGIN, DC, USER))
+        self.assertEqual(dest.read_text(encoding="utf-8"), legacy)
         self.assertEqual(len(self.requests), 0)
         self.no_login()
 

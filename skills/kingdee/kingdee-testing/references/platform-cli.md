@@ -1,13 +1,17 @@
-# 苍穹平台 CLI 的 AI 操作手册
+# 苍穹平台命令索引
 
 ## 运行与取证
 
-生产使用独立路由、平台地址和数据中心，验证原生产账号会话与权限。获授权可用 `--env prod service-flow` 的 `show`、`resources`、`export`、`run`、`release`、`wait`、`instances`，也可用 `--env prod mservice-api export`。运行和发布须有对应生产操作的明确授权；按现有流程检查原状态并回读结果。其他生产操作仍受限。导出为原包，保留只读并避免覆盖。
+脚本在本 Skill 的 `scripts/`，从业务工程运行，入口参数 `--env dev` 或 `--env prod` 放在子命令前。老项目中的 `kingdee-dev.py`、`kingdee-dev-menu.py` 保留为兼容入口。使用对应项目的路由、站点、数据中心和身份。不因某项命令不支持生产而改用开发环境。
 
-1. 使用本 Skill 的 `scripts/kingdee-dev.py` 或 `scripts/kingdee-dev-menu.py`。用相应子命令的 `--help` 查看参数。原生表单命令由 CLI 复用同一 DEV 数据中心的登录会话，调用方直接读取命令结果。
+两端均可核对 OpenAPI 登记、单据编码、指定模板、集成对象、数据集成方案、菜单和页面元数据。生产支持菜单 `--open`、`metadata inspect/export`、`data-integration show/export`、`mservice-api export`、`service-flow show/resources/export/run/release/wait/instances`，以及带范围的资源和日志查询。生产模板列表须按编码或表单筛选。运行与发布分别需要目标授权。其他命令以实际支持范围为准。
+
+1. `kingdee-platform.py` 操作资源，`kingdee-menu.py` 定位菜单。原生表单命令由 CLI 复用目标数据中心的登录会话，调用方直接读取命令结果。
 2. 先按要完成的开发操作或验收点选择命令，从同环境回读唯一业务编码、表单、菜单或实例。普通应用用菜单脚本的位置参数 `表单标识`；有歧义时补充 `--app`、`--parent`、`--name`。集成、调度用下表的菜单命令。在线执行前核对任务许可、数据源指向、目标对象和原状态。
 3. 解析 stdout 的 JSON 和进程退出码。按编码、内码、发布版本、任务号或实例回读终态。指定预期时要检查断言字段；纯查询成功仍需比对业务预期。原生步骤的 `step` 和 `traceIds` 可用于关联查询。
 4. 命令超时或连接中断，先以同一标识查询运行、导入结果或目标记录，恢复后从已确认的步骤继续。日志使用 `logs query` 并指定带时区的起止时间和行数；按服务或类名收窄时使用 `kingdee-observability/scripts/monitor-logs.py`。只保留脱敏的断言和定位依据。
+
+`junit` 和 `schedule-detect` 会执行作业，菜单 `--preview` 会填表，`--parse-only` 会上传并建立解析任务。`test-fixture` 只覆盖内置示例。超时回读原任务，勿重复触发。用户要求交接或留样时保留在线测试数据。复用已有授权，越出范围才停。
 
 ## 结果判断
 
@@ -88,21 +92,28 @@
 
 | 命令族 | 操作与子命令 |
 | --- | --- |
+| `api-inspect` | 按完整路径核对 HTTP 动词、登记方法名、自定义分类与分组，见[参数与断言](platform-cli-manual.md#openapi-登记核对) |
 | `metadata` | `inspect`、`import`、`export` |
 | `bill`、`template` | 单据 `check`、`import`、`export`、`preview`。`check --expect present` 或 `--expect absent` 为每个编码断言一条或零条，返回 `counts`、`passed` 与相应退出码。模板 `list`、`show`、`configure`、`download`、`copy-print`、`export-print` |
 | `integration-menu`、`platform-menu disp` | 原生菜单路径、表单标识、设计参数及页面加载 |
 | `resource`、`test-fixture` | 只读取样，或创建与回读隔离单据和附件 |
 | `conversion-check`、`workflow-check` | 核对指定字段映射、流程设计与发布定义 |
 | `schedule-program`、`schedule-detect` | 核对计划、作业和执行程序，触发原生试运行 |
-| `integration-object` | `show-entity`、`ensure-entity` |
+| `integration-object` | `show-entity`、`ensure-entity`、`sync-entity` |
 | `value-rule` | `create-script`、`create-sql`、`create-constant`、`create-composite`、`create-java`、`create-mapping`、`create-candidate`、`show`、`test`、`export`、`usages`、`cache-show`、`cache-delete`、`mapping-sync`、`mapping-add`、`mapping-auto` |
-| `data-integration` | `wizard-check`、`create`、`wizard-create`、`show`、`export`。启动方案用 `trigger-create-manual`、`trigger-create-auto`、`trigger-create-event`、`trigger-show`、`trigger-enable`、`trigger-disable`、`trigger-run`、`trigger-wait`、`trigger-executions`、`trigger-export`。结果用 `trigger-batches`、`execution-attachments`、`execution-relations`、`execution-oid-mapping` |
+| `data-integration` | `wizard-check`、`create`、`wizard-create`、`show`、`export`、`import-dts`、`import-results`。启动方案用 `trigger-create-manual`、`trigger-create-auto`、`trigger-create-event`、`trigger-show`、`trigger-enable`、`trigger-disable`、`trigger-run`、`trigger-wait`、`trigger-executions`、`trigger-export`。结果用 `trigger-batches`、`execution-attachments`、`execution-relations`、`execution-oid-mapping` |
 | `service-flow` | `create`、`show`、`link-start-end`、`update`、`copy`、`release`、`enable`、`disable`、`run`、`wait`、`instances`、`export`、`resources`、`resource-add`、`resource-insert`、`resource-update`、`resource-delete`、`import-dts`、`import-results` |
 | `integration-tool convert-code` | Curl 与集成云脚本互转，按需输出文件或准备原生测试页 |
 | `webapi` | `create-native`、`update`、`show`、`enable`、`disable`、`copy`、`classify`、`category-create`、`category-show`、`export`、`export-zip`、`import-curl`、`import-swagger`、`import-dts`、`import-results`、`history`、`history-compare`、`history-restore` |
 | `custom-api` | `create`、`show`、`enable`、`disable`、`export`、`document` |
 | `mservice-api`、`external-api`、`flow-api` | 共同有 `create`、`show`、`enable`、`disable`、`document`、`export`、`export-zip`、`import-dts`、`import-results`、`history`、`history-compare`。微服务和外部系统另有 `history-restore`，外部系统另有 `copy`、`classify` |
 | `logs` | `query`、`watch` 根据 TraceId 查询平台容器日志 |
+
+### 数据集成方案传输
+
+导出单个方案用 `data-integration export <方案编码> --output <文件.dts>`。
+
+DEV 元数据新增映射字段后，用 `integration-object sync-entity <实体编码> --system <连接编码> --expect-property <新增属性>` 刷新已存在的集成对象，回读目标属性后再导入方案。导入用 `data-integration import-dts <方案编码> <文件.dts>`。覆盖已有方案须加 `--replace`，编码和内码均需匹配。用 `--parse-only` 预览平台识别的主资源和引用，超时用 `data-integration import-results <方案编码> --task <批号>` 查原任务。方案导入和启动方案执行分别验证。
 
 ### DEV 服务流程 DTS 导入
 

@@ -1,4 +1,4 @@
-"""Connections and bounded reads on the configured Cosmic DEV data center."""
+"""Connections and bounded reads on the configured Cosmic data center."""
 from contextlib import contextmanager
 from importlib import import_module
 from pathlib import Path
@@ -133,11 +133,11 @@ def portal_context(app_id, unit_id):
         """, (app_id,))
         row = query.fetchone()
         if not row:
-            raise ValueError("ZIP 指定的应用在 DEV 中不存在")
+            raise ValueError("ZIP 指定的应用在目标环境中不存在")
     xml = ElementTree.fromstring(row["fdata"])
     units = [node for node in xml.findall("./AppFunctionPackets/*") if node.findtext("Id") == unit_id]
     if len(units) != 1:
-        raise ValueError("ZIP 指定的功能分组在 DEV 应用内没有唯一匹配")
+        raise ValueError("ZIP 指定的功能分组在目标应用内没有唯一匹配")
     return {
         "app_id": app_id, "app_code": row["fnumber"], "app_name": row["fname"],
         "cloud_id": row["fbizcloudid"], "app_type": xml.findtext("DevType"),
@@ -180,5 +180,5 @@ def read_state(query, table, number, design):
         """, (number,))
     rows = [dict(row) for row in query.fetchall()]
     if design and len(rows) > 1 or len(rows) > 2500:
-        raise ValueError(f"{number} 的 DEV 元数据回读范围不唯一或超出上限")
+        raise ValueError(f"{number} 的元数据回读范围不唯一或超出上限")
     return rows

@@ -1,15 +1,15 @@
 ---
 name: kingdee-observability
-description: "通过离线日志或已授权的只读查询，诊断金蝶云苍穹/星瀚的 Trace、异常和性能问题。"
+description: "只读分析苍穹与星瀚日志、Trace、异常、慢 SQL 和性能问题。"
 ---
 
-# Kingdee Observability
+# Kingdee Logs & Traces
 > Cross-platform Agent Skill: use UTF-8, host-neutral paths, and the current task's configured tools.
 
 ## 触发与路由
 
 - Use this skill for runtime logs, Trace reconstruction, slow SQL/N+1, exception, thread, or GC evidence.
-- Route Java source fixes to `kingdee-cosmic`, test execution to `kingdee-testing`, and ISC DSL or mapping changes to `iscb-script`; diagnose ISC execution logs here.
+- Route Java source fixes to `kingdee-cosmic`, test execution to `kingdee-testing`, and ISC DSL or mapping changes to `kingdee-iscb-script`; diagnose ISC execution logs here.
 - For workflow stalls or Job backlog, read `references/workflow-job-backlog.md` on demand. Route database-record checks to `kingdee-sql-and-data` with their own exact read-only scope; a log-query plan does not authorize database access.
 - 字段值、分录行数、操作提示来源或方法输入输出难以从现有日志解释时，按需读 [实体运行监控](references/entity-runtime-monitor.md)。先分析已有证据；启用监听及业务重现分别需要任务范围覆盖，不属于只读日志查询。
 
@@ -32,6 +32,8 @@ An approved query plan authorizes every read inside its exact bounds; do not ask
 5. Distinguish source facts, derived evidence, and diagnostic inference. Complete the requested diagnosis with the narrowest supported conclusion, its evidence and remaining gaps; do not claim root cause from a single correlated symptom or require every diagnostic category for every request.
 
 ## Diagnose
+
+- 本地与远端结果不同时，沿同一请求定位实际执行的服务、实例和版本，对照参数来源、发布范围、运行期读取值与缓存命中。配置表有值不能证明该实例已读到。只读诊断不刷新缓存，获准修复后按原路径复测。
 
 - Reconstruct trace roots and parent/child spans when IDs exist; mark missing parents and cycles.
 - Separate explicit exceptions from error-level messages.

@@ -59,7 +59,7 @@ def entry_rows(config, grid):
         if not isinstance(field, str) or not 1 <= len(field) <= 150 or field != field.strip() or field in seen:
             raise ValueError(f"{location} 的参数名为空、重复、超长或包含首尾空格")
         if not isinstance(kind, str) or kind not in PARAMETER_TYPES:
-            raise ValueError(f"{location} 的参数类型未在 DEV 原生表单登记")
+            raise ValueError(f"{location} 的参数类型未在原生表单登记")
         if not isinstance(description, str) or len(description) > 250:
             raise ValueError(f"{location} 的参数描述需要提供不超过 250 个字符的字符串")
         seen.add(field)
@@ -120,7 +120,7 @@ def read_mservice_api(code):
         """, (code,))
         rows = query.fetchall()
         if len(rows) > 1:
-            raise ValueError("DEV 微服务登记编码没有唯一匹配")
+            raise ValueError("微服务登记编码没有唯一匹配")
         if not rows:
             return None
         record = dict(rows[0])
@@ -159,7 +159,7 @@ def run_mservice_api(args):
         expected = {**fields, **entries, "category": category["code"] if category else None}
         mismatch = [key for key, value in expected.items() if record.get(key) != value]
         if mismatch:
-            raise ValueError("DEV 微服务登记回读与配置不一致：" + "、".join(mismatch))
+            raise ValueError("微服务登记回读与配置不一致：" + "、".join(mismatch))
     if not record:
         raise ValueError("DEV 未找到指定的微服务登记")
     info = {"entity": ENTITY, "code": args.code, "id": record["id"]}
@@ -186,7 +186,7 @@ def run_mservice_api(args):
     if args.mode == "test":
         password = os.environ.get(args.password_env)
         if args.expect_json and not password:
-            raise ValueError(f"DEV 原生测试需要通过环境变量 {args.password_env} 提供集成测试密码")
+            raise ValueError(f"原生测试需要通过环境变量 {args.password_env} 提供集成测试密码")
         if args.expect_error is not None and not args.expect_error.strip():
             raise ValueError("--expect-error 需要提供预期错误文本")
         test_input = json.loads(args.input.read_text(encoding="utf-8-sig"))
@@ -204,6 +204,6 @@ def run_mservice_api(args):
             invoke("mservice-api-status", args.timeout, context={**info, "action": args.mode})
             record = read_mservice_api(args.code)
             if not record or record["id"] != info["id"] or record["enabled"] != desired:
-                raise ValueError("DEV 微服务登记的使用状态未回读到预期值")
+                raise ValueError("微服务登记的使用状态未回读到预期值")
     print(json.dumps({"step": "mservice-api-readback", **record}, ensure_ascii=False))
     return 0

@@ -63,12 +63,12 @@ async function downloadFile(result, kind = "xlsx") {
     let file;
     try {
         const response = await page.fetch(url.href, { saveAs: staged, timeout: remaining() });
-        if (!response.ok) throw new Error("DEV 原生下载返回 HTTP " + response.status);
+        if (!response.ok) throw new Error("平台原生下载返回 HTTP " + response.status);
         const fetched = new URL(response.url);
         if (fetched.origin !== origin || !routes[kind].includes(fetched.pathname)) {
-            throw new Error("DEV 原生下载重定向到了未核实的入口");
+            throw new Error("平台原生下载重定向到了未核实的入口");
         }
-        if ((await fs.stat(staged)).size > 50 * 1024 * 1024) throw new Error("DEV 下载超出 50 MB");
+        if ((await fs.stat(staged)).size > 50 * 1024 * 1024) throw new Error("平台下载超出 50 MB");
         file = await fs.readFile(staged);
     } finally {
         await fs.rm(temporary, { recursive: true, force: true });

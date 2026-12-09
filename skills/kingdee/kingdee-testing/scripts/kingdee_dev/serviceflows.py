@@ -1,4 +1,4 @@
-"""Service-flow operations with DEV readback by flow, release and instance."""
+"""Service-flow operations with readback by flow, release and instance."""
 import json
 from pathlib import Path
 import re
@@ -18,7 +18,7 @@ FLOW_PRIORITIES = {"-9000", "-7000", "-5000", "-3000", "+0000", "+3000", "+5000"
 
 
 def add_service_flow_command(commands):
-    command = commands.add_parser("service-flow", help="管理 DEV 服务流程和运行实例")
+    command = commands.add_parser("service-flow", help="管理服务流程和运行实例")
     modes = command.add_subparsers(dest="mode", required=True)
     for mode in ("create", "show", "link-start-end", "release", "run", "wait", "instances", "export", "enable", "disable"):
         subcommand = modes.add_parser(mode)
@@ -179,7 +179,7 @@ def flow_instance(ids, instance_id):
         """, (instance_id, ids))
         row = query.fetchone()
     if not row:
-        raise ValueError("实例内码不属于指定 DEV 服务流程")
+        raise ValueError("实例内码不属于指定服务流程")
     return dict(row)
 
 
@@ -193,10 +193,10 @@ def released_flow_variables(release_id):
         query.execute("SELECT fdefine_json_tag FROM public.t_isc_service_flow_r WHERE fid=%s", (release_id,))
         row = query.fetchone()
     if not row or not row["fdefine_json_tag"]:
-        raise ValueError("DEV 未找到指定的发布定义")
+        raise ValueError("未找到指定的发布定义")
     variables = decode_flow_json(row["fdefine_json_tag"]).get("variables", [])
     if not isinstance(variables, list):
-        raise ValueError("DEV 发布定义的变量结构不受支持")
+        raise ValueError("发布定义的变量结构不受支持")
     return variables
 
 
@@ -250,12 +250,12 @@ def verify_flow_instance_values(instance, expected):
     memory = snapshot.get("memory", {})
     values = memory.get("values")
     if str(memory.get("flow")) != instance["release_id"] or not isinstance(values, list) or len(values) < len(variables):
-        raise ValueError("DEV 实例变量快照与发布定义不一致")
+        raise ValueError("实例变量快照与发布定义不一致")
     actual = {item["name"]: values[index] for index, item in enumerate(variables)}
     mismatch = [name for name, value in expected.items() if name not in actual or
                 json.dumps(actual[name], sort_keys=True) != json.dumps(value, sort_keys=True)]
     if mismatch:
-        raise ValueError("DEV 实例变量与预期不一致：" + "、".join(mismatch))
+        raise ValueError("实例变量与预期不一致：" + "、".join(mismatch))
     emit_flow({"step": "service-flow-output-verified", "instance": instance["id"], "variables": list(expected)})
 
 
@@ -318,7 +318,7 @@ def require_unused_flow_code(code):
 
 def run_service_flow(args):
     if not FLOW_CODE.fullmatch(args.code):
-        raise ValueError("请输入 DEV 服务流程的准确编码")
+        raise ValueError("请输入服务流程的准确编码")
     name = getattr(args, "name", None)
     if args.mode == "create":
         if not name.strip() or len(name) > FLOW_NAME_LIMIT:
@@ -359,7 +359,7 @@ def run_service_flow(args):
         return export_service_flow(args, flow)
     if args.mode == "wait":
         if not args.instance.isdecimal():
-            raise ValueError("请输入 DEV 服务流程实例内码")
+            raise ValueError("请输入服务流程实例内码")
         ids = release_ids(flow["fid"])
         return wait_for_instance(ids, set(), args.verify_timeout, args.instance,
                                  expected=flow_json_object(args.expect_values, "预期变量"))
@@ -373,7 +373,7 @@ def operate_flow(args, flow, native):
             raise ValueError("当前 CLI 支持已发布且启用的人工启动服务流程")
         ids = release_ids(flow["fid"], flow["fversion"])
         if len(ids) != 1:
-            raise ValueError("DEV 当前版本的发布定义没有唯一匹配")
+            raise ValueError("当前版本的发布定义没有唯一匹配")
         variables = released_flow_variables(ids[0])
         native["parameters"] = build_flow_inputs(variables, flow_json_object(args.input, "值文件"),
                                                   flow_json_object(args.expressions, "表达式文件"))

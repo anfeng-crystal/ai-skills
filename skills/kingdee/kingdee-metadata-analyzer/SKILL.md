@@ -1,6 +1,6 @@
 ---
 name: kingdee-metadata-analyzer
-description: "只读分析金蝶云苍穹实体字段、表单与列表配置、插件和规则，或定位实体的业务数据库。"
+description: "只读查苍穹实体字段、列表、表单、规则、插件挂载和业务库路由。"
 license: MIT
 metadata:
   author: "anfeng"
@@ -8,7 +8,7 @@ metadata:
   tags: "kingdee, cosmic, metadata, analysis, plugin-binding"
 ---
 
-# Kingdee Metadata Analyzer
+# Kingdee Metadata Analysis
 > Cross-platform Agent Skill: use host-neutral paths and current project commands.
 
 ## 选择任务

@@ -50,7 +50,16 @@ def check_operation(args):
     select(args.env)
     if selected == "dev":
         return
-    # Only these handlers and options are implemented entirely as bounded reads.
+    # Keep reads scoped to the selected project. Native writes have a separate, narrow allowlist.
+    if args.command == "api-inspect":
+        return
+    if args.command == "metadata" and args.mode in {"inspect", "export"}:
+        return
+    if args.command == "integration-object" and args.mode == "show-entity":
+        return
+    if args.command == "template":
+        if args.mode == "show" or (args.mode == "list" and (args.code or args.form)):
+            return
     if args.command in {"integration-menu", "platform-menu"} and not args.check_platform:
         return
     if args.command == "bill" and args.mode == "check":
@@ -62,5 +71,7 @@ def check_operation(args):
     if args.command == "service-flow" and args.mode in {"show", "resources", "export", "run", "release", "wait", "instances"}:
         return
     if args.command == "mservice-api" and args.mode == "export":
+        return
+    if args.command == "data-integration" and args.mode in {"show", "export"}:
         return
     raise ValueError("生产入口仅支持限定查询、服务流程运行发布及指定资源导出")

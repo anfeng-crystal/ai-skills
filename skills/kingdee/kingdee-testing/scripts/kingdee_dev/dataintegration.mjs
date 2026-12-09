@@ -291,12 +291,12 @@ async function exportIntegrationResource() {
         isc_apic_for_external_api: ["export_btn", "export"],
         isc_apic_by_sf: ["exprotapi", "exportapi"],
     };
-    if (!Object.hasOwn(operations, owner)) throw new Error(`DEV 资源 ${owner} 尚未配置原生 DTS 导出入口`);
+    if (!Object.hasOwn(operations, owner)) throw new Error(`平台资源 ${owner} 尚未配置原生 DTS 导出入口`);
     const [button, operation] = operations[owner];
     const { list, selected } = await selectIntegrationListRow(owner, context);
     const result = await invokeNativeToolbar(list, { owner, view: "list", operation, button }, [selected, []]);
     const file = findObject(result, item => ["openUrl", "download"].includes(item.a) && typeof item.p?.[0] === "string");
-    if (!file) throw new Error("DEV 未返回原生 DTS 文件地址");
+    if (!file) throw new Error("平台未返回原生 DTS 文件地址");
     await downloadFile([{ a: "download", p: [file.p[0]] }], "dts");
 }
 
@@ -322,8 +322,9 @@ function validIntegrationDts(file, entity, code) {
         if (!text.startsWith("({") || !text.endsWith("})")) return false;
         let row;
         try { row = JSON.parse(text.slice(1, -1)); } catch { return false; }
-        if (!row.$entityname) return false;
-        if (row.$entityname === entity && row.number === code && !row.$isref) {
+        if (!row?.$entityname || ("$isref" in row && typeof row.$isref !== "boolean")) return false;
+        if (!row.$isref) {
+            if (row.$entityname !== entity || row.number !== code) return false;
             if (entity === "isc_service_flow" && !row.define_json_tag) return false;
             matches += 1;
         }

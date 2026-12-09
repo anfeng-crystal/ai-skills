@@ -1,6 +1,6 @@
 ---
 name: kingdee-metadata-change
-description: "金蝶云苍穹元数据新增、修改、移动、删除或恢复继承时使用。"
+description: "新增、修改、迁移或删除苍穹元数据节点，恢复继承并验证候选包。"
 license: MIT
 metadata:
   author: "anfeng"
@@ -8,7 +8,7 @@ metadata:
   tags: "kingdee, cosmic, metadata, authoring, field, control, layout, style, inheritance, rollback"
 ---
 
-# 苍穹元数据变更
+# Kingdee Metadata Changes
 > Cross-platform Agent Skill: use host-neutral paths and current project commands.
 
 ## 职责与边界
@@ -20,7 +20,7 @@ metadata:
 ## 从需求到交付
 
 1. **确定业务表现与消费者**：先明确页面层级、行列组织、原值、编辑/显隐/必录、按钮和保存返回行为，再选择字段/控件。跨接口、弹窗、分录或字段清理读[字段联动](references/field-integration.md)，合并最新用户口径和已发生的人工修改；不让用户选择 XML 类型、身份值或内部执行格式。
-2. **确认可写基线**：`inspect` 定位单元、节点、继承差量及父容器。后续修订优先核对手头已导入或已验收的包，血缘、目标版本及相关依赖可确认时直接续改。发现在线差异、缺失依赖或平台生成结构时，按需取回对应对象。已授权取 DEV 普通页面原包时，直接调用 `kingdee-testing` 的 `metadata export 页面编码 --output 原包.zip`，保存到新文件。可信原始基线和已验证修订包的使用规则见[元数据血缘](references/provenance-and-authoring.md#继续已导入的版本)。
+2. **确认可写基线**：`inspect` 定位单元、节点、继承差量及父容器。后续修订优先核对手头已导入或已验收的包，血缘、目标版本及相关依赖可确认时直接续改。发现在线差异、缺失依赖或平台生成结构时，按需取回对应对象。已授权取目标环境普通页面原包时，直接调用 `kingdee-testing` 的 `metadata export 页面编码 --output 原包.zip`，保存到新文件。可信原始基线和已验证修订包的使用规则见[元数据血缘](references/provenance-and-authoring.md#继续已导入的版本)。
 3. **恢复结构合同**：优先可信目标包、同版本同类节点及同环境 `knowledge/<environment>-current`，核对 manifest 与全部 payload 哈希。从包和标准祖先链唯一定位模型、父容器、字段/操作、主实体、多语言/术语。知识缺失可按包内证据制作候选，但必须标出未覆盖检查，不能用异环境知识证明兼容。
 4. **选择最小动作**：标量属性 `modify`，只换容器 `move`，完整业务节点 `delete`，去继承覆盖 `restore`。新增按[本地新增](references/local-addition.md)复制同类完整结构、分配新身份并同步引用；不为取每个标识先在线创建节点。
 5. **验证候选与引用**：核对节点类型、宿主/页面 `ModelType`、XML/语义父容器、属性值形态、字段绑定、`OperationKey`、主实体与侧表。保留可信原包、最小差异和回滚材料。现有节点可复算补丁；本地新增用 `verify-candidate`，平台导出候选可用 `verify-platform-candidate`；先查 `scripts/metadata_author.py --help`。未覆盖结构按实际合同检查，不把工具限制当平台禁令。

@@ -1,6 +1,6 @@
 ---
 name: kingdee-frontend-script
-description: "编写、修复或校验金蝶云苍穹页面脚本、PC/移动端扩展 JS 和自定义 CSS；独立 KDApi 控件使用 kingdee-custom-control。"
+description: "开发苍穹页面脚本、PC 和移动扩展 JS、自定义 CSS。"
 license: MIT
 metadata:
   author: "anfeng"
@@ -8,7 +8,7 @@ metadata:
   tags: "kingdee, cosmic, frontend, page-script, javascript, css"
 ---
 
-# Kingdee Frontend Script
+# Kingdee Page Scripts
 > Cross-platform Agent Skill: use host-neutral paths and current project commands.
 
 ## 触发与路由
@@ -31,6 +31,8 @@ metadata:
 缺少目标环境、真实动作性质、范围或授权时，停在 `author`。Cookie、token、session、账号、密码、租户地址、数据中心、内部 URL 和业务敏感字段值不得写入脚本、样式、日志或输出。
 
 ## 快速工作流
+
+先确认实际调用方和脚本运行位置，沿用宿主支持的调用方式。函数名说清动作和对象，变量表达字段或状态，可用 `src`、`dest` 等常用简写，省去页面已说明的词。保留事件和跨端回调名。
 命令中的 Python/Node 启动器取当前已核实的运行时，Windows、macOS、Linux 均优先按进程参数数组调用；示例 shell 语法不是必需执行环境。浏览器操作使用当前宿主可用且符合合同的能力，不绑定某个 Agent 工具名。
 
 生成或修改平台接口代码前，先沿用任务已确认的产品版本，从当前项目依赖、页面脚本声明、目标 SDK/模板或注明目标适用版本的官方资料核对本次使用的接口。用户未指定版本时，先自主读取相关项目与非敏感版本配置；仍缺影响实现的关键信息才询问。若用户指定版本与依赖/页面证据冲突，先报告冲突，不自行提高目标版本。

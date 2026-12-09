@@ -1,9 +1,9 @@
 ---
 name: kingdee-custom-control
-description: "开发、修复和交付金蝶云苍穹独立 KDApi 自定义控件；仅页面脚本联动使用 kingdee-frontend-script。"
+description: "开发、验证、打包和交付苍穹独立 KDApi 自定义控件。"
 ---
 
-# Kingdee Custom Control
+# Kingdee KDApi Controls
 
 > Cross-platform Agent Skill: 使用 UTF-8、宿主中立路径和 Python/Node 标准库；不写死本机开发目录。
 
@@ -12,7 +12,7 @@ description: "开发、修复和交付金蝶云苍穹独立 KDApi 自定义控�
 - 本 skill 负责独立自定义控件的完整工程和交付闭环，不把“页面脚本能调用控件”当成控件已开发完成。
 - 仅编写页面侧 `this.$(...).invoke/onCustomMsgEvent` → `kingdee-frontend-script`。
 - Java/KingScript 服务端 `customEvent`、`CustomControl.setData` → 分别加载 `kingdee-cosmic` / `kingdee-kingscript`；本 skill 保持前后端事件与数据合同一致。
-- 表单、控件、方案、领域或模块标识取证 → `kingdee-metadata-analyzer`；SDK 签名 → `kingdee-sdk-helper`；批准后的页面安装和 E2E → `kingdee-ui-testing`。
+- 表单、控件、方案、领域或模块标识取证 → `kingdee-metadata-analyzer`；SDK 签名 → `kingdee-sdk-helper`；批准后的页面安装和 E2E → `kingdee-testing`。
 
 ## 模式与完成定义
 

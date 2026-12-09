@@ -4,7 +4,9 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
+import re
 import sys
 from pathlib import Path
 from typing import Any
@@ -27,15 +29,65 @@ def evidence_ref(value: Any) -> bool:
     return value.strip().lower() not in {"unknown", "tbd", "todo", "n/a", "none", "待确认", "未知"}
 
 
-def validate(contract: Any) -> dict[str, Any]:
+def validate_fixture(contract: dict, errors: list[dict[str, str]]) -> None:
+    """Temporary opaque integers are not a substitute for distributed platform IDs."""
+    fixture = contract["insert"].get("fixture")
+    if not isinstance(fixture, dict):
+        fixture = {}
+    if contract.get("environment") not in ("dev", "test", "prod"):
+        errors.append({"field": "environment", "code": "unknown_fixture_environment"})
+    if contract.get("change_kind", "direct") != "direct":
+        errors.append({"field": "change_kind", "code": "fixture_requires_direct_insert"})
+    keys = contract["target"].get("key_columns")
+    if (not isinstance(keys, list) or len(keys) != 1 or not evidence_ref(keys[0])
+            or fixture.get("key_type") != "bigint" or fixture.get("opaque_key") is not True):
+        errors.append({"field": "insert.fixture", "code": "fixture_requires_opaque_bigint"})
+    else:
+        assignments = contract.get("assignments")
+        if not isinstance(assignments, list):
+            return  # The shared assignment validation already rejected the contract.
+        key_values = [item for item in assignments if isinstance(item, dict) and item.get("column") == keys[0]]
+        if (len(key_values) != 1 or key_values[0].get("nullable") is not False
+                or key_values[0].get("mapping_missing") != "stop"):
+            errors.append({"field": "assignments", "code": "fixture_requires_exact_key_assignment"})
+    if fixture.get("temporary") is not True or not evidence_ref(fixture.get("cleanup_ref")):
+        errors.append({"field": "insert.fixture", "code": "fixture_requires_scoped_cleanup"})
+    batch = fixture.get("batch")
+    if not evidence_ref(batch) or not re.fullmatch(r"[A-Za-z0-9_-]+", batch):
+        errors.append({"field": "insert.fixture.batch", "code": "invalid_fixture_batch"})
+    rows = fixture.get("rows")
+    if (not isinstance(rows, list) or not rows or len(rows) != contract["scope"].get("expected_rows")
+            or not all(evidence_ref(row) and re.fullmatch(r"[A-Za-z0-9_-]+", row) for row in rows)
+            or len(rows) != len(set(rows))):
+        errors.append({"field": "insert.fixture.rows", "code": "invalid_fixture_rows"})
+
+
+def _fixture_candidates(contract: dict) -> dict[str, str]:
+    """Generate reproducible candidates only. The INSERT transaction must enforce uniqueness."""
+    target = contract["target"]
+    fixture = contract["insert"]["fixture"]
+    scope = ["fixture-v1", contract["environment"], target["database"], target["schema"],
+             target["table"], target["key_columns"][0], fixture["batch"]]
+    candidates = {}
+    for row in fixture["rows"]:
+        seed = json.dumps([*scope, row], ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+        digest = hashlib.sha256(seed).digest()
+        # Keep all 63 positive bits available. JSON consumers must not round a long.
+        candidates[row] = str(1 + int.from_bytes(digest[:8], "big") % (2**63 - 1))
+    if len(set(candidates.values())) != len(candidates):
+        raise ValueError("fixture key collision within batch")
+    return candidates
+
+
+def validate(contract: Any, *, emit_fixture_keys: bool = False) -> dict[str, Any]:
     if not isinstance(contract, dict) or contract.get("version") != 1:
         raise ValueError("contract must be an object with version=1")
     errors: list[dict[str, str]] = []
 
     mode = contract.get("mode")
-    if mode not in {"plan-only", "execute-approved"}:
+    if mode not in ("plan-only", "execute-approved"):
         raise ValueError("mode must be plan-only or execute-approved")
-    if mode == "execute-approved" and not nonempty(contract.get("approval_ref")):
+    if mode == "execute-approved" and not evidence_ref(contract.get("approval_ref")):
         errors.append({"field": "approval_ref", "code": "missing_approval"})
     operation = contract.get("operation", "update")
     if operation not in ("insert", "update", "delete"):
@@ -43,7 +95,7 @@ def validate(contract: Any) -> dict[str, Any]:
     if "insert" in contract and operation != "insert":
         errors.append({"field": "operation", "code": "insert_operation_required"})
     change_kind = contract.get("change_kind", "direct")
-    if change_kind not in {"direct", "relationship-remap", "entity-migration", "symptom-repair"}:
+    if change_kind not in ("direct", "relationship-remap", "entity-migration", "symptom-repair"):
         raise ValueError("change_kind must be direct, relationship-remap, entity-migration, or symptom-repair")
     if not nonempty(contract.get("environment")):
         errors.append({"field": "environment", "code": "missing_target"})
@@ -90,7 +142,7 @@ def validate(contract: Any) -> dict[str, Any]:
                 errors.append({"field": field, "code": "invalid_assignment"})
                 continue
             policy = assignment.get("mapping_missing")
-            if policy not in {"preserve_old", "stop", "set_null"}:
+            if policy not in ("preserve_old", "stop", "set_null"):
                 errors.append({"field": field, "code": "invalid_missing_mapping_policy"})
             if policy == "set_null":
                 if assignment.get("nullable") is False:
@@ -111,7 +163,11 @@ def validate(contract: Any) -> dict[str, Any]:
         insert = contract.get("insert")
         if not isinstance(insert, dict):
             insert = {}
-        if insert.get("key_source") not in ("platform-long", "platform-base39", "database-generated", "mapped-key"):
+        if insert.get("key_source") == "fixture-long":
+            validate_fixture(contract, errors)
+        elif "fixture" in insert:
+            errors.append({"field": "insert.fixture", "code": "fixture_key_source_required"})
+        elif insert.get("key_source") not in ("platform-long", "platform-base39", "database-generated", "mapped-key"):
             errors.append({"field": "insert.key_source", "code": "invalid_insert_key_source"})
         if not evidence_ref(insert.get("evidence_ref")):
             errors.append({"field": "insert.evidence_ref", "code": "insert_key_evidence_required"})
@@ -178,7 +234,7 @@ def validate(contract: Any) -> dict[str, Any]:
                         continue
                     status = item.get("status")
                     tables = item.get("tables")
-                    if status not in {"present", "confirmed_absent"}:
+                    if status not in ("present", "confirmed_absent"):
                         errors.append({"field": f"{field}.status", "code": "invalid_table_class_status"})
                     if not isinstance(tables, list) or any(not nonempty(table) for table in tables):
                         errors.append({"field": f"{field}.tables", "code": "invalid_table_list"})
@@ -228,7 +284,13 @@ def validate(contract: Any) -> dict[str, Any]:
                 if causal.get(field) is not True:
                     errors.append({"field": f"causal_target.{field}", "code": "causal_gate_missing"})
 
-    return {"status": "pass" if not errors else "fail", "error_count": len(errors), "errors": errors}
+    result = {"status": "pass" if not errors else "fail", "error_count": len(errors), "errors": errors}
+    if emit_fixture_keys and not errors:
+        if (mode != "execute-approved" or operation != "insert"
+                or contract["insert"].get("key_source") != "fixture-long"):
+            raise ValueError("--fixture-keys requires an approved fixture-long insert")
+        result["candidate_keys"] = _fixture_candidates(contract)
+    return result
 
 
 def nested_true(root: dict[str, Any], parent: str, child: str) -> bool:
@@ -239,9 +301,11 @@ def nested_true(root: dict[str, Any], parent: str, child: str) -> bool:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--contract", required=True, type=Path)
+    parser.add_argument("--fixture-keys", action="store_true",
+                        help="Emit decimal candidate keys for an approved temporary fixture. No database access.")
     args = parser.parse_args()
     try:
-        result = validate(load_json(args.contract))
+        result = validate(load_json(args.contract), emit_fixture_keys=args.fixture_keys)
     except ValueError as exc:
         print(json.dumps({"status": "invalid_input", "message": str(exc)}, ensure_ascii=False))
         return 2

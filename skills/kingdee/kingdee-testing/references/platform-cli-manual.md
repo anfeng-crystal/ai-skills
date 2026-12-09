@@ -8,25 +8,37 @@
 
 ```sh
 python -m pip install -r scripts/kingdee_dev/requirements.txt
-python scripts/kingdee-dev.py --help
-python scripts/kingdee-dev-menu.py --help
+python scripts/kingdee-platform.py --help
+python scripts/kingdee-menu.py --help
 ```
 
-- 用入口参数 `--env` 指定目标环境。DEV 支持以下原生开发操作，生产仅支持命令允许的限定只读查询。查询单据时，使用该环境的业务库映射。
-- 使用原生平台动作时，从 `PATH` 查找 `ego-browser`，也可以用 `KINGDEE_CLI_BROWSER` 指向可执行文件。使用运行机器上已登录目标 DEV 数据中心的会话。纯数据库回读和服务流程 DTS 传输无需浏览器。
-- 原生列表按同环境运行期元数据绑定表单、业务实体和应用。发送工具栏操作前，CLI 核对平台列表回显的实体内码列。浏览器会话失效时，命令先查询同站点、数据中心及账号的有效 CLI 会话，再按配置登录。已有浏览器会话属于其他数据中心时命令会停止。
+- 用入口参数 `--env` 指定目标环境。生产命令加 `--env prod`，可用动作见[命令范围](platform-cli.md#运行与取证)。查询单据时，使用该环境的业务库映射。
+- 使用原生平台动作时，从 `PATH` 查找 `ego-browser`，也可以用 `KINGDEE_CLI_BROWSER` 指向可执行文件。使用运行机器上已登录目标数据中心的会话。纯数据库回读和服务流程 DTS 传输无需浏览器。
+- 原生列表按同环境运行期元数据绑定表单、业务实体和应用。发送工具栏操作前，CLI 核对平台列表回显的实体内码列。浏览器会话失效时，命令先查询同站点、数据中心及账号的有效 CLI 会话，再按配置登录。已有浏览器会话必须匹配目标数据中心。配置账号已有验证记录时，还要核对控制台返回的用户 ID。冲突时停止，不覆盖当前登录。
 
 `api-metadata` 优先使用已配置的 OpenAPI 访问令牌。可在环境认证配置的 `accessTokenEnv` 指定变量名，省略时读取 `KINGDEE_DEV_OPENAPI_ACCESS_TOKEN`。缺少访问令牌或服务端返回 HTTP 401 时才重新获取，权限错误直接回报。
 
-用 `python scripts/kingdee-dev.py 命令 子命令 --help` 查看参数。下文的业务编码、时间和文件名均为示例，执行前替换成任务授权的对象。下载使用已有目录下的新文件名。元数据导出在 `--output` 和 `--discard` 中选择一项。
+用 `python scripts/kingdee-platform.py 命令 子命令 --help` 查看参数。下文的业务编码、时间和文件名均为示例，执行前替换成任务授权的对象。下载使用已有目录下的新文件名。元数据导出在 `--output` 和 `--discard` 中选择一项。
+
+## OpenAPI 登记核对
+
+```sh
+python scripts/kingdee-platform.py api-inspect /v2/app/query --registration
+python scripts/kingdee-platform.py --env prod api-inspect /v2/app/query --expect-handler query --expect-custom-sort example
+```
+
+按完整路由唯一读取。基础输出 `http_method`（旧字段 `method_name`）是 GET、POST 等 HTTP 方法。`--registration` 或任一预期参数另查 `handler_method`（登记方法名）、`custom_sort_code`（自定义分类）和 `group_code`（分组）。命令只读。两个分类引用独立，即便编码同名也不能混用。目标版本缺少对应表列时，按实际登记元数据核实，不能把基础查询成功当成分类通过。
+
+预期不符时命令输出回读并以非零退出。另核对发布状态、启用状态和变更涉及的入参/出参。登记、部署和实际调用分别验收。集成云 Web API 或微服务登记使用各自的命令和字段。
 
 ## 元数据
 
 ```sh
-python scripts/kingdee-dev.py metadata export 页面编码 --output 原包.zip
-python scripts/kingdee-dev.py metadata inspect 候选.zip
-python scripts/kingdee-dev.py metadata import 候选.zip
-python scripts/kingdee-dev.py metadata export 页面编码 --output 回导后.zip
+python scripts/kingdee-platform.py --env prod metadata export 页面编码 --output 生产原包.zip
+python scripts/kingdee-platform.py --env dev metadata export 页面编码 --output 开发原包.zip
+python scripts/kingdee-platform.py metadata inspect 候选.zip
+python scripts/kingdee-platform.py metadata import 候选.zip
+python scripts/kingdee-platform.py metadata export 页面编码 --output 回导后.zip
 ```
 
 支持普通页面 ZIP 中的 `.dym` 和 `.dymx`，同一批次须属于同一应用和功能分组。保留原包，在副本上修改并更新审计属性，先 `inspect` 再 `import`。导入等待平台文件结果汇总，再分别按 ID、各自版本和 XML 核对设计态表单、实体。要比对平台产物时，用 `metadata export --output` 保存新包并核对成员差异；仅验证可导出时可用 `--discard`。要求验证业务页面时再从实际入口操作。需要回退时导入留存原包，按同样方法回读。
@@ -35,7 +47,7 @@ python scripts/kingdee-dev.py metadata export 页面编码 --output 回导后.zi
 
 | 汇总状态 | 含义与处理 |
 | --- | --- |
-| `needs_runtime_check` | 所有页面的设计态均匹配，运行主记录齐全。按授权从实际 DEV 入口核验本次变更的字段、控件或操作，并与 CLI 回读结果分别记录。 |
+| `needs_runtime_check` | 所有页面的设计态均匹配，运行主记录齐全。按授权从目标环境实际入口核验本次变更的字段、控件或操作，并与 CLI 回读结果分别记录。 |
 | `readback_mismatch` | 等待回读结束后，至少一项设计态不匹配或运行主记录不满足条件。按 `pages` 中为 `false` 的项定位，再核对平台导入记录。 |
 
 两种状态都输出 `passed: false` 并退出 1。平台导入动作可能已经生效，不要凭该退出码重传。
@@ -43,12 +55,12 @@ python scripts/kingdee-dev.py metadata export 页面编码 --output 回导后.zi
 ## 单据导入与回读
 
 ```sh
-python scripts/kingdee-dev.py bill import 目标单据编码 数据.xlsx --expect-count 1
-python scripts/kingdee-dev.py bill import 目标单据编码 数据.xlsx --import-mode override --key-field number
-python scripts/kingdee-dev.py bill import 目标单据编码 数据.xlsx --import-mode overridenew --template 模板编码
-python scripts/kingdee-dev.py bill check 目标单据编码 单据编码 --expect present
-python scripts/kingdee-dev.py bill export 目标单据编码 单据编码 --template 导出模板编码 --output 导出.xlsx
-python scripts/kingdee-dev.py bill preview 目标单据编码 单据编码 --template 打印模板编码 --output 预览.pdf
+python scripts/kingdee-platform.py bill import 目标单据编码 数据.xlsx --expect-count 1
+python scripts/kingdee-platform.py bill import 目标单据编码 数据.xlsx --import-mode override --key-field number
+python scripts/kingdee-platform.py bill import 目标单据编码 数据.xlsx --import-mode overridenew --template 模板编码
+python scripts/kingdee-platform.py bill check 目标单据编码 单据编码 --expect present
+python scripts/kingdee-platform.py bill export 目标单据编码 单据编码 --template 导出模板编码 --output 导出.xlsx
+python scripts/kingdee-platform.py bill preview 目标单据编码 单据编码 --template 打印模板编码 --output 预览.pdf
 ```
 
 `new` 对应添加新数据，`override` 对应更新已有数据，`overridenew` 对应更新已有数据并添加新数据。三种方式都在营销标段状态实测。更新按编码匹配，并回读原内码和新名称。默认技术表头在第 3 行，数据从第 5 行开始，可以传入 `--header-row` 和 `--data-row`。当前校验方式适用于单张单据在工作簿内只出现一行的原生 XLSX。使用 `--template` 时额外核对该模板是否属于目标业务对象，以及模板是否允许工作簿技术列。
@@ -61,14 +73,14 @@ python scripts/kingdee-dev.py bill preview 目标单据编码 单据编码 --tem
 ## 模板
 
 ```sh
-python scripts/kingdee-dev.py template list import --form 目标单据编码
-python scripts/kingdee-dev.py template show entry 单据体模板编码
-python scripts/kingdee-dev.py template show print 打印模板编码
-python scripts/kingdee-dev.py template configure 模板配置.json
-python scripts/kingdee-dev.py template configure 模板配置.json --update
-python scripts/kingdee-dev.py template download import 导入模板编码 --output 新模板.xlsx
-python scripts/kingdee-dev.py template copy-print 原模板编码 新模板编码 新模板名称
-python scripts/kingdee-dev.py template export-print 打印模板编码 --output 打印模板.zip
+python scripts/kingdee-platform.py template list import --form 目标单据编码
+python scripts/kingdee-platform.py template show entry 单据体模板编码
+python scripts/kingdee-platform.py template show print 打印模板编码
+python scripts/kingdee-platform.py template configure 模板配置.json
+python scripts/kingdee-platform.py template configure 模板配置.json --update
+python scripts/kingdee-platform.py template download import 导入模板编码 --output 新模板.xlsx
+python scripts/kingdee-platform.py template copy-print 原模板编码 新模板编码 新模板名称
+python scripts/kingdee-platform.py template export-print 打印模板编码 --output 打印模板.zip
 ```
 
 创建导入模板的示例配置如下。把 `kind` 改为 `export` 可以创建导出模板。单据体导入模板使用 `entry`，并通过 `entries` 传入目标业务对象中实际存在的单据体标识。
@@ -105,16 +117,16 @@ python scripts/kingdee-dev.py template export-print 打印模板编码 --output 
 ## 取样与日志
 
 ```sh
-python scripts/kingdee-dev.py resource conversion-rule --where fsourceentitynumber=源实体编码 --limit 3
-python scripts/kingdee-dev.py resource service-flow --check-platform --limit 1
-python scripts/kingdee-dev.py conversion-check 规则内码 --mapping 源字段=目标字段
-python scripts/kingdee-dev.py service-flow-check 流程编码
-python scripts/kingdee-dev.py resource schedule-run --limit 5
-python scripts/kingdee-dev.py query-template 导入模板编码
-python scripts/kingdee-dev.py workflow-check 流程模型编码
-python scripts/kingdee-dev.py schedule-detect 计划编码
-python scripts/kingdee-dev.py logs query 0123456789abcdef --start 2026-11-29T23:44:00+08:00 --end 2026-11-29T23:46:00+08:00
-python scripts/kingdee-dev.py logs watch 0123456789abcdef --duration 30
+python scripts/kingdee-platform.py resource conversion-rule --where fsourceentitynumber=源实体编码 --limit 3
+python scripts/kingdee-platform.py resource service-flow --check-platform --limit 1
+python scripts/kingdee-platform.py conversion-check 规则内码 --mapping 源字段=目标字段
+python scripts/kingdee-platform.py service-flow-check 流程编码
+python scripts/kingdee-platform.py resource schedule-run --limit 5
+python scripts/kingdee-platform.py query-template 导入模板编码
+python scripts/kingdee-platform.py workflow-check 流程模型编码
+python scripts/kingdee-platform.py schedule-detect 计划编码
+python scripts/kingdee-platform.py logs query 0123456789abcdef --start 2026-11-29T23:44:00+08:00 --end 2026-11-29T23:46:00+08:00
+python scripts/kingdee-platform.py logs watch 0123456789abcdef --duration 30
 ```
 
 `resource` 读取验收样本及运行记录。容器日志通过项目现有的 Monitor 工具查询或监听。
@@ -130,17 +142,22 @@ python scripts/kingdee-dev.py logs watch 0123456789abcdef --duration 30
 先确认平台已有的数据源、连接和对象。当前账套数据源 `示例系统编码`、`dqzt` 已核对。通过 `integration-object show-entity` 回读业务对象。如需为已授权的验收场景同步实体，使用 `integration-object ensure-entity`，随后复查属性。
 
 ```sh
-python scripts/kingdee-dev.py integration-object show-entity isc_unittest_demo_base --system 示例系统编码
-python scripts/kingdee-dev.py value-rule show 值转换规则编码
-python scripts/kingdee-dev.py value-rule test 值转换规则编码 --input '01' --expect '甲'
-python scripts/kingdee-dev.py value-rule usages 值转换规则编码 --kind plan
-python scripts/kingdee-dev.py data-integration wizard-check --source-system 示例系统编码 --source-entity isc_unittest_demo_base --target-system 示例系统编码 --target-entity isc_unittest_demo_bill
-python scripts/kingdee-dev.py data-integration wizard-create 新方案编码 方案.json
-python scripts/kingdee-dev.py data-integration show 新方案编码
-python scripts/kingdee-dev.py data-integration trigger-create-manual 新启动编码 '验收启动方案' --plan 新方案编码
-python scripts/kingdee-dev.py data-integration trigger-enable 新启动编码
-python scripts/kingdee-dev.py data-integration trigger-run 新启动编码 --expect-count 1
-python scripts/kingdee-dev.py data-integration trigger-disable 新启动编码
+python scripts/kingdee-platform.py integration-object show-entity isc_unittest_demo_base --system 示例系统编码
+python scripts/kingdee-platform.py value-rule show 值转换规则编码
+python scripts/kingdee-platform.py value-rule test 值转换规则编码 --input '01' --expect '甲'
+python scripts/kingdee-platform.py value-rule usages 值转换规则编码 --kind plan
+python scripts/kingdee-platform.py data-integration wizard-check --source-system 示例系统编码 --source-entity isc_unittest_demo_base --target-system 示例系统编码 --target-entity isc_unittest_demo_bill
+python scripts/kingdee-platform.py data-integration wizard-create 新方案编码 方案.json
+python scripts/kingdee-platform.py --env prod data-integration show 方案编码
+python scripts/kingdee-platform.py --env prod data-integration export 方案编码 --output 生产方案.dts
+python scripts/kingdee-platform.py integration-object sync-entity 实体编码 --system 连接编码 --expect-property 属性名
+python scripts/kingdee-platform.py data-integration import-dts 方案编码 文件.dts --parse-only
+python scripts/kingdee-platform.py data-integration import-results 方案编码 --task 任务单号
+python scripts/kingdee-platform.py data-integration show 新方案编码
+python scripts/kingdee-platform.py data-integration trigger-create-manual 新启动编码 '验收启动方案' --plan 新方案编码
+python scripts/kingdee-platform.py data-integration trigger-enable 新启动编码
+python scripts/kingdee-platform.py data-integration trigger-run 新启动编码 --expect-count 1
+python scripts/kingdee-platform.py data-integration trigger-disable 新启动编码
 ```
 
 规则支持脚本、SQL、常量、组合、Java 或微服务、人工映射及候选键配置。按规则选择 `create-*` 子命令，并用 `test --expect` 核对实际转换值。配置文件用 UTF-8。
@@ -150,19 +167,19 @@ python scripts/kingdee-dev.py data-integration trigger-disable 新启动编码
 ## 服务编排和调试
 
 ```sh
-python scripts/kingdee-dev.py service-flow show 流程编码
-python scripts/kingdee-dev.py service-flow resources 流程编码
-python scripts/kingdee-dev.py --env prod service-flow export 流程编码 --output 生产原包.dts
-python scripts/kingdee-dev.py --env prod service-flow export 流程编码 --expect-dts 已核实的生产原包.dts --output 生产回读.dts
-python scripts/kingdee-dev.py --env dev service-flow import-dts 流程编码 候选.dts --parse-only
-python scripts/kingdee-dev.py --env dev service-flow import-dts 流程编码 候选.dts --replace
-python scripts/kingdee-dev.py --env dev service-flow import-results 流程编码 --task 导入批号
-python scripts/kingdee-dev.py service-flow copy 源流程编码 --target 新流程编码 --name '隔离流程'
-python scripts/kingdee-dev.py service-flow resource-add 新流程编码 --resources 资源.json
-python scripts/kingdee-dev.py service-flow update 新流程编码 --properties 属性.json
-python scripts/kingdee-dev.py service-flow instances 指定流程编码
-python scripts/kingdee-dev.py service-flow wait 指定流程编码 --instance 已有实例内码 --expect-values 预期变量.json
-python scripts/kingdee-dev.py integration-tool convert-code --from curl --to isc --input 请求.curl --output 转换.isc
+python scripts/kingdee-platform.py service-flow show 流程编码
+python scripts/kingdee-platform.py service-flow resources 流程编码
+python scripts/kingdee-platform.py --env prod service-flow export 流程编码 --output 生产原包.dts
+python scripts/kingdee-platform.py --env prod service-flow export 流程编码 --expect-dts 已核实的生产原包.dts --output 生产回读.dts
+python scripts/kingdee-platform.py --env dev service-flow import-dts 流程编码 候选.dts --parse-only
+python scripts/kingdee-platform.py --env dev service-flow import-dts 流程编码 候选.dts --replace
+python scripts/kingdee-platform.py --env dev service-flow import-results 流程编码 --task 导入批号
+python scripts/kingdee-platform.py service-flow copy 源流程编码 --target 新流程编码 --name '隔离流程'
+python scripts/kingdee-platform.py service-flow resource-add 新流程编码 --resources 资源.json
+python scripts/kingdee-platform.py service-flow update 新流程编码 --properties 属性.json
+python scripts/kingdee-platform.py service-flow instances 指定流程编码
+python scripts/kingdee-platform.py service-flow wait 指定流程编码 --instance 已有实例内码 --expect-values 预期变量.json
+python scripts/kingdee-platform.py integration-tool convert-code --from curl --to isc --input 请求.curl --output 转换.isc
 ```
 
 原生复制生成独立停用草稿。资源追加、在指定别名前插入、替换，以及按别名单条或批量删除均已实测。使用 `resources` 按顺序回读引用。对于准备发布的隔离流程，先核对图、入参和资源。已发布且启用的人工流程可用 `run --input` 传 JSON 标量或数组。原生表达式使用 `--expressions`，同一个变量只用其中一种。用 `--expect-values` 校验实际实例快照。已有实例选 `wait`。
@@ -174,14 +191,14 @@ python scripts/kingdee-dev.py integration-tool convert-code --from curl --to isc
 ## 集成云 API 登记
 
 ```sh
-python scripts/kingdee-dev.py webapi create-native 新登记编码 webapi.json
-python scripts/kingdee-dev.py webapi show 新登记编码
-python scripts/kingdee-dev.py webapi export 新登记编码 --output 原登记.dts
-python scripts/kingdee-dev.py webapi import-dts 新登记编码 修改后.dts --parse-only
-python scripts/kingdee-dev.py webapi import-dts 新登记编码 修改后.dts --replace
-python scripts/kingdee-dev.py webapi import-results 新登记编码 --task 任务单号
-python scripts/kingdee-dev.py webapi history 新登记编码
-python scripts/kingdee-dev.py webapi history-compare 新登记编码 1 2
+python scripts/kingdee-platform.py webapi create-native 新登记编码 webapi.json
+python scripts/kingdee-platform.py webapi show 新登记编码
+python scripts/kingdee-platform.py webapi export 新登记编码 --output 原登记.dts
+python scripts/kingdee-platform.py webapi import-dts 新登记编码 修改后.dts --parse-only
+python scripts/kingdee-platform.py webapi import-dts 新登记编码 修改后.dts --replace
+python scripts/kingdee-platform.py webapi import-results 新登记编码 --task 任务单号
+python scripts/kingdee-platform.py webapi history 新登记编码
+python scripts/kingdee-platform.py webapi history-compare 新登记编码 1 2
 ```
 
 `--parse-only` 用于检查文件和资源识别结果。需要覆盖同编码登记时，先留存原生 DTS，再用 `--replace`，检查终态并重导出核对。WebAPI 还支持停用登记的修改、复制、批量分类、历史还原、ZIP 导出、cURL 和 Swagger 导入。导入多操作 Swagger 时显式选路径和方法。POST 登记按原生要求填写常量 Content-Type。
@@ -191,9 +208,9 @@ python scripts/kingdee-dev.py webapi history-compare 新登记编码 1 2
 ## 查询菜单
 
 ```sh
-python scripts/kingdee-dev-menu.py 表单标识
-python scripts/kingdee-dev-menu.py 表单标识 --app 应用编码 --parent 父菜单路径 --name 菜单名称 --open
-python scripts/kingdee-dev.py integration-menu --group 服务编排 --form isc_service_flow
+python scripts/kingdee-menu.py 表单标识
+python scripts/kingdee-menu.py --env prod 表单标识 --app 应用编码 --parent 父菜单路径 --name 菜单名称 --open
+python scripts/kingdee-platform.py integration-menu --group 服务编排 --form isc_service_flow
 ```
 
 普通应用查询返回设计态与运行态菜单。按 `path`、打开类型及已发布表单定位入口。集成管理可加 `--check-platform` 验证对应原生入口能加载，共用表单时用 `--menu-path` 选择完整路径。UI 用例从对应端打开页面后核对目标控件。`--open` 会保留页面供继续验收。菜单配置变更、缓存刷新和在线录入按授权单独执行。
