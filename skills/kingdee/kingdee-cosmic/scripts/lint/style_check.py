@@ -15,6 +15,7 @@ from .base import (
     code_for_structure,
     detect_plugin_type,
     looks_like_loop_header,
+    parse_java,
     strip_line_comment,
 )
 
@@ -161,6 +162,26 @@ ENHANCED_FOR_PATTERN = re.compile(
 SAVE_SERVICE_PATTERN = re.compile(r"\bSaveServiceHelper\s*\.\s*(save|update)\s*\(")
 
 
+def _loads_iteration_source(tree, line: str, index: int) -> bool:
+    """增强 for 的数据源只求值一次。外层有循环或回调时仍按重复调用检查。"""
+    calls = list(LOOP_DB_METHOD_PATTERN.finditer(line))
+    if len(calls) != 1:
+        return False
+    column = len(line[:calls[0].start(1)].encode("utf-8"))
+    name = tree.root_node.named_descendant_for_point_range((index, column), (index, column + 1))
+    call = name.parent if name else None
+    loop = call.parent if call and call.type == "method_invocation" else None
+    if not loop or loop.type != "enhanced_for_statement" or loop.child_by_field_name("value") != call:
+        return False
+    parent = loop.parent
+    while parent:
+        if parent.type in ("for_statement", "enhanced_for_statement", "while_statement",
+                           "do_statement", "lambda_expression"):
+            return False
+        parent = parent.parent
+    return True
+
+
 def _is_bounded_keyset_page_query(
     lines: List[str], index: int, method_context: List[Optional[str]]
 ) -> bool:
@@ -230,7 +251,7 @@ def _is_bounded_keyset_page_query(
 
     cursor_match = re.search(
         r'(?:new\s+QFilter\s*\(|\.\s*and\s*\()\s*"id"\s*,\s*QCP\s*\.\s*'
-        r'(?:large_than|large_equals)\s*,\s*([A-Za-z_]\w*)\s*\)',
+        r'large_than\s*,\s*([A-Za-z_]\w*)\s*\)',
         method_text,
     )
     if not cursor_match:
@@ -249,7 +270,8 @@ def _is_bounded_keyset_page_query(
 def check(filepath: str, lines: List[str]) -> List[LintIssue]:
     """执行编码偏好检查，返回问题列表。"""
     issues: List[LintIssue] = []
-    method_context, loop_context = analyze_java_context(lines)
+    tree, _ = parse_java(lines)
+    method_context, loop_context = analyze_java_context(lines, tree)
     plugin_context = analyze_plugin_context(lines)
     skip_lines = classify_lines(lines)
     query_result_vars: dict[str, int] = {}
@@ -380,6 +402,7 @@ def check(filepath: str, lines: List[str]) -> List[LintIssue]:
         if (
             loop_line
             and loop_db_hit
+            and not _loads_iteration_source(tree, raw_code_line, i)
             and not _is_bounded_keyset_page_query(lines, i, method_context)
         ):
             issues.append(LintIssue(

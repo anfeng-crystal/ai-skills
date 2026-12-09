@@ -11,7 +11,18 @@ metadata:
 # Kingdee Testing & Platform Tools
 > Cross-platform Agent Skill: use UTF-8, host-neutral paths and project commands.
 
-按验收动作选下表一项，只查需要的命令或章节。复合任务沿用同一环境、样本和授权，已验证的步骤不重复执行。
+按用户要验证的行为选入口，复用已有结果，只补关键缺口。明确要求启动、本地联调、页面操作或线上验收时按授权完成。平台行为需核对对应 SDK 实现或真实操作结果。
+
+- 纯计算直接断言结果。接口或插件先让一次有效请求或事件跑通被改动的业务流程。隔离权限、查询或保存等外部依赖，给它们提供受控输入，检查入口实际产生的结果。只测参数拒绝、内部方法或手工拼出的返回对象，会漏掉正常调用链。
+- 按改动选择反例。涉及写入时，让关键依赖失败，核对对外返回及已发生的写入或回滚请求。替身只证明流程，不能证明真实持久化。
+- 没有现成用例时，按构建类路径选用项目测试库或下方[离线执行器](references/unit-test-generation.md#离线执行)。入口受阻先查首个诊断，隔离初始化依赖后重试。确实无法执行时说明具体缺口，夹具失败不判为业务失败。独立复验见[回归检查](references/regression-playbook.md)。
+
+```text
+python3 <SKILL_ROOT>/scripts/run_offline_java.py --classpath "<SDK及测试库>" --list-libs
+python3 <SKILL_ROOT>/scripts/run_offline_java.py --classpath "<编译产物及依赖>" --main 包.测试类 测试.java
+```
+
+执行器可按需使用 `--agent` 加载测试代理、`--isolate-log` 隔离测试进程中的平台日志初始化；适用条件和验证边界见[离线执行](references/unit-test-generation.md#离线执行)。
 
 | 需要完成的事 | 最短路径 |
 | --- | --- |

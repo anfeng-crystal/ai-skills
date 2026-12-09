@@ -240,6 +240,37 @@ public class Demo {
                 "RESOURCE-004", {i["rule_id"] for i in unsafe_report["issues"]}
             )
 
+    def test_iteration_source_is_loaded_once_but_nested_queries_repeat(self):
+        source = """\
+class Demo {
+    void check() {
+        for (DynamicObject ref : BusinessDataServiceHelper.load(
+                "refs", "id", filters)) { consume(ref); }
+        for (DynamicObject ref : QueryServiceHelper
+                .query("refs", "id", filters)) {
+            consume(ref);
+        }
+        for (DynamicObject row : rows) {
+            for (DynamicObject ref : BusinessDataServiceHelper.load("refs", "id", filters)) {}
+            QueryServiceHelper.query("refs", "id", filters);
+        }
+        for (Object r : QueryServiceHelper.query("x")) { QueryServiceHelper.query("y"); }
+        rows.forEach(r -> {
+            for (Object item : QueryServiceHelper.query("z")) {}
+        });
+    }
+}
+"""
+        with tempfile.TemporaryDirectory() as folder:
+            target = Path(folder) / "Demo.java"
+            target.write_text(source, encoding="utf-8")
+            proc = self.run_post_check(target, "--json")
+            self.assertEqual(1, proc.returncode, proc.stderr)
+            issues = json.loads(proc.stdout)["issues"]
+            self.assertEqual([10, 11, 13, 15], [
+                issue["line"] for issue in issues if issue["rule_id"] == "STYLE-015"
+            ])
+
     def test_keyset_page_query_is_allowed_but_uncursored_loop_query_fails(self):
         safe_source = """\
 public class Demo {
@@ -287,6 +318,13 @@ public class Demo {
             safe_target.write_text(safe_source, encoding="utf-8")
             unguarded_target.write_text(unguarded_source, encoding="utf-8")
             unsafe_target.write_text(unsafe_source, encoding="utf-8")
+
+            inclusive = Path(temp_name) / "Inclusive.java"
+            inclusive.write_text(safe_source.replace("QCP.large_than", "QCP.large_equals"), encoding="utf-8")
+            inclusive_process = self.run_post_check(inclusive, "--json")
+            self.assertIn(
+                "STYLE-015", {i["rule_id"] for i in json.loads(inclusive_process.stdout)["issues"]}
+            )
 
             safe_process = self.run_post_check(safe_target, "--json")
             unguarded_process = self.run_post_check(unguarded_target, "--json")

@@ -11,46 +11,42 @@ metadata:
 # Kingdee Java Extensions
 > Cross-platform Agent Skill: use host-neutral paths and current project commands.
 
-## 职责与路由
+## 修改 Java
 
-负责苍穹 Java 二开的方案、实现、诊断和交付。需求/技术方案评审按[评审合同](references/requirements-review.md)交付意见；实现任务按下述流程完成。纯 Java 类型、泛型或语法问题直接分析，不启动无关元数据查询。
+1. 从业务入口定位受影响的方法、共用调用方和测试。先核对正常流程和允许改动的范围。保留原有条件的适用分支和失败语义，尤其是权限、状态和上下文。按已有源码清单、构建脚本和编译类路径定位，长文件按符号取片段。已知路径、签名及结果直接复用。只调整条件时保留原调用。
+2. 新增回调或重载时，从源码 import 和已知父类查目标版本的声明，按参数类型继续查。需要的类型一起查，缺类再查项目 JAR 条目。字段是集合时，先辨明是多选资料还是子分录。按字段类型选择赋值方式，签名相同不代表都支持增行。
+3. 用项目命令编译并复用测试。纯计算直接测。接口和插件先用正常输入从公开方法或回调走到改动处，断言实际返回或副作用，再核对会改变结果的边界和失败分支。若去掉新逻辑后测试照样通过，补测漏掉的路径。缺测试或运行依赖时见[测试入口](../kingdee-testing/SKILL.md)。按需查[交付检查](rules/post-check.md)。
 
-| 需要的能力 | 路由 |
+## 命令与失败处理
+
+- 按宿主引用路径和参数，优先查已确认的目录和编译类路径，必要时跟随目录链接。可选检索只接受无匹配状态（如 `rg` 的 1），保留其他错误和必需检查的退出码。
+- 失败先看首个诊断，修正输入、依赖或假设后重试。长输出只回读命中段或失败摘要。超时先核进程和已有结果，写操作先回读。禁止吞错或减掉断言。已知阻塞注明影响范围。
+
+## 差异门禁
+
+- 单处改值或条件就地改。多入口执行同一业务判定时共用一处。新类须有独立职责或挂载要求。去掉纯转发、闲置代码和仅代指单处字段的私有常量，保留平台签名和公共契约。
+- 名称表达业务用途及必要的口径区别，沿用项目术语和常见领域简写。区分主键与编码、金额口径，保留原有空值与异常语义。
+- 验证触发点能到达新逻辑，检查跨入口影响、循环 I/O、资源释放和失败后数据。批量处理核对实际读写范围、平台限制和中途失败语义。按同一字段映射核对元数据与代码，选值过滤与保存目标分别判断。
+
+## 职责与边界
+
+方案评审见[评审合同](references/requirements-review.md)。纯 Java 问题直接分析。只在需要对应能力时转入：
+
+| 缺口 | 入口 |
 | --- | --- |
-| 字段、实体、页面、派生布局、挂载和上下游证据 | `kingdee-metadata-analyzer`；复用仍适用的 inventory/quick cache，缺失、过期或范围不足才补查 |
-| SDK 类、重载、事件、参数及返回语义 | `kingdee-sdk-helper` |
-| 元数据修改；页面 JS/CSS；独立控件 | `kingdee-metadata-change`；`kingdee-frontend-script`；`kingdee-custom-control` |
-| KingScript；ISCB；外部 OpenAPI 客户端 | `kingdee-kingscript`；`kingdee-iscb-script`；`kingdee-openapi-client` |
-| 报表、DataSet/Algo、GroupbyDataSet、FilterInfo 与报表 API | `kingdee-report` |
-| 工程骨架/COSMIC_HOME；鉴权；KSQL/数据；Trace/性能；平台开发操作及测试 | `kingdee-kddt`；`kingdee-cosmic-login`；`kingdee-sql-and-data`；`kingdee-observability`；`kingdee-testing` |
+| 实体、字段、布局、挂载与上下游 | `kingdee-metadata-analyzer`，复用有效 inventory/quick cache。移动与派生入口核对 pageElement、formPage 和插件链；元数据修改用 `kingdee-metadata-change` |
+| SDK 证据、报表与 DataSet、工程骨架与 COSMIC_HOME | `kingdee-sdk-helper`、`kingdee-report`、`kingdee-kddt` |
+| 页面 JS/CSS、独立控件、KingScript、ISCB | `kingdee-frontend-script`、`kingdee-custom-control`、`kingdee-kingscript`、`kingdee-iscb-script` |
+| 登录、外部 OpenAPI、数据与 KSQL、Trace 与性能 | `kingdee-cosmic-login`、`kingdee-openapi-client`、`kingdee-sql-and-data`、`kingdee-observability` |
+| 启动、测试、部署、平台操作 | `kingdee-testing`，按需查[命令索引](../kingdee-testing/references/platform-cli.md#命令索引)或[页面验收](../kingdee-testing/references/ui-testing.md) |
 
-平台操作直接查[命令索引](../kingdee-testing/references/platform-cli.md#命令索引)，页面行为按[页面验收](../kingdee-testing/references/ui-testing.md)检查。启动、构建和部署沿用项目流程。
-
-## 工作边界
-
-| 模式 | 完成范围 |
-| --- | --- |
-| `author` | 本地分析、修改、编译及适用测试，不操作外部环境 |
-| `diagnose-readonly` | 对已确认目标、范围和授权做日志、元数据、配置、状态或只读接口取证 |
-| `execute-approved` | 执行已授权的环境、对象、动作和数据范围，沿用其恢复/回滚合同 |
-
-这些是助手工作边界，不是待新增的业务开关。复用已有授权和配置，不逐步重问；缺口只暂停依赖它的动作，其他工作继续。凭据不回显。用户指定先预览、自己导入或自己测试时，以该交接点为界；本地检查和环境准备不等于代做业务验收。
-
-## 实施流程
-
-1. **固定业务结果**：明确对象与真实入口、哪些记录/字段可改、允许状态、权限由哪层承担、保存或内存回填、取消/失败行为，以及验收负责人。合并最新用户口径，不把旧方案、模板限制或排障假设变成业务规则。
-2. **核对事实**：只补查会影响本次判断且证据不足的挂载、继承、字段或依赖。区分元数据身份、实体编码、记录主键和业务编码；字符串传输不改变数据库字段类型。涉及移动/派生页面或页面行为时分析 `pageElement`、`formPage` 和插件链，实体 quick-query 不足以证明入口。仅问工作流客户端支持时先查功能说明。
-3. **设计完整调用链**：把输入、初始化、交互、确认、保存、回调及失败出口串起来，标明各阶段可用对象和数据类型。列表批改、动态控件、F7、父子页回填或保存关闭问题读[弹窗与分录合同](references/dialog-entry-contract.md)。按同一字段映射修改元数据与代码，不把选值过滤和保存目标匹配混在一起。
-4. **就地修改**。先复用现有等价实现。局部条件直接写，复杂局部逻辑优先放同类私有方法。仅在已有共用逻辑、独立职责或平台挂载要求时新增类。单次使用的明确字段名直接写，已有契约常量优先复用。无业务依据不加开关、权限或状态限制。
-5. **定位并修复失败**：沿调用链找第一个不符阶段，核对完整异常和目标事实。字段/过滤类型错误按[错误复核](references/error-review-patterns.md)闭合元数据、过滤列、默认值和操作数类型，不靠 Long/String、相似字段名试错。撤掉本轮已否决的实现，保留无关成果。
-6. **验证并交付**：按[rules/post-check.md](rules/post-check.md)完成受影响编译、场景/资源检查及适用测试；已有等价证据不重跑，纯注释/格式只查差异。元数据导入、插件部署、服务就绪和业务验收分别取证；完成获授权的交付点后收口，不用编译通过代替运行结论。
+`author` 限本地分析、修改、编译和测试。`diagnose-readonly` 只读查授权目标。`execute-approved` 仅执行获准的环境、对象、动作和数据范围，保留恢复与回滚能力。沿用已有授权，不添加业务开关。用户预览、自行导入或测试时在约定处交接。导入、部署、就绪和业务验收分别取证。凭据不回显。
 
 ## 目标版本与取证
 
-- 沿用已确认的产品/版本与实际项目依赖；`7.0` 不自动补成某个补丁，也不能由较新索引提升到 8.0。具体 API、重载、事件、参数语义和返回行为在写代码前核对；补丁未知但目标 JAR 已足够时继续。版本不明/异版模板只作候选，目标与依赖冲突须报告，不能用另一版本编译证明兼容。
-- 本地源码、JAR、现有 analyzer 结果或缓存足够时不启动在线预检；离线证据与目标环境确认分别标记。只有实际使用本 Skill 在线 API、知识库或扩展点查询时才检查配置。
-- 从当前目录向上定位聚合根，按“用户指定环境 → 本任务已定环境 → 同项目明确后备”选择配置，优先 `ok-cosmic.<env>.json`，显式传绝对路径：`python3 <SKILL_ROOT>/scripts/cosmic-config-check.py --config <PROJECT_ROOT>/ok-cosmic.<env>.json`。不静默替换环境。
-- `graph.dbPath` 是本地离线知识库，可按项目约定跨 DEV/PROD 共用；缺文件是知识库缺失，不是环境冲突。环境/配置不足只停用相关在线能力，不阻断本地编译、测试或已授权部署，也不要求例行登录、下载或预检。
+- 保留已确认的产品和版本粒度。新增或不确定的 API、重载、事件及参数语义在实现前按目标版本核对；目标 JAR 证据足够就继续。异版模板和未核实的索引只作候选；依赖冲突须报告。仅暂停缺失事实影响的部分。
+- 区分元数据身份、实体编码、记录主键和业务编码。字符串传输不改变字段类型。定位首个异常阶段；字段与过滤类型见[错误复核](references/error-review-patterns.md)。列表批改、动态控件、F7、父子页或保存关闭见[弹窗与分录合同](references/dialog-entry-contract.md)。仅问工作流客户端支持时先查功能说明。
+- 仅实际使用在线 API、知识库或扩展点查询时，按用户指定、本任务已定、项目明确后备的顺序从聚合根选配置，优先 `ok-cosmic.<env>.json`。执行 `python3 <SKILL_ROOT>/scripts/cosmic-config-check.py --config <绝对路径>`。不静默换环境。`graph.dbPath` 可按项目约定跨环境共用，缺库只影响依赖它的查询。离线不要求预检、登录或下载。
 
 ## 按需资料
 
@@ -70,20 +66,18 @@ metadata:
 | 参与人、驳回、会审/会签、顺序、同人处理和跳过条件 | `references/workflow-participant-behavior.md` |
 | 单据水印 | `references/base/plugin/plugin-form.md` 的“按单据内容生成水印” |
 
-## 实现约束
+## 平台约束
 
-- 局部修改保留原接口、查询策略、空值/异常和返回语义；只做必要连带调整，不顺带拆类、改依赖或格式化。显式重构按授权范围执行。
-- 业务方法标明动作和对象，转换方法标明转换关系，变量标明角色。省去类名或接收者已表达的词。来源和目标可用 `srcTeam`、`destTeam`。保留区分主键与编码、单位或状态的词，保留平台回调和对外签名。
 - 已有挂载/继承或页面事件覆盖验收路径时不重复注册、追加打开参数或另设保存/接口兜底。没有挂载授权时交类引用、挂载建议和验证步骤，不代改元数据。
-- 只写长期有效的功能性注释：类、公共/复杂方法和平台调用、事务、跨库、回写、DataSet、工作流边界；实施流水账不进入源码或长期说明。
+- 类、公共或复杂方法只注释业务约束和非显然的边界，不复述代码或记录实施过程。
 - 不直接 SQL，不拼 SQL/KSQL 条件；验证性核对可用独立只读脚本，不混入业务交付。关闭 DataSet/流等资源，避免循环内数据库/Redis/远程调用和反复 `updateView()`，不用 `printStackTrace()`。
 - Cache 明确隔离、容量/条数和失效，按并发需求防穿透/击穿；MQ 使用业务幂等键，不能以 `messageId`/`resend` 代替幂等，未知异常不直接 discard，关闭 publisher。具体 API 查目标 SDK。
 - 共用物理表不等于同一实体/入口；普通 `.process` 不等于生效 Scheme；保留原节点字段可编辑/必录配置。
 
 ## 工具与输出
 
-按需使用 `scripts/cosmic-config-check.py`、`cosmic-api-knowledge.py`、`cosmic-form-metadata.py`、`cosmic-basedata-query.py`、`cosmic-extpoints-query.py`、`cosmic-post-check.py`；lint 和历史扫描在 `scripts/lint/`、`scripts/scan/`。执行前核对该脚本实际参数。
+按需使用 `scripts/cosmic-config-check.py`、`cosmic-api-knowledge.py`、`cosmic-form-metadata.py`、`cosmic-basedata-query.py`、`cosmic-extpoints-query.py`、`cosmic-post-check.py`；lint 和历史扫描在 `scripts/lint/`、`scripts/scan/`。
 
 用简体中文报告业务结果、必要改动及证据，区分源码推断、SDK 已确认、目标只读取证和实际运行；明确未完成的交接或验证，不重复罗列无关检查。
 
-需要提交说明时，按目标仓规则和本次差异拟稿。提交、推送和发布各按本次授权执行。
+提交、推送和发布按授权执行。按目标仓规则和实际差异拟稿。普通编译和自测不查 SHA，交接时复用已有版本与制品证据，缺项见[交付检查](../kingdee-testing/references/delivery-evidence.md)。

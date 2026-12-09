@@ -2,6 +2,37 @@
 
 先读取目标工程的测试依赖、基类实现、已有通过用例和质量规则。以下 `SvcUnitTest*` 是条件化项目 profile，未取得可将其认定为所有苍穹版本官方统一框架的依据。只在目标项目确实提供相应类和钩子时套用；其他项目沿用其已确认的 JUnit/Mockito 与测试基类合同，不为匹配此表新增不存在的依赖。
 
+## 离线执行
+
+已有测试入口优先。单独验证时，业务代码先对真实 SDK 编译，测试源码放临时目录。用项目 JDK 和依赖运行，类路径按宿主分隔并整体传参。
+
+```text
+python3 <SKILL_ROOT>/scripts/run_offline_java.py --classpath "<已编译业务类、SDK、测试库>" --main example.Check --isolate-log Check.java
+```
+
+`--list-libs` 只列出类路径显式 JAR 和 `目录/*` 中常见的 Mockito、Byte Buddy、Objenesis、JUnit 文件，支持目录链接。它不证明依赖兼容或测试通过。受限 JVM 使用 inline mock 时可显式传 `--agent` 和项目可信的匹配代理路径，仅注入测试 JVM，不改全局配置。
+
+脚本把测试编译到临时目录，在新 JVM 开启断言并透传失败。仅需隔离配置中心的日志初始化且目标 SDK 的 Log 接口匹配时加 `--isolate-log`。测试专用 LogFactory 只记录 warn/error 次数，不验证日志内容、级别配置或发送。不得加入业务产物。脚本不拦截网络和写库，用例必须自行替代外部调用。
+
+需要对照时，在同一命令指定 `--before-classpath "<改前产物及依赖>" --expect-assertion "业务断言消息"`。只编译一次测试，两次使用独立 JVM。改前必须由主线程抛出消息完全匹配的 `AssertionError`。改前通过、缺类、初始化异常、断言不符或改后仍失败都会返回非零。用例用 `assert actual.equals(expected) : "业务结果"` 之类的明确断言。不要拿 Mockito 自身的失败输出作为断言消息。
+
+每个测试 JVM 默认限时 60 秒，可用 `--timeout 秒数` 调整。超时返回 124，不算复现。先检查循环结束条件、父子主键和集合替身，确认真实耗时后再延长。
+
+已有 Mockito 时可按实际读取点提供数据。
+
+```java
+DynamicObject row = mock(DynamicObject.class);
+DynamicObjectType type = mock(DynamicObjectType.class);
+when(row.getDynamicObjectType()).thenReturn(type);
+when(type.getName()).thenReturn(entity);
+```
+
+对查询服务提供受控返回，捕获真实业务方法传入的过滤条件。用 `getProperty()`、`getCP()`、`getValue()` 及嵌套条件核对，不格式化过滤器。对输出或副作用断言，至少让故障输入能使断言失败。若被测目标就是平台初始化或序列化，须在获准的真实运行环境验收。
+
+### 查询与数据集
+
+静态服务用项目支持的 MockMaker，在 try-with-resources 内注册和释放 `MockedStatic`，参数匹配到实际重载。按真实读取方式给 Row 赋值，单次消费用 `when(dataSet.iterator()).thenReturn(rows.iterator())`，不要让 `hasNext()` 始终为真。分别验证空集、多行、读取中断、关闭责任和失败后的结果。替身只能证明调用与消费逻辑，真实 SQL、权限和 Algo 运算另验。
+
 ## 一、测试基类匹配
 
 项目确认提供 `kd.bos.svc.unittest.util` 下述类且签名匹配时，可按被测类选择；继承是否带泛型、钩子返回值均以实际基类为准：
@@ -61,7 +92,7 @@
 | 时间相关用例跨日或跨时区偶发失败 | 直接读取当前日期/时间 | 冻结源码实际使用的时钟入口；恢复真实方法并限定静态 mock 生命周期 |
 | JUnit 4 `@Test(timeout=...)` 下静态 mock 失效 | timeout 在另一线程运行测试 | 不在方法注解设置 timeout；交由 Gradle/测试任务控制 |
 | `DynamicObject` 空值断言与运行结果不符 | 类型 getter 可能转换为默认值，`getDate` 等仍可为 null | 先核对项目 SDK/现有测试，再分别覆盖缺字段、显式 null 和默认值 |
-| 分录只有一行时通过，多行时失败 | 测试只构造单对象或未验证集合 `size/isEmpty/顺序` | 覆盖 0/1/多行及重复/顺序分支，使用项目已有 DynamicObject 构造器 |
+| 分录只有一行时通过，多行时失败 | 测试只构造单对象或未验证集合 `size/isEmpty/顺序` | 覆盖 0/1/多行、重复和顺序。仅复用在相同测试环境已验证的构造方式，离线缺元数据时替代分录及其读取接口 |
 | 私有方法靠反射单测后仍遗漏公共行为 | 测试绑定实现细节 | 经公共入口验证输出/副作用；不可达逻辑先提出可测试性重构 |
 | 测试 PASS 但断言未执行 | catch 后吞异常或提前 return | 让异常传播；每个测试必须到达有效 assert/verify |
 | 同一静态方法按不同参数返回不同对象 | 单一宽泛 stub 掩盖分支 | 使用精确 matcher 或 `thenAnswer`，并验证关键参数 |
@@ -76,7 +107,7 @@
 - 项目明确要求父类钩子、禁用某些注解、AssertJ 或禁止字段期初始化时继续遵守。项目没有这些约束时，按已确认测试框架选择，不能把合法的 `@Mock`、`@ExtendWith` 或有意义的 `assertEquals` 直接判错。假断言、吞异常、资源泄漏仍不合格。
 - Java 语言级别、构建 JDK 和目标运行 JDK 分别核对。官方公告：苍穹 8.0 支持 JDK 17 并兼容 JDK 8，9.0 及以上最低 JDK 17；不能对所有版本强制 Java 8。旧项目若仍承诺 Java 8 字节码或源码兼容，继续禁止不兼容语法/API，不因公告自动升级构建或运行环境。
 
-生成前读取 `testcase-completeness.md`，先列出行为与分支矩阵，再生成代码；生成后逐项回填执行结果和阻塞原因。
+每个变更行为要有已执行的断言或明确缺口。批量补测、跨入口或覆盖率任务按 [完整性检查](testcase-completeness.md) 关联分支、用例和结果。
 
 ## 来源与适用范围
 

@@ -1,6 +1,6 @@
 # Testcase Completeness
 
-Use this card before generating tests and again before reporting coverage.
+Use for multi-entry, batch or coverage checks. Reuse the existing test report when it already connects requirements to assertions.
 
 ## Build the inventory
 
@@ -21,6 +21,8 @@ Cover applicable dimensions:
 | Context | User, tenant/account, locale, time, and permission variants actually read by source |
 | Metadata | Confirmed field/form/entry variants only; block invented keys |
 | Idempotency | Repeat execution when the behavior promises idempotency or deduplication |
+
+接口测试按改动核对鉴权、请求类型、枚举、精度、空值和异常响应。跨步骤用真实返回的关联键，批量场景分别核对成功、失败和重试后的状态。HTTP 成功不代表业务成功。
 
 ## Trace cases to source
 

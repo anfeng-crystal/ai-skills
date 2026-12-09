@@ -1,15 +1,14 @@
 # Test Strategy
 
-## Intent Routing
+## 按依赖选测试
 
-| User intent | Mode | Verification |
-|---|---|---|
-| Write tests for helper or pure logic | Pure unit test | Targeted Gradle test task |
-| Write tests for service, manager, or plugin logic | Mockito unit test | Static gate, then Gradle test |
-| Verify a plugin against a target runtime | Runtime probe | Explicit read-only HTTP probe and evidence collection |
-| Check existing tests | Test rot scan | Identify fake assertions, wildcard imports, and resource leaks |
-| Guard a refactor | Regression guard | Replay `regression-playbook.md` rules |
-| Diagnose a failing test or runtime check | Diagnose/fix/verify loop | Preserve failure evidence, apply an authorized fix, rerun the affected check; broaden when impact or evidence requires it |
+| 目标 | 执行与核对 |
+| --- | --- |
+| 纯计算、日期或条件 | 直接跑业务方法，比较期望值。涉及 SDK 类型时保留目标依赖，区分能否脱离平台运行 |
+| 表单、操作插件、静态服务 | 从事件或公开方法进入，替代外部依赖，捕获查询入参、写入、失败后的状态。离线执行见[单测](unit-test-generation.md#离线执行) |
+| 真实保存、审核、下推、接口与页面 | 按授权执行对应操作，核对实际记录、关联和副作用。只读探测只证明探测结果 |
+| 既有用例或重构 | 查未执行断言、吞错、重复实现、失效替身和资源泄漏；按[回归检查](regression-playbook.md)选本次反例 |
+| 失败 | 先分清构建、夹具、产品或环境。未进入业务代码时先修前置条件，到达业务断言后再查业务差异。修复后同输入复验 |
 
 ## 平台测试依据
 
@@ -20,14 +19,16 @@
 ## Unit Test Rules
 
 - Prefer pure logic tests when platform I/O can be separated from business logic.
-- Use Mockito only for external platform services, request context, static helpers, or collaborators.
+- Isolate platform services, request context and metadata-dependent collaborators before initialization. Prefer proven offline fixtures or existing mocks. Exercise the actual business entry and inspect its effects.
 - Do not generate tests for getters, setters, `toString`, `equals`, `hashCode`, `main`, Spring configuration, pure delegation methods, or methods with no meaningful branch/output.
 - Assertions must inspect real output, side effects, thrown exceptions, or collaborator interactions.
 - Static mocks must be closed by try-with-resources or deterministic teardown.
 - Avoid `import static org.mockito.Mockito.*` and `import static org.mockito.ArgumentMatchers.*`; import only used methods.
-- Read `testcase-completeness.md` before generation; trace every required scenario to a source branch and meaningful assertion.
+- Trace each changed behavior to an executed assertion. For multi-step or batch coverage use [the checklist](testcase-completeness.md).
 
 ## Testability Refactor Checks
+
+先复用已有边界。仅复杂且独立的业务规则需要拆分时才提取；局部条件不为模拟方便新增类。原入口仍须实际调用提取后的逻辑，并通过同一组业务断言。
 
 - If a new BizLogic class is introduced, verify the original Flow method was replaced by a thin shell in the same diff.
 - Keep `ResManager.loadKDString` in Flow/plugin layers. BizLogic should return codes or result objects, not localized platform messages.
@@ -41,7 +42,7 @@
 1. Locate `gradlew` in the project root or an ancestor directory; verify that the resolved SDK/test classpath matches the task's target product/version. A successful build against another version does not establish target compatibility.
 2. Prefer module-level test tasks when the module is known.
 3. Run targeted tests. Use a full suite only when shared impact, remaining uncertainty, or project requirements warrant it; passing relevant checks completes verification for the current scope.
-4. If dependencies or biz jars are unavailable, report the precheck failure and suggest IDE or environment verification instead of fabricating success.
+4. If dependencies are missing, reuse verified project artifacts or another supported test entry. Report any remaining coverage gap.
 
 ## 批量补测与变更范围
 

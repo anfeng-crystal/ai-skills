@@ -1,26 +1,14 @@
 # Regression Playbook
 
-> Migrated from `kingdee-unit-test/examples\regression-cases.md`; the bad literal backslash path is intentionally normalized in this skill.
+按差异选反例。用同一入口、输入和断言对照修复前后。原版本不可执行时，使用受控错误输入或故障替身，确认失败落在预期业务断言。未执行、仅编译、夹具初始化报错均不能证明回归有效。
 
-## RC-2605-01 - BizLogic double-write drift
+## RC-2605-01 - 重构后的入口
 
-Trigger when a new BizLogic class exists but the original Flow method still keeps the old implementation.
+仅在实际拆出业务逻辑时，验证原回调调用新逻辑且只执行一次。原有处理仍执行、分支未接入或失败后重复写入均应修复。无需为测试新增分层。
 
-Expected block:
+## RC-2605-02 - 消息与业务规则
 
-```text
-[阻断] 重构未完成：发现 BizLogic 新文件，但 Flow 原方法体未被改写为谦卑形式
-```
-
-## RC-2605-02 - ResManager.loadKDString moved into BizLogic
-
-Trigger when BizLogic imports or calls `ResManager.loadKDString`.
-
-Expected block:
-
-```text
-[阻断] BizLogic 不得 import ResManager
-```
+已有展示层和独立业务层时，保留消息本地化边界。纯逻辑不得为生成提示引入对平台运行环境的依赖。
 
 ## RC-2605-03 - Illegal cross-product utility import
 
