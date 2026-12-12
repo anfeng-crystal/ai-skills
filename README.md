@@ -1,8 +1,14 @@
-# AI Skills Active / AI 活跃技能集
+# AI Skills / 通用 AI 技能库
 
-This is the `ai-skills` repository. In the parent AI workspace, it is checked out as the `ai-skills` Git submodule. Its `skills/` directory contains the shared Skill source for supported agents on Windows, macOS, and Linux.
+本仓库的 `skills/` 是跨 Agent 共用的技能源：新建和维护技能改这里，宿主目录只接收安装结果。上层工作区通过 Git 子模块锁定版本；已有子模块的机器按工作区锁定的 revision 更新，不另拉一份覆盖。
 
-本仓库是 `ai-skills`，在上层 AI 工作区中检出为 `ai-skills` 子模块。仓库内的 `skills/` 才是跨 Agent 共用的技能源目录。
+This repo is the shared skill source for supported agents on Windows, macOS and Linux. A parent workspace may pin it as a Git submodule; host install directories are not the source of truth.
+
+| 界面任务 | 从哪里开始 |
+| --- | --- |
+| 确定设计方向、信息层级或评审设计 | [design-direction](skills/core/design-direction/SKILL.md) |
+| 按已定设计实现视觉并核对还原 | [visual-implementation](skills/core/visual-implementation/SKILL.md) |
+| 实现和验证实际页面、组件与交互 | [frontend-development](skills/core/frontend-development/SKILL.md) |
 
 ## What Is Included / 包含内容
 
@@ -77,7 +83,7 @@ Copy `.env.example` to a local `.env`, or export the variables in your shell pro
 2. 运行 `node install.mjs` 安装全部技能并检查依赖。
 3. 以后更新时，运行 `node scripts/sync-and-install.mjs`。
 
-If another machine's AI is doing the setup, give it `docs/TARGET_MACHINE_AI_PLAN.md` and require it to follow that plan. The plan also migrates Codex, Claude Code, and Antigravity global rules from `docs/global-rules/`.
+If another machine's AI is doing the setup, give it [the target-machine setup plan](docs/TARGET_MACHINE_AI_PLAN.md) and require it to follow that plan. The plan also migrates Codex, Claude Code, and Antigravity global rules from `docs/global-rules/`.
 
 如果由其它机器上的 AI 执行安装，请把 `docs/TARGET_MACHINE_AI_PLAN.md` 交给它，并要求它严格按计划执行。该计划也会从 `docs/global-rules/` 迁移 Codex、Claude Code 和 Antigravity 的全局规则。
 
