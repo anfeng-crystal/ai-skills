@@ -111,11 +111,13 @@ def inspect_catalog(document, filters):
 def main():
     parser = Parser(description=__doc__, allow_abbrev=False)
     parser.add_argument("input", type=Path)
-    parser.add_argument("--number", required=True)
+    parser.add_argument("--number", help="exact number, optional when matching a registered path")
     parser.add_argument("--path", help="exact urlformat")
     parser.add_argument("--method", help="exact httpmethod_title")
     parser.add_argument("--version", help="exact version_title")
     args = parser.parse_args()
+    if args.number is None and args.path is None:
+        parser.error("number or path required")
     filters = {"number": args.number, "urlformat": args.path, "httpmethod_title": args.method,
                "version_title": args.version}
     try:

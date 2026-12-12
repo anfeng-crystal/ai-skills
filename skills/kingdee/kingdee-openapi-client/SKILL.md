@@ -27,7 +27,8 @@ metadata:
 | 联机核验增强型认证 | 确认应用已启用增强型认证且代理用户属于相同数据中心。从本目录执行 `python3 scripts/kingdee_openapi.py auth-check --config /path/to/private.json`。[私有配置与输出](references/auth.md#联机取令牌并验证)说明了站点上下文、时区和传输方式。命令只取用并验证本次的 `access_token`，不输出令牌、不请求业务接口 |
 | 实测只读业务 GET | 在目标环境确认已登记、获准且无副作用的查询后，使用 [query-check](references/query-and-probe.md#联机核验一页业务数据)。命令签发并验证令牌，再按同一站点的相对路径请求一次，核对必需字段和可选的独立预期行，输出计数及分页范围 |
 | 已有增强型响应 | 从本目录执行 `python3 scripts/check_response.py getToken --http-status 200` 或 `python3 scripts/check_response.py verifyToken --http-status 200`，从标准输入读取脱敏 JSON，替换实际 HTTP 状态。默认检查 access_token，JWT 加 `--token-kind id_token`。`active=false` 时淘汰对应缓存。[离线结果](references/auth.md#离线核对增强型响应)只说明响应时点 |
-| 找接口、推断参数 | 先核对目标环境的登记与权限，再选[清单与参数探测](references/query-and-probe.md)中的按路径或分类 GET 查询。自定义 POST `queryOpenApi` 须另证部署。按实际字段[核对候选](references/query-and-probe.md#离线核对候选)，动词原码查目标字典，缺失的标题不补写。`respentryentity` 只描述返回值。探测默认离线，在线限获准查询、元数据或明确获准的测试接口，不试写或擅自导入 |
+| 验证自定义清单接口 | 先核实 `queryOpenApi` 的登记路径、过滤条件及应用权限，再用 [catalog-check](references/query-and-probe.md#核对-queryopenapi-清单) 发一次只读 POST。可自查或用名称和已知路径核对另一条登记。命令不调用被查接口 |
+| 找接口、推断参数 | 查看[清单与参数探测](references/query-and-probe.md)中的按路径或分类 GET 查询。按实际字段[核对候选](references/query-and-probe.md#离线核对候选)，动词原码查目标字典，缺失的标题不补写。`respentryentity` 只描述返回值。探测默认离线，在线限获准查询、元数据或明确获准的测试接口，不试写或擅自导入 |
 | 生成或修复调用 | 按项目语言选 [Java / Python 模板](references/call-templates.md)，复用项目已有 HTTP、JSON 与认证实现。核实完整目标、动词、字段及包装。金额用 BigDecimal 或 Decimal。一次调用无需引入新缓存，持续调用按环境、账套、应用、代理用户和令牌类型隔离 |
 | MCP 工具为空、参数差异或要求确认 | 查[MCP 发现与确认恢复](references/mcp-discovery.md)。V9 账套级发现头为 `cosmic_mcp_token` 和 `erpAccountId`，业务令牌另核同账套。历史 YAML 可能优先于 API 定义。收到 `MCP_CONFIRMATION_REQUIRED` 后先核授权与宿主确认，仅向同一工具和同一参数的 `params._meta["bos.mcp.confirmationToken"]` 回填一次，不能改走直连写 API |
 

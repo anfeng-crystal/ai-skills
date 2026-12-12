@@ -20,18 +20,27 @@ def row(number, method="GET"):
 
 
 class CatalogTests(unittest.TestCase):
-    def invoke(self, payload, *extra, code=0):
+    def invoke(self, payload, *extra, code=0, include_number=True):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp)/"catalog.json"
             content = payload if isinstance(payload, str) else json.dumps(payload)
             path.write_text(content, encoding="utf-8")
-            proc = subprocess.run([sys.executable, str(ENTRY), str(path), "--number", "A", *extra],
+            number = ["--number", "A"] if include_number else []
+            proc = subprocess.run([sys.executable, str(ENTRY), str(path), *number, *extra],
                                   capture_output=True, text=True)
             self.assertEqual(code, proc.returncode, proc.stderr)
             self.assertEqual(content, path.read_text(encoding="utf-8"))
             self.assertNotIn("private_sample", proc.stdout + proc.stderr)
             self.assertNotIn("/kapi/v2", proc.stdout)
             return json.loads(proc.stdout)
+
+    def test_path_alone_identifies_an_export_without_numbers(self):
+        item = row("A")
+        del item["number"]
+        data = page(1, [item], 1)
+        self.assertEqual("unique", self.invoke(data, "--path", "/kapi/v2/demo", include_number=False)["result"])
+        self.assertEqual("incomplete", self.invoke(data, "--path", "/kapi/v2/demo", code=1)["result"])
+        self.assertEqual("invalid", self.invoke(data, "--method", "GET", include_number=False, code=2)["result"])
 
     def test_out_of_order_pages_and_exact_match(self):
         result = self.invoke([page(2, [row("A")]), page(1, [row("AB"),row("B")])])

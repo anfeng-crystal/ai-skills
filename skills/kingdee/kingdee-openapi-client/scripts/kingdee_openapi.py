@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify Cosmic enhanced authentication and optional read-only GET results without logging credentials."""
+"""Verify Cosmic enhanced authentication and optional read-only queries without logging credentials."""
 import argparse
 from datetime import datetime
 import http.client
@@ -15,7 +15,7 @@ from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from check_response import InvalidResponse, check_response, invalid_constant, unique_fields
-from query_check import check_query, prepare_query
+from query_check import check_catalog, check_query, prepare_catalog, prepare_query
 
 
 class AuthError(ValueError):
@@ -106,15 +106,23 @@ def known_error_code(body):
 
 
 def verify_query(site, token, args, query, report):
-    route, params, expected = query
-    result = report["query"] = {"status": "fail", "method": "GET"}
+    catalog = args.command == "catalog-check"
+    if catalog:
+        method, route, payload = "POST", args.path, json.dumps(query).encode("utf-8")
+    else:
+        route, params, expected = query
+        method, payload = "GET", None
+    result = report["catalog" if catalog else "query"] = {"status": "fail", "method": method}
     if not token.isascii() or not token.isprintable():
         raise InvalidResponse("invalid_token_header")
-    status, body = request(site, "GET", route, None, {args.token_header: token},
+    status, body = request(site, method, route, payload, {args.token_header: token},
                            timeout=args.timeout, insecure=args.insecure)
     result["http_status"] = status
     try:
-        check_query(body, args, params, expected, result)
+        if catalog:
+            check_catalog(body, args, query, result)
+        else:
+            check_query(body, args, params, expected, result)
     except InvalidResponse:
         code = known_error_code(body)
         if code is not None:
@@ -146,7 +154,12 @@ def auth_check(args):
 
     try:
         config, site = read_config(args.config)
-        query = prepare_query(args, sys.stdin.buffer) if getattr(args, "command", None) == "query-check" else None
+        command = getattr(args, "command", None)
+        query = None
+        if command == "query-check":
+            query = prepare_query(args, sys.stdin.buffer)
+        elif command == "catalog-check":
+            query = prepare_catalog(args)
         try:
             zone = ZoneInfo(args.timezone)
         except (ZoneInfoNotFoundError, ValueError, OSError):
@@ -174,15 +187,23 @@ def main(argv=None):
     auth = commands.add_parser("auth-check", help="Obtain and verify an access token", allow_abbrev=False)
     query = commands.add_parser("query-check", allow_abbrev=False,
                                 help="Verify one authorized GET using JSON params and optional expected_rows on stdin")
-    for command in (auth, query):
+    catalog = commands.add_parser("catalog-check", allow_abbrev=False,
+                                  help="Query a registered queryOpenApi catalog and verify one definition")
+    for command in (auth, query, catalog):
         command.add_argument("--config", required=True, help="Private local JSON file, mode 0600 on POSIX")
         command.add_argument("--timezone", default="Asia/Shanghai", help="Server time zone (default Asia/Shanghai)")
         command.add_argument("--timeout", type=int, default=15, help="Socket timeout in seconds (default 15)")
         command.add_argument("--insecure", action="store_true", help="Disable certificate verification for approved HTTPS tests")
     query.add_argument("--path", required=True, help="Registered GET path under /kapi, e.g. /v2/base/example/query")
+    catalog.add_argument("--path", required=True, help="Registered /v2/<isv>/open/openapi_scriptapi/queryOpenApi path")
+    catalog.add_argument("--name", help="Exact target name, requires --expected-path. Defaults to a self-check")
+    catalog.add_argument("--expected-path", help="Expected urlformat for --name. Never sent as a request destination")
+    catalog.add_argument("--expect-method-code", help="Compare httpmethod against the registered raw value")
+    catalog.add_argument("--expect-version-code", help="Compare version against the registered raw value")
     query.add_argument("--field", required=True, action="append", help="Required scalar field in each row, repeat as needed")
     query.add_argument("--rows-key", default="rows", help="Array property inside data (default rows)")
-    query.add_argument("--token-header", choices=("access_token", "accesstoken"), default="access_token")
+    for command in (query, catalog):
+        command.add_argument("--token-header", choices=("access_token", "accesstoken"), default="access_token")
     args = parser.parse_args(argv)
     if not 1 <= args.timeout <= 300:
         parser.error("--timeout must be between 1 and 300 seconds")

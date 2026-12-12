@@ -37,13 +37,45 @@ JSON
 
 ## 核对 queryOpenApi 清单
 
-自定义 POST `openapi_scriptapi/queryOpenApi` 可按名称或编码搜索，须单独核实部署及请求体。GET 清单查询成功不能证明该 POST 已安装。缺少它时仍可使用已登记的查询或已有接口文档。
+自定义清单接口 `queryOpenApi` 需要单独登记、启用和授权。先在 API 管理中核对查询操作、完整路径和过滤条件。按路径或分类的 GET 查询成功只能证明相应 GET 可用。
 
-此部署示例使用 `POST {api_host}/kapi/v2/{biz}/open/openapi_scriptapi/queryOpenApi`。可按名称模糊搜（如 `费用-对公报销单_提交`）或按编码查（如 `er_publicreimbursebill_submit`）。`biz` 表示业务模块（如 `base`、`em`），是否可省及实际路径以该部署为准。
+此处的零代码查询定义使用 `POST {api_host}/kapi/v2/{isv}/open/openapi_scriptapi/queryOpenApi`。`{isv}` 取登记路径中的标识。名称和编码两条 `LIKE` 条件都绑定到 `data.name`，单传 `data.number` 可能触发默认的宽泛查询。该定义的返回字段不含 `number`，可用独立登记的 `urlformat` 精确匹配。其他定义须先核对参数绑定及返回字段。
+
+### 核实登记和单项授权
+
+使用开放服务云的原生表单完成导入和授权。客户端 CLI 只负责认证与查询。`kingdee-testing` 的 `api-inspect` 可在已配置相应库路由时[只读核对登记](../../kingdee-testing/references/platform-cli-manual.md#openapi-登记核对)。集成云的 `webapi import-dts` 处理 `isc_apic_webapi`，不能用于此处的 `openapi_apilist`。
+
+1. 在获准的环境中按编码和完整路径查重，记录原有登记和目标应用授权。登记已存在时复用并核对。若编码或路径冲突，先核对原记录，不覆盖。只有缺少登记且已获导入授权时，才使用用户提供的 DTS。检查包内仅有目标 `openapi_apilist`，编码为 `queryOpenApi`，业务对象为 `openapi_scriptapi`，操作为 `query`，并核对过滤条件及可见字段。
+2. 在“开放服务云 → OpenAPI → API管理”选择“导入”打开 `openapi_import`，上传 DTS 并核对文件大小。将导入模式从默认覆盖改为“忽略已有”（`ignore`），再确认。跟进 `openapi_importing_asyn` 任务至完成，独立回读编码、内码、实际路径、状态、启用标志、POST 动词、查询操作及入参、过滤、请求头和返回定义。超时先查原任务与登记。
+3. 如需新增授权且已获许可，编辑指定的第三方应用（`third_app`），保持“授权全部 API”关闭。在 API 清单新增一行，用 `apiservice` 的 F7 按编码查找。核对唯一匹配的编码、标题及内码，选择后再核对完整路径。保存并确认修改提示，重新打开检查仅多出这一项。已授权时跳过此步。清单查询无需给被查接口另开权限。
+
+### 联机验证和恢复
+
+从本 Skill 目录运行。将 `example` 路径、目标名称及原码替换成同一环境实际登记的值。使用[增强型认证配置](auth.md#联机取令牌并验证)，按网关约定选择令牌头。第一条自查，第二条核对另一条已知登记。
+
+```sh
+python3 scripts/kingdee_openapi.py catalog-check \
+  --config /path/to/private.json --token-header accesstoken \
+  --path /v2/example/open/openapi_scriptapi/queryOpenApi \
+  --expect-method-code 1 --expect-version-code 2
+
+python3 scripts/kingdee_openapi.py catalog-check \
+  --config /path/to/private.json --token-header accesstoken \
+  --path /v2/example/open/openapi_scriptapi/queryOpenApi \
+  --name '示例地址查询' --expected-path /v2/base/example/regions \
+  --expect-method-code 0 --expect-version-code 2
+```
+
+- `--path` 只接受上述清单路径，省略站点与 `/kapi`。取令牌和验令牌通过后发送一次 POST，默认请求体为 `{"data":{"name":"queryOpenApi"},"pageNo":1,"pageSize":5}`。指定 `--name` 时只替换 `data.name`。`--expected-path` 仅供本地比对，与 `--name` 同时提供。命令不导入、不授权、不请求被查的业务接口。
+- 通过条件包括 HTTP 200、`status=true`、`errorCode` 为字符串或整数 0、分页完整且路径唯一匹配。目标行的 `name`、`status`、`httpmethod`、`version` 须为非空字符串。指定名称时须精确相等。可选 `--expect-method-code` 和 `--expect-version-code` 分别比对独立登记的动词和版本原码。查询结果超过一页时，命令不能确认唯一匹配。
+- 结果只输出状态与数量。检查 `catalog.matched_rows`、`number_present`、`method_title_present` 和 `version_title_present`。标题缺失时保留缺失状态。实际检查只覆盖当前应用可见的登记，不能据此推断其有权调用被查接口。
+- 在已验证的定义中，自查和另一条按名称查询的登记各返回 1 行，均有 3 条请求头定义，返回参数定义分别为 34 条和 2 条，`errorcodeentity` 均为 `null`。这些数量随登记变化。命令统计明细数量。需核对明细内容时，另将序号、参数名、属性名和类型与独立登记逐项比较。
+
+临时验证完成后，按授权先从第三方应用删除本次新增的授权行，保存确认后回读并对照原清单。若还需撤销本次新建的临时登记，先核对内码、路径和引用，再在 API 管理中停用并删除该记录，最后按编码及路径确认已移除。保留原有登记和授权。
 
 | 清单字段 | 含义 |
 | --- | --- |
-| `urlformat` | API 请求路径，如 `/kapi/v2/em/er_publicreimbursebill/submit` |
+| `urlformat` | 此定义返回登记路径，如 `/v2/base/example/regions`。比对时按原值保留，不能自行拼接 `/kapi` |
 | `httpmethod_title` | 可读请求方式，如 GET 或 POST |
 | `version_title` | 版本，如 1.0 或 2.0 |
 | `headerentryentity` | 自定义请求头定义 |
@@ -54,13 +86,14 @@ JSON
 
 - 平台 CLI 的 `api-inspect` 读取登记记录时，`method` 是原编码，`method_name` / `http_method` 才是译值。`handler_method` 表示处理方法名。该工具的码表只适用于相应登记数据，`ALL` 也没有指定单次调用的动词。
 - ISCB 脚本里的同名 `queryOpenApi()` 函数属于集成云脚本目录，其废弃记录与这里的 HTTP 端点独立。
-- 若该接口返回 404，先核对目标地址、网关路由、模块与部署证据，不能仅凭 404 断言未部署。本 skill 不内置定义包；需要导入时，按目标环境变更授权处理，不把接口发现请求当成导入授权。
+- 若该接口返回 404，先核对目标地址、网关路由、ISV 标识与部署证据。仅凭 404 无法确认部署状态。本 Skill 不内置定义包。导入和第三方应用授权分别按目标环境的变更许可处理。
 
 ## 离线核对候选
 
-对同一目标、同一筛选和同一快照的响应，从本 Skill 目录用[清单检查器](../scripts/inspect_api_catalog.py)按编码精确定位。只按真实返回的字段增加筛选项。在线核对可在进程内将解析后的响应交给 `inspect_catalog`，单独保存 HTTP 成功与分页证据。已有导出应先脱敏，不保存令牌、请求头内容、查询字符串或实际主机。
+对同一目标、同一筛选和同一快照的响应，从本 Skill 目录用[清单检查器](../scripts/inspect_api_catalog.py)按编码或登记路径精确定位。至少提供 `--number`、`--path` 中的一项，同时提供时须同时匹配。只按真实返回的字段增加筛选项。已有导出应先脱敏，不保存令牌、请求头内容、查询字符串或实际主机。
 
 ```bash
+python3 scripts/inspect_api_catalog.py catalog.json --path /v2/base/example/regions
 python3 scripts/inspect_api_catalog.py catalog.json --number demo_query --path /kapi/v2/demo/query
 python3 scripts/inspect_api_catalog.py catalog.json --number demo_query --path /kapi/v2/demo/query --method POST --version 2.0
 ```

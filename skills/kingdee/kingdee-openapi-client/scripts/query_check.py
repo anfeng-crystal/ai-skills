@@ -1,15 +1,17 @@
-"""Validate one licensed, read-only Cosmic GET contract and count matching rows without emitting data."""
+"""Validate read-only Cosmic queries without emitting response data."""
 from collections import Counter
 from decimal import Decimal, InvalidOperation
 import json
 import re
 from urllib.parse import urlencode
 
-from check_response import InvalidResponse, invalid_constant, unique_fields
+from check_response import InvalidResponse, has_text, invalid_constant, unique_fields
+from inspect_api_catalog import VERBS, inspect_catalog
 
 
 NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_.-]{0,127}")
 PATH = re.compile(r"/v[12](?:/[A-Za-z0-9_][A-Za-z0-9_.-]*){2,}")
+CATALOG_PATH = re.compile(r"/v2/[A-Za-z0-9_][A-Za-z0-9_-]{0,63}/open/openapi_scriptapi/queryOpenApi")
 PRIVATE = {"accesstoken", "idtoken", "token", "clientsecret", "password", "authorization", "cookie"}
 
 
@@ -64,6 +66,24 @@ def prepare_query(args, stream):
     return args.path + ("?" + query if query else ""), params, expected
 
 
+def prepare_catalog(args):
+    if not CATALOG_PATH.fullmatch(args.path):
+        raise InvalidResponse("invalid_catalog_path")
+    if (args.name is None) != (args.expected_path is None):
+        raise InvalidResponse("incomplete_catalog_target")
+    if args.name is not None:
+        if (not args.name.strip() or len(args.name) > 256 or not args.name.isprintable()
+                or "*" in args.name or "%" in args.name):
+            raise InvalidResponse("invalid_catalog_name")
+        if len(args.expected_path) > 512 or not PATH.fullmatch(args.expected_path):
+            raise InvalidResponse("invalid_expected_path")
+    for code in (args.expect_method_code, args.expect_version_code):
+        if code is not None and not re.fullmatch(r"[A-Za-z0-9_.-]{1,32}", code):
+            raise InvalidResponse("invalid_catalog_code")
+    # In this configuration both LIKE conditions read data.name, including the one on number.
+    return {"data": {"name": args.name or "queryOpenApi"}, "pageNo": 1, "pageSize": 5}
+
+
 def page_counts(data, params, count):
     keys = ("pageNo", "pageSize", "totalCount")
     if all(key not in data for key in keys):
@@ -83,7 +103,7 @@ def page_counts(data, params, count):
             "coverage": "complete" if count == total else "one_page"}
 
 
-def check_query(body, args, params, expected, result):
+def query_response(body, result):
     if result["http_status"] != 200:
         raise InvalidResponse("query_http_error")
     doc = parse(body)
@@ -93,6 +113,41 @@ def check_query(body, args, params, expected, result):
     if doc.get("status") is not True or not (code == "0" or type(code) is int and code == 0):
         raise InvalidResponse("query_failed")
     result["error_code"] = "0"
+    return doc
+
+
+def check_catalog(body, args, params, result):
+    doc = query_response(body, result)
+    target = args.expected_path or args.path
+    try:
+        # The catalog definition can omit number. Match the independently registered route first.
+        summary = inspect_catalog(doc, {"urlformat": target})
+    except ValueError:
+        raise InvalidResponse("invalid_catalog") from None
+    result.update(rows=summary["rowCount"], matched_rows=summary["matchCount"])
+    result.update(page_counts(doc["data"], params, summary["rowCount"]))
+    if summary["result"] != "unique":
+        raise InvalidResponse("catalog_" + summary["result"])
+    match = summary["matches"][0]
+    row = doc["data"]["rows"][match["row"] - 1]
+    if not all(has_text(row.get(key)) for key in ("name", "status", "httpmethod", "version")):
+        raise InvalidResponse("missing_catalog_field")
+    result.update(number_present=has_text(row.get("number")),
+                  method_title_present=has_text(row.get("httpmethod_title")),
+                  version_title_present=has_text(row.get("version_title")))
+    if (args.name is not None and row["name"] != args.name
+            or args.expect_method_code is not None and row["httpmethod"] != args.expect_method_code
+            or args.expect_version_code is not None and row["version"] != args.expect_version_code
+            or result["method_title_present"] and row["httpmethod_title"] not in VERBS
+            or target == args.path and result["method_title_present"] and row["httpmethod_title"] != "POST"
+            or target == args.path and result["number_present"] and row["number"] != "queryOpenApi"):
+        raise InvalidResponse("catalog_definition_mismatch")
+    result.update(status="pass", header_count=match["headerCount"], response_count=match["responseCount"],
+                  error_count=match["errorCount"])
+
+
+def check_query(body, args, params, expected, result):
+    doc = query_response(body, result)
     data = doc.get("data")
     rows = data.get(args.rows_key) if isinstance(data, dict) else None
     if not isinstance(rows, list) or not rows:
