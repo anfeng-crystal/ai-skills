@@ -51,7 +51,8 @@ def resolve_user_path(raw_path: str, cwd: Path | None = None) -> Path:
 
 
 def line_number(text: str, offset: int) -> int:
-    return text.count("\n", 0, offset) + 1
+    return (1 + sum(text.count(c, 0, offset) for c in "\n\r\u2028\u2029")
+            - text.count("\r\n", 0, offset))
 
 
 def raw_event_calls(text: str) -> list[EventCall]:
@@ -59,33 +60,104 @@ def raw_event_calls(text: str) -> list[EventCall]:
     return [EventCall(match.group(1), match.group(3), match.start()) for match in pattern.finditer(text)]
 
 
-def javascript_issues(text: str, path: str, events: list[EventCall]) -> list[Issue]:
-    issues: list[Issue] = []
-    added_events = [(event.name, event.offset) for event in events if event.operation == 'addEventListener']
-    removed_events = {event.name for event in events if event.operation == 'removeEventListener'}
-    reported_events: set[str] = set()
-    for event_name, offset in added_events:
-        if event_name not in removed_events and event_name not in reported_events:
-            issues.append(Issue("JS001", f"事件 {event_name!r} 已注册但未配对移除", path, line_number(text, offset)))
-            reported_events.add(event_name)
+# Only compare simple references. Aliases, calls and computed members require review.
+REFERENCE = r"[\w$]+(?:\s*\.\s*[\w$]+)*"
+EVENT_TARGET = re.compile(rf"(?<![\w$.])({REFERENCE})\s*(?:\.|\?\.)\s*\Z")
+EVENT_ARGS = re.compile(rf"\s*,\s*({REFERENCE})\s*(?:,\s*(true|false|\{{[^{{}}()]*\}})?\s*)?\)")
+TIMER_TARGET = re.compile(rf"(?<![\w$.])({REFERENCE})\s*=\s*(?:(?:window|globalThis)\s*\.\s*)?\Z")
+TIMER_ARG = re.compile(rf"\s*({REFERENCE})\s*\)")
 
-    interval = re.search(r"\bsetInterval\s*\(", text)
-    if interval and not re.search(r"\bclearInterval\s*\(", text):
-        issues.append(Issue("JS002", "setInterval 缺少 clearInterval 清理", path, line_number(text, interval.start())))
+
+def compact_ref(value: str) -> str:
+    return "".join(value.split())
+
+
+def event_identity(text: str, event: EventCall) -> tuple[str, str, bool] | None:
+    if event.argument_end is None:
+        return None
+    # Limit look-behind on generated/minified input. A missing receiver after '.'
+    # usually means a call or computed property, not a global event target.
+    start = max(0, event.offset - 256)
+    target = EVENT_TARGET.search(text, start, event.offset)
+    if not target and text[start:event.offset].rstrip().endswith("."):
+        return None
+    args = EVENT_ARGS.match(text, event.argument_end)
+    if not args:
+        return None
+    options = args[2] or "false"
+    if options.startswith("{"):
+        capture = False
+        for pair in options[1:-1].split(","):
+            if not pair.strip():
+                continue
+            key, colon, value = pair.partition(":")
+            if not colon or key.strip() not in {"capture", "passive", "once", "signal"}:
+                return None
+            if key.strip() == "capture":
+                if value.strip() not in {"true", "false"}:
+                    return None
+                capture = value.strip() == "true"
+    else:
+        capture = options == "true"
+    return compact_ref(target[1]) if target else "window", compact_ref(args[1]), capture
+
+
+def javascript_issues(text: str, path: str, events: list[EventCall], *,
+                      warnings: list[AnalysisWarning] | None = None) -> list[Issue]:
+    issues: list[Issue] = []
+
+    def uncertain(offset: int, reason: str) -> None:
+        if warnings is not None:
+            warnings.append(AnalysisWarning(path, line_number(text, offset), reason))
+
+    removed = {}
+    for event in events:
+        if event.operation == "removeEventListener":
+            removed.setdefault(event.name, set()).add(event_identity(text, event))
+
+    reported = set()
+    additions = [e for e in events if e.operation == "addEventListener"]
+    for event in additions:
+        key = event_identity(text, event)
+        matches = removed.get(event.name, set())
+        if key is not None and key in matches:
+            continue
+        if matches and (key is None or None in matches):
+            uncertain(event.offset, "需复核动态监听目标、回调引用和 capture 参数")
+            continue
+        if (event.name, key) not in reported:
+            issues.append(Issue("JS001", f"事件 {event.name!r} 未按相同目标、回调和 capture 移除",
+                                path, line_number(text, event.offset)))
+            reported.add((event.name, key))
+
+    cleared = set()
+    for clear in re.finditer(r"\bclearInterval\s*\(", text):
+        arg = TIMER_ARG.match(text, clear.end())
+        cleared.add(compact_ref(arg[1]) if arg else None)
+    for timer in re.finditer(r"\bsetInterval\s*\(", text):
+        target = TIMER_TARGET.search(text, max(0, timer.start() - 256), timer.start())
+        if target and compact_ref(target[1]) in cleared:
+            continue
+        if cleared and (not target or None in cleared):
+            uncertain(timer.start(), "需复核定时器句柄与清理对象")
+            continue
+        issues.append(Issue("JS002", "setInterval 缺少对应句柄的 clearInterval 清理",
+                            path, line_number(text, timer.start())))
 
     append = re.search(r"\b(?:appendChild|insertBefore|append)\s*\(", text)
     if append and not re.search(r"\b(?:removeChild|remove)\s*\(", text):
         issues.append(Issue("JS003", "动态插入的 DOM 缺少卸载删除动作", path, line_number(text, append.start())))
 
-    message_listener = next((offset for name, offset in added_events if name == 'message'), None)
-    if message_listener is not None and not re.search(r"\b(?:event|evt|e)\.origin\b|\borigin\s*=", text):
-        issues.append(Issue("JS004", "message 监听缺少 origin 白名单证据", path, line_number(text, message_listener)))
+    message = next((e for e in additions if e.name == "message"), None)
+    if message and not re.search(r"\b(?:event|evt|e|ev|msg|message)\s*(?:\.|\?\.)\s*origin\b(?!\s*=(?!=))", text):
+        issues.append(Issue("JS004", "message 监听缺少读取来源的证据，请核对白名单", path,
+                            line_number(text, message.offset)))
     return issues
 
 
 def validate_javascript(text: str, path: str, *, warnings: list[AnalysisWarning] | None = None) -> list[Issue]:
     view = javascript_code_view(text)
-    issues = javascript_issues(view.text, path, view.events)
+    issues = javascript_issues(view.text, path, view.events, warnings=warnings)
     if view.limitations:
         # Preserve both scanned-code hints and the previous raw-text hints. Neither
         # is conclusive across an unclassified span; the CLI must expose partial.
@@ -96,7 +168,7 @@ def validate_javascript(text: str, path: str, *, warnings: list[AnalysisWarning]
     return issues
 
 
-def mask_css_comments(text: str) -> str:
+def mask_css_comments(text: str, *, hide_literals: bool = False) -> str:
     """Mask comments, respecting string/escape/url tokens and source offsets."""
     def consume_escape(start: int) -> tuple[str, int]:
         cursor = start + 1
@@ -114,26 +186,40 @@ def mask_css_comments(text: str) -> str:
         return text[cursor], cursor + 1
 
     masked = list(text)
-    quote: str | None = None
+
+    def hide(start: int, end: int) -> None:
+        for pos in range(start, end):
+            if text[pos] not in "\r\n":
+                masked[pos] = " "
+
     index = 0
+    quoted_url = -1
+    in_attribute = False
     while index < len(text):
         char = text[index]
-        if quote:
-            if char == "\\":
-                index += 2
-                continue
-            if char == quote:
-                quote = None
-        elif char in ("'", '"'):
-            quote = char
-        elif text.startswith("/*", index):
+        if char in ("'", '"'):
+            cursor = index + 1
+            while cursor < len(text):
+                if text[cursor] == "\\":
+                    _, cursor = consume_escape(cursor)
+                elif text[cursor] == char:
+                    cursor += 1
+                    break
+                else:
+                    cursor += 1
+            # The platform's theme token is the only quoted value checked here.
+            if hide_literals and (index == quoted_url or in_attribute or text[index:cursor] != '"themeColor"'):
+                hide(index, cursor)
+            index = cursor
+            continue
+        if text.startswith("/*", index):
             end = text.find("*/", index + 2)
             end = len(text) if end == -1 else end + 2
-            for offset in range(index, end):
-                if text[offset] not in "\r\n":
-                    masked[offset] = " "
+            hide(index, end)
             index = end
             continue
+        if char in "[]":
+            in_attribute = char == "["
         elif char.isalnum() or char in "_-\\" or ord(char) >= 128:
             # Consume a name as a unit: escaped quotes/slashes are not delimiters.
             name: list[str] = []
@@ -141,18 +227,27 @@ def mask_css_comments(text: str) -> str:
             while cursor < len(text):
                 current = text[cursor]
                 if current == "\\" and cursor + 1 < len(text) and text[cursor + 1] not in "\r\n\f":
-                    decoded, cursor = consume_escape(cursor)
+                    decoded, end = consume_escape(cursor)
+                    if hide_literals:
+                        hide(cursor, end)
+                    cursor = end
                     name.append(decoded)
                 elif current.isalnum() or current in "_-" or ord(current) >= 128:
                     name.append(current)
                     cursor += 1
                 else:
                     break
-            if "".join(name).lower() == "url" and cursor < len(text) and text[cursor] == "(":
+            token = "".join(name)
+            if hide_literals and in_attribute and token == "themeColor":
+                hide(index, cursor)
+            if token.lower() == "url" and cursor < len(text) and text[cursor] == "(":
                 cursor += 1
                 while cursor < len(text) and text[cursor] in " \t\r\n\f":
                     cursor += 1
-                if cursor < len(text) and text[cursor] not in "\"'":
+                if cursor < len(text) and text[cursor] in "\"'":
+                    quoted_url = cursor
+                elif cursor < len(text):
+                    value_start = cursor
                     # Inside an unquoted URL, /* is URL content, not a comment.
                     while cursor < len(text):
                         if text[cursor] == "\\":
@@ -162,6 +257,8 @@ def mask_css_comments(text: str) -> str:
                             break
                         else:
                             cursor += 1
+                    if hide_literals:
+                        hide(value_start, cursor)
             index = max(cursor, index + 1)
             continue
         index += 1
@@ -169,19 +266,16 @@ def mask_css_comments(text: str) -> str:
 
 
 def validate_css(text: str, path: str) -> list[Issue]:
-    text = mask_css_comments(text)
+    text = mask_css_comments(text, hide_literals=True)
     issues: list[Issue] = []
-    for match in re.finditer(r"(?m)^[^\S\r\n]*@[A-Za-z_-][A-Za-z0-9_-]*", text):
+    for match in re.finditer(r"(?m)(?:^|(?<=[;{}]))[^\S\r\n]*@[A-Za-z_-][A-Za-z0-9_-]*", text):
         issues.append(Issue("CSS001", "自定义样式不支持 at-rule", path, line_number(text, match.start())))
 
     for match in re.finditer(r"\$(?=[.\[>])", text):
         issues.append(Issue("CSS002", "$ 与后代或子选择器之间必须有空格", path, line_number(text, match.start())))
 
-    for match in re.finditer(r"themeColor", text):
-        start, end = match.span()
-        quoted = start > 0 and end < len(text) and text[start - 1] == "'" and text[end] == "'"
-        if not quoted:
-            issues.append(Issue("CSS003", "themeColor 必须使用单引号", path, line_number(text, start)))
+    for match in re.finditer(r"(?<![\w.-])themeColor(?![\w-])", text):
+        issues.append(Issue("CSS003", "themeColor 必须使用单引号", path, line_number(text, match.start())))
     return issues
 
 
@@ -201,7 +295,9 @@ def iter_inputs(path: Path, forced_kind: str | None) -> Iterable[tuple[Path, str
 
 def validate_path(path: Path, forced_kind: str | None = None, *, warnings: list[AnalysisWarning] | None = None) -> list[Issue]:
     issues: list[Issue] = []
+    found = False
     for input_path, kind in iter_inputs(path, forced_kind):
+        found = True
         text = input_path.read_text(encoding="utf-8")
         display_path = str(input_path)
         if kind == "javascript":
@@ -210,6 +306,8 @@ def validate_path(path: Path, forced_kind: str | None = None, *, warnings: list[
             issues.extend(validate_css(text, display_path))
         else:
             raise ValueError(f"unsupported kind: {kind}")
+    if not found:
+        raise ValueError("no supported page files (.js, .jsx, .css) in directory")
     return issues
 
 

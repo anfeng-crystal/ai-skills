@@ -11,7 +11,7 @@ from dataclasses import dataclass
 
 IDENTIFIER = r"[A-Za-z_$][A-Za-z0-9_$]*"
 FUNCTION_PARAMS_RE = re.compile(rf"\bfunction\s+({IDENTIFIER})\s*\(([^()]*)\)\s*\{{")
-VAR_DECL_RE = re.compile(rf"\bvar\s+({IDENTIFIER})\b")
+VAR_DECL_RE = re.compile(rf"\bvar\s+({IDENTIFIER})(?![\w$])")
 LAMBDA_RE = re.compile(rf"(?:(?P<single>{IDENTIFIER})|\((?P<multi>[^()]*)\))\s*->")
 CALL_RE = re.compile(r"(?<![\w$])([A-Za-z_$%][A-Za-z0-9_$%]*)\s*\(")
 RECEIVER_RE = re.compile(rf"({IDENTIFIER}(?:\s*\.\s*{IDENTIFIER})*)\s*$")
@@ -81,8 +81,11 @@ class ScriptAnalysis:
         self.code = self.views.code
         self.pairs = self._pairs()
         self.bindings: list[tuple[str, int, int]] = []
+        self.declarations: set[int] = set()
         self._bindings()
         self.calls = self._calls()
+        self.global_calls = [call for call in self.calls
+                             if not call.member and not self.is_local(call.name, call.start)]
 
     def _pairs(self) -> dict[int, int]:
         stack, pairs = [], {}
@@ -110,24 +113,42 @@ class ScriptAnalysis:
             index += 1
         return len(self.code)
 
-    def _add_params(self, text: str, start: int, end: int) -> None:
+    def _add_params(self, text: str, offset: int, start: int, end: int) -> None:
         for param in text.split(","):
             name = param.strip()
             if re.fullmatch(IDENTIFIER, name):
+                self.declarations.add(offset + param.index(name))
                 self.bindings.append((name, start, end))
+            offset += len(param) + 1
 
     def _bindings(self) -> None:
         for match in VAR_DECL_RE.finditer(self.code):
+            self.declarations.add(match.start(1))
             self.bindings.append((match[1], match.end(), self._block_end(match.end())))
         for match in FUNCTION_PARAMS_RE.finditer(self.code):
             self.bindings.append((match[1], match.start(), self._block_end(match.start())))
             start = match.end() - 1
-            self._add_params(match[2], start, self.pairs.get(start, len(self.code)))
+            self._add_params(match[2], match.start(2), start, self.pairs.get(start, len(self.code)))
         for match in LAMBDA_RE.finditer(self.code):
-            self._add_params(match["single"] or match["multi"], match.end(), self._expression_end(match.end()))
+            group = "single" if match["single"] else "multi"
+            self._add_params(match[group], match.start(group), match.end(), self._expression_end(match.end()))
 
     def is_local(self, name: str, position: int) -> bool:
         return any(bound == name and start <= position < end for bound, start, end in self.bindings)
+
+    def references_name(self, name: str) -> bool:
+        """Only free names, not parameter declarations, object keys or member paths."""
+        for hit in re.finditer(rf"(?<![\w$]){re.escape(name)}(?![\w$])", self.code):
+            if hit.start() in self.declarations or self.is_local(name, hit.start()):
+                continue
+            prefix = self.code[:hit.start()].rstrip()
+            if prefix.endswith("."):
+                continue
+            # Do not discard the true branch of a ternary ending in 'name :'.
+            if prefix.endswith(("{", ",")) and self.code[hit.end():].lstrip().startswith(":"):
+                continue
+            return True
+        return False
 
     def _calls(self) -> list[Call]:
         calls = []

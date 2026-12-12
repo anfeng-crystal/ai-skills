@@ -9,7 +9,6 @@ runs the requested metadata script with the prepared interpreter.
 
 import argparse
 import os
-import shutil
 import subprocess
 import sys
 import venv
@@ -45,14 +44,15 @@ def venv_python(venv_dir: Path) -> Path:
 
 
 def python_is_runnable(python: Path) -> bool:
-    if not python.exists():
+    try:
+        result = subprocess.run(
+            [str(python), "--version"],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            check=False,
+        )
+    except OSError:
         return False
-    result = subprocess.run(
-        [str(python), "--version"],
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-        check=False,
-    )
     return result.returncode == 0
 
 
@@ -70,13 +70,16 @@ def importable(python: Path, modules: Iterable[str]) -> bool:
 
 
 def create_venv(venv_dir: Path) -> Path:
-    python = venv_python(venv_dir)
-    if python.exists() and not python_is_runnable(python):
-        shutil.rmtree(venv_dir)
-    if not venv_python(venv_dir).exists():
-        venv_dir.parent.mkdir(parents=True, exist_ok=True)
-        venv.EnvBuilder(with_pip=True).create(str(venv_dir))
-    return venv_python(venv_dir)
+    # A configured directory can contain unrelated files or a broken interpreter.
+    for root in (venv_dir, venv_dir / ".metadata-recovery"):
+        python = venv_python(root)
+        if (root / "pyvenv.cfg").is_file() and python_is_runnable(python):
+            return python
+        if not root.exists() or not any(root.iterdir()):
+            # Standalone POSIX Python builds can locate libpython relative to the executable.
+            venv.EnvBuilder(with_pip=True, symlinks=os.name != "nt").create(str(root))
+            return python
+    raise RuntimeError("No usable virtual environment. Set KINGDEE_METADATA_ANALYZER_VENV to an empty directory.")
 
 
 def configured_index_urls() -> List[Optional[str]]:
@@ -91,13 +94,16 @@ def configured_index_urls() -> List[Optional[str]]:
 
 
 def install_requirements(python: Path, packages: Sequence[str]) -> None:
+    if not importable(python, ["pip"]):
+        subprocess.run([str(python), "-m", "ensurepip", "--upgrade"], stdout=sys.stderr, check=True)
     last_error: subprocess.CalledProcessError | None = None
     for index_url in configured_index_urls():
-        command = [str(python), "-m", "pip", "install", "--disable-pip-version-check"]
+        # A failed import can leave dist-info behind, which fools a normal pip install.
+        command = [str(python), "-m", "pip", "install", "--disable-pip-version-check", "--force-reinstall"]
         if index_url:
             command.extend(["--index-url", index_url])
         command.extend(packages)
-        result = subprocess.run(command, check=False)
+        result = subprocess.run(command, stdout=sys.stderr, check=False)
         if result.returncode == 0:
             return
         last_error = subprocess.CalledProcessError(result.returncode, command)
@@ -108,7 +114,8 @@ def install_requirements(python: Path, packages: Sequence[str]) -> None:
 
 def ensure_python() -> Path:
     modules = list(REQUIRED_PACKAGES)
-    current = Path(sys.executable).resolve()
+    # A venv's Python may be a symlink. Its location selects the environment.
+    current = Path(sys.executable)
     if importable(current, modules):
         return current
 

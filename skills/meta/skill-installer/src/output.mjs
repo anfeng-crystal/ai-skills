@@ -1,3 +1,5 @@
+import { summarizeRecords } from "./sync-links.mjs";
+
 export function printOutput(payload, options) {
   const outputPayload = prepareOutputPayload(payload, options);
   if (options.json) {
@@ -141,35 +143,14 @@ export function printOutput(payload, options) {
 }
 
 function prepareOutputPayload(payload, options) {
-  if (!payload.records || shouldShowOptionalHosts(options)) {
-    return payload;
-  }
-
-  const records = payload.records.filter((record) =>
-    !(record.status === "optional_host_unavailable" && !record.wouldChange)
+  if (!payload.records) return payload;
+  const records = options.tools.length ? payload.records : payload.records.filter(
+    record => record.status !== "optional_host_unavailable" || record.wouldChange,
   );
+  // apply mutates the records. Preserve extra fields such as blockedByConflicts.
   return {
     ...payload,
     records,
-    summary: payload.summary ? summarizeRecords(records) : payload.summary,
+    summary: payload.summary ? { ...payload.summary, ...summarizeRecords(records) } : payload.summary,
   };
-}
-
-function shouldShowOptionalHosts(options) {
-  return options.tools.length > 0;
-}
-
-function summarizeRecords(records) {
-  return records.reduce(
-    (summary, record) => {
-      summary.total += 1;
-      summary.byAction[record.action] = (summary.byAction[record.action] || 0) + 1;
-      summary.byStatus[record.status] = (summary.byStatus[record.status] || 0) + 1;
-      if (record.wouldChange) {
-        summary.wouldChange += 1;
-      }
-      return summary;
-    },
-    { total: 0, wouldChange: 0, byAction: {}, byStatus: {} },
-  );
 }

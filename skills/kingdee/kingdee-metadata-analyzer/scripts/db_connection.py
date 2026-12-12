@@ -1,6 +1,10 @@
-"""Bounded retry support for metadata PostgreSQL connections."""
+"""PostgreSQL driver preparation and connection retries for metadata commands."""
 
+import os
+import subprocess
+import sys
 import time
+from pathlib import Path
 from typing import Any, Callable, Dict, Optional
 
 
@@ -30,6 +34,34 @@ _RETRYABLE_MESSAGE_MARKERS = (
     "cannot connect now",
     "terminating connection due to administrator command",
 )
+
+
+class DriverRequired(ImportError):
+    """The database command reached its first use of psycopg2."""
+
+
+def require_driver():
+    try:
+        import psycopg2
+    except ImportError as exc:
+        raise DriverRequired("当前解释器无法导入 psycopg2") from exc
+    return psycopg2
+
+
+def run_cli(command):
+    try:
+        return command()
+    except DriverRequired as exc:
+        script = os.path.abspath(sys.argv[0])
+        marker = "_KINGDEE_METADATA_PREPARED_SCRIPT"
+        if os.environ.get(marker) == script:
+            print(f"[ERROR] {exc}: {sys.executable}", file=sys.stderr)
+            return 1
+        # The command requests the driver before connecting or writing results.
+        return subprocess.run(
+            [sys.executable, str(Path(__file__).with_name("bootstrap-python-env.py")), "--", script, *sys.argv[1:]],
+            env={**os.environ, marker: script}, check=False,
+        ).returncode
 
 
 class MetadataDbConnectionError(RuntimeError):

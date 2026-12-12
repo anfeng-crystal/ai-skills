@@ -35,12 +35,7 @@
 
 ### Defuddle 引擎（可选）
 
-Defuddle 作为备选引擎，在 Jina 失败时自动使用。需要：
-
-- Node.js 18+
-- npm
-
-首次使用时会自动检查 Defuddle 是否可用。
+Defuddle 使用 Node.js 18+。首次调用缺少运行包时，入口用 npm 按锁文件安装并继续提取，之后复用本机缓存。[Defuddle 引擎说明](engines/defuddle/README.md)
 
 ## 使用方法
 
@@ -118,7 +113,7 @@ python scripts/url_to_markdown/url_to_markdown.py https://example.com --prefer-e
 python scripts/url_to_markdown/url_to_markdown.py https://example.com --no-fallback
 
 # 保存到文件
-python scripts/url_to_markdown/url_to_markdown.py https://example.com -o output.md
+python scripts/url_to_markdown/url_to_markdown.py https://example.com > output.md
 ```
 
 ## 输出格式
@@ -183,7 +178,7 @@ python scripts/url_to_markdown/url_to_markdown.py https://example.com -o output.
 **缺点：**
 - 需要 Node.js 环境
 - 动态页面支持有限
-- 首次使用需安装依赖
+- 首次使用且 npm 缓存缺包时需要联网下载依赖
 
 **适用场景：**
 - 高频批量处理
@@ -211,18 +206,9 @@ print(result["_engine_used"])  # 可能输出 "jina" 或 "defuddle"
 - URL 是否可访问
 - Node.js 是否安装（Defuddle 需要）
 
-#### 2. `Defuddle CLI not found`
+#### 2. Defuddle 自动安装失败
 
-Defuddle 未正确安装：
-
-```bash
-# 检查 Defuddle 是否存在
-ls scripts/url_to_markdown/engines/defuddle-node/dist/cli.js
-
-# 重新安装
-cd scripts/url_to_markdown/engines/defuddle-node
-npm install
-```
+提取入口会补齐缺少或损坏的 CLI，并返回 npm 实际遇到的安装错误。若要单独核对，可从 Skill 目录运行 `python union_search_cli.py doctor --platforms defuddle --strict`。诊断使用相同的安装流程，再用本地 HTML 验证 Markdown 提取。
 
 #### 3. `Node.js not found`
 
@@ -247,10 +233,10 @@ union-search-skill/
             ├── __init__.py
             ├── jina_engine.py       # Jina AI 引擎
             ├── defuddle_engine.py   # Defuddle 引擎
-            └── defuddle-node/       # Defuddle Node.js 安装
-                ├── dist/
-                ├── node_modules/
-                └── package.json
+            ├── defuddle_runtime.py  # 查找、补齐并验证引擎
+            └── defuddle-node/       # npm 依赖声明和版本锁
+                ├── package.json
+                └── package-lock.json
 ```
 
 ## 性能优化

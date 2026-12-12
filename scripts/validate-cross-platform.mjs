@@ -70,6 +70,56 @@ function isStringScalar(rawValue) {
   return !/^(?:true|false|null|~|[-+]?\d+(?:\.\d+)?)$/i.test(value);
 }
 
+// Read one level of the repository's openai.yaml block mappings. Keep deeper
+// lines with their parent so examples in multiline prompts cannot set policy.
+function blockFields(lines) {
+  const fields = new Map();
+  const indent = lines[0]?.match(/^ */)[0] ?? '';
+  let value;
+  for (const line of lines) {
+    if (!line.startsWith(indent)) return null;
+    const text = line.slice(indent.length);
+    if (text.startsWith(' ')) {
+      value.push(text);
+      continue;
+    }
+    const entry = text.match(/^(["']?)([\w-]+)\1[ \t]*:(?:[ \t]+(.*))?$/);
+    if (!entry) return null;
+    const [, , key, inline = ''] = entry;
+    if (fields.has(key)) return null;
+    value = [inline.startsWith('#') ? '' : inline];
+    fields.set(key, value);
+  }
+  return fields;
+}
+
+function hasManualPolicy(yaml) {
+  const lines = yaml.replace(/^\uFEFF/, '').split(/\r?\n/)
+    .map(line => line.trimEnd()).filter(line => line && !/^\s*#/.test(line));
+  if (lines[0] === '---') lines.shift();
+  if (lines.at(-1) === '...') lines.pop();
+  const root = blockFields(lines);
+  if (!root?.has('policy')) return false;
+
+  // Codex also discards policy if it cannot load the surrounding UI metadata.
+  const ui = root.get('interface');
+  if (ui?.[0]) {
+    if (ui.length !== 1 || !/^\{.*\}(?:[ \t]+#.*)?$/.test(ui[0])) return false;
+  } else if (ui) {
+    const fields = blockFields(ui.slice(1));
+    if (!fields) return false;
+    for (const parts of fields.values()) {
+      const text = parts.join('\n').trim();
+      if (/^["']/.test(text) && !/^(["'])[\s\S]*\1(?:[ \t]+#.*)?$/.test(text)) return false;
+    }
+  }
+
+  const [inline, ...body] = root.get('policy');
+  if (inline) return !body.length && /^\{\s*allow_implicit_invocation\s*:\s+false\s*\}(?:\s+#.*)?$/.test(inline);
+  const flag = blockFields(body)?.get('allow_implicit_invocation');
+  return /^(?:false|False|FALSE)(?:[ \t]+#.*)?$/.test(flag?.join('\n').trim() ?? '');
+}
+
 function check(skill) {
   const issues = [];
   const type = detectType(skill.dir);
@@ -93,6 +143,17 @@ function check(skill) {
     return { issues, type };
   }
   const fmText = fmMatch[1];
+
+  if (original && topLevelScalar(fmText, 'disable-model-invocation') === 'true') {
+    const message = `${original.path}/agents/openai.yaml requires valid metadata with policy.allow_implicit_invocation set to boolean false`;
+    try {
+      if (!hasManualPolicy(readFileSync(join(skill.dir, 'agents', 'openai.yaml'), 'utf8'))) {
+        issues.push(message);
+      }
+    } catch (error) {
+      issues.push(`${message} (${error.code})`);
+    }
+  }
 
   const name = topLevelScalar(fmText, 'name');
   if (!name) {

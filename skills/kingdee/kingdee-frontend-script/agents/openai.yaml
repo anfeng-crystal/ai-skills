@@ -1,7 +1,7 @@
 interface:
   display_name: "Kingdee Page Scripts"
-  short_description: "开发苍穹页面脚本、PC 和移动扩展 JS、自定义 CSS"
-  default_prompt: "使用 $kingdee-frontend-script 实现页面脚本联动并检查控件、事件和生命周期。"
+  short_description: "开发与校验苍穹页面脚本、PC 和移动扩展 JS、设计器自定义 CSS"
+  default_prompt: "使用 $kingdee-frontend-script 核对目标版本和页面入口，检查联动、资源清理与样式，并区分本地校验和页面实测。"
 
 policy:
   allow_implicit_invocation: true

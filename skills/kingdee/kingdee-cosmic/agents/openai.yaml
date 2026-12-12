@@ -1,6 +1,6 @@
 interface:
   display_name: "Kingdee Java Extensions"
-  short_description: "开发和评审苍穹 Java 插件、工作流、扩展点与服务端 OpenAPI"
+  short_description: "开发、评审和排查苍穹 Java 插件、工作流、扩展点与服务端 OpenAPI，优化单据读写"
   default_prompt: "使用 $kingdee-cosmic 核对插件事件、元数据和 SDK 后实现改动，验证实际调用链。"
 
 policy:

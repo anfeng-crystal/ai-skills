@@ -10,6 +10,10 @@
 - 类型：绑定数据前事件参数
 - 相关示例：[beforeBindData.md](../../examples/plugins/插件示例/表单插件-事件拆分/beforeBindData.md)
 
+## 先区分同名事件
+
+在 `@cosmic/bos-core` 1.0.0（包清单 buildTime 为 2025-11-12 15:28:03）的声明中，`BeforeBindDataListener.beforeBindData` 接收 `BeforeBindDataEvent`。表单、单据和列表插件继承的 `IFormPlugin.beforeBindData` 接收 `$.java.util.EventObject`。按[目标声明](../indexes/method-index.md)核对接收者与参数，再选写法。
+
 ## 用途概述
 
 在页面把模型数据绑定到界面之前触发，适合做初始化准备、状态预判和界面控件的前置布置。
@@ -29,13 +33,13 @@
 ## 运行时注意事项
 
 - 这是“绑定前”事件，适合做准备，不适合依赖界面已渲染的状态。
-- 如果需要读取界面显示结果，通常应该放到 `AfterBindDataEvent`。
+- 服务端绑定回调不证明浏览器已绘制完成。
 - 不要在这里塞入过重的查询逻辑，容易影响页面首次打开速度。
 
 ## 常见搭配
 
 - 搭配事件：`beforeBindData`
-- 搭配类：`AbstractFormPlugin`
+- 搭配接口：`BeforeBindDataListener`
 - 搭配示例：[beforeBindData.md](../../examples/plugins/插件示例/表单插件-事件拆分/beforeBindData.md)
 
 ## 常见错误

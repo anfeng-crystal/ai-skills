@@ -1,162 +1,82 @@
-# Playwright CLI Workflows
+# Playwright CLI 工作流
 
-Use the cross-platform `pwcli` function from `cli.md`, or call the complete
-Node wrapper directly:
+先按[命令参考](cli.md)定义 `pwcli`，或直接运行包装器。示例各自独立，引用取自当前快照。选定任务目录后保持不变，例如 `output/playwright/<label>/`。使用未占用的会话名，或按任务明确复用原会话。
 
-```text
-node <active-root>/skills/automation/playwright/scripts/playwright_cli.mjs <command> [args]
-```
-
-POSIX:
-
-```sh
-pwcli() { node "<active-root>/skills/automation/playwright/scripts/playwright_cli.mjs" "$@"; }
-```
-
-PowerShell:
-
-```powershell
-function pwcli { node "<active-root>\skills\automation\playwright\scripts\playwright_cli.mjs" @args }
-```
-
-In this repo, run commands from `output/playwright/<label>/` to keep artifacts contained.
-
-## Standard interaction loop
-
-```bash
-pwcli open https://example.com
-pwcli snapshot
-pwcli click e3
-pwcli snapshot
-```
-
-## Form submission
-
-Only click the final submit control when the current request or approved contract covers the submission, target, and scope; do not ask again when it already does. Filling fields is allowed when it does not
-trigger that final write.
-
-```bash
-pwcli open https://example.com/form --headed
-pwcli snapshot
-pwcli fill e1 "user@example.com"
-pwcli fill e2 "password123"
-# The existing task authorization must cover this final business action:
-pwcli click e3
-pwcli snapshot
-pwcli screenshot  # confirm local path/privacy before saving
-```
-
-## Data extraction
-
-After selecting the terminal/CLI route for a known interactive page, use this workflow. Pure content retrieval,
-latest facts, or URL verification still routes to `web-access`.
-
-```bash
-pwcli open https://example.com
-pwcli snapshot
-pwcli eval "document.title"
-pwcli eval "el => el.textContent" e12
-```
-
-## Multiple tabs
-
-Keep the session and selected tab explicit, and snapshot after switching:
+## 新会话和已有页面
 
 ```bash
 pwcli --session research open https://example.com/app
-pwcli --session research tab-new https://example.com/help
+pwcli --session research snapshot
+```
+
+已经打开的页面从 `tab-list` 开始。切换或新开标签页后重新取引用。
+
+```bash
 pwcli --session research tab-list
-pwcli --session research tab-select 1
+pwcli --session research tab-select 0
+pwcli --session research snapshot
+pwcli --session research tab-new https://example.com/help
 pwcli --session research snapshot
 pwcli --session research tab-select 0
 pwcli --session research snapshot
 ```
 
-## Wait for an element
+## 表单与结果
 
-Use the current CLI's `run-code` with Playwright's locator API:
+先核实是否自动保存。只读任务不填会触发写入的字段，不在命令行放密码或令牌。下例假设已获准填写并提交指定记录，且确认提交按钮仍对应 `e3`。
 
 ```bash
-pwcli open https://example.com/results
-pwcli run-code "await page.locator('[data-testid=results]').waitFor({ state: 'visible', timeout: 10000 })"
-pwcli snapshot
+pwcli --check --session research fill e1 "Display name"
+pwcli --session research snapshot
+pwcli --check --session research click e3
+pwcli --session research snapshot
 ```
 
-## Debugging and inspection
+等待页面上已确认的结果标志，再读取状态。以下示例使用同一默认会话。
 
-Capture console messages and network activity after reproducing an issue:
+```bash
+pwcli run-code "async page => page.locator('[data-testid=results]').waitFor({ state: 'visible', timeout: 10000 })"
+pwcli snapshot
+pwcli eval "document.title"
+pwcli eval "el => el.textContent" e12
+```
+
+## 请求、截图和 trace
+
+复现后查看请求列表和控制台。只在授权范围内读取请求详情，避免记录敏感请求头或正文。
 
 ```bash
 pwcli console warning
-pwcli network
+pwcli requests
+pwcli screenshot --filename=query.png
 ```
 
-Record a trace around a suspicious flow:
+需要 trace 时，先确认采集范围，在操作前启动并在完成后停止。检查输出路径与内容。
 
 ```bash
 pwcli tracing-start
-# reproduce the issue
-pwcli tracing-stop  # confirm local path/privacy and sensitive data scope
-pwcli screenshot    # confirm local path/privacy before saving
+# 执行已授权的操作
+pwcli tracing-stop
 ```
 
-## Sessions
+## 项目配置
 
-Use sessions to isolate work across projects:
-
-```bash
-pwcli --session marketing open https://example.com
-pwcli --session marketing snapshot
-pwcli --session checkout open https://example.com/checkout
-```
-
-Or set the session once:
-
-```sh
-export PLAYWRIGHT_CLI_SESSION=checkout
-pwcli open https://example.com/checkout
-```
-
-```powershell
-$env:PLAYWRIGHT_CLI_SESSION = "checkout"
-pwcli open https://example.com/checkout
-```
-
-Prefer `--session checkout` when the shell environment differs across
-platforms; Windows usage must not depend on bash, `export`, `rm`, `find`, or a
-POSIX alias.
-
-## Reuse existing repo assets
-
-- If the user asks for Playwright code, first inspect `playwright.config.*`, existing fixtures, auth setup, wrappers, helpers, page objects, shared selectors, and test utils.
-- Prefer extending the repo's existing auth/session helpers, fixtures, and page objects over adding a second helper layer.
-- Only create a new spec helper or wrapper when the current repo assets clearly cannot cover the scenario.
-
-## Configuration file
-
-By default, the CLI reads `playwright-cli.json` from the current directory. Use `--config` to point at a specific file.
-
-Minimal example:
+CLI 默认读取工作目录的 `.playwright/cli.config.json`。其他路径在 `open` 时加 `--config=<path>`。下例使用已安装的无头 Chromium。用户指定其他浏览器时沿用其选择。
 
 ```json
 {
   "browser": {
-    "launchOptions": {
-      "headless": false
-    },
-    "contextOptions": {
-      "viewport": { "width": 1280, "height": 720 }
-    }
+    "browserName": "chromium",
+    "launchOptions": { "headless": true },
+    "contextOptions": { "viewport": { "width": 1280, "height": 720 } }
   }
 }
 ```
 
-## Troubleshooting
+编写测试前先检查 `playwright.config.*`、现有认证、fixture、页面对象、选择器和工具函数。优先扩展项目已有实现。
 
-- Snapshot 无输出：检查加载状态，用当前 CLI 的 `run-code` 等待已核实页面条件，并检查 URL/404。
-- 元素引用失效：重刷 snapshot；仍找不到时检查页面跳转、结构和登录态。重试前先确认前次动作是否已生效。
-- Click 后无反应：核页面/业务结果，再检查遮挡、引用与交互方式。副作用不明时不要重放提交。
-- 截图空白：检查页面白屏/加载，按需要试 `--full-page` 或 headed 模式。
-- 登录态失效：确认 cookie/session 过期后打开登录页，按授权认证并更新当前任务的 storage state。
-- 依赖或命令缺失：检查 Node/npm 与 PATH，仅缺依赖时运行 `npm-deps.mjs install`。
-- 流程依赖既有状态：使用命名 `--session`，保持 tab 选择明确。
+## 排障
+
+- 快照空白或引用失效时核实 URL、页面加载、标签页和登录态，再取快照。截图按需使用 `--full-page`，用户要求可见操作时才使用 `--headed`。
+- 点击无反应时先查页面、业务结果及请求，再查遮挡与定位。副作用不明时保留现场，不重复提交。
+- 登录失效时按授权恢复当前任务的登录态，保护 storage state。依赖缺失看[命令参考](cli.md)。

@@ -5,7 +5,6 @@ from __future__ import annotations
 
 import argparse
 import json
-from collections import OrderedDict
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional
 
@@ -19,23 +18,22 @@ def load_json(path: Path) -> Dict[str, Any]:
 
 
 def page_type(form_page: str, page_element: str, plugin_type: str) -> str:
-    text = f"{form_page} {page_element} {plugin_type}".lower()
-    if "operation" in text or "操作" in text:
-        return "operation"
-    if "mobilelist" in text or "mobile-list" in text or "移动列表" in text:
-        return "mobile-list"
-    if "mobilebill" in text or "mobile-bill" in text or "移动" in text:
-        return "mobile-bill"
-    if "entry" in text or "分录" in text:
-        return "entry"
-    if form_page:
-        return "pc-form"
-    return "unknown"
+    # The collector can emit the same form number for several distinct APs.
+    for text in (plugin_type.lower(), page_element.lower(), form_page.lower()):
+        if text.startswith(("operation", "操作")):
+            return "operation"
+        if any(key in text for key in ("mobilelist", "mobile-list", "mobformap", "移动列表")):
+            return "mobile-list"
+        if any(key in text for key in ("mobilebill", "mobile-bill", "mobbillformap", "移动")):
+            return "mobile-bill"
+        if "entry" in text or "分录" in text or "卡片入口" in text:
+            return "entry"
+    return "pc-form" if form_page else "unknown"
 
 
 def source_label(item: Dict[str, Any]) -> str:
     raw = str(item.get("sourceType") or item.get("source") or "metadata").lower()
-    if "source" in raw or raw in {"java", "local"}:
+    if "source" in raw or raw in {"java", "local", "workspace"}:
         return "source"
     if "jar" in raw or "decompile" in raw:
         return "jar"
@@ -54,7 +52,7 @@ def build_forms(inventory: Optional[Dict[str, Any]]) -> List[Dict[str, Any]]:
     if not inventory:
         return []
 
-    grouped: "OrderedDict[str, Dict[str, Any]]" = OrderedDict()
+    grouped = {}
     for item in inventory.get("plugins", []):
         if not isinstance(item, dict):
             continue
@@ -64,22 +62,17 @@ def build_forms(inventory: Optional[Dict[str, Any]]) -> List[Dict[str, Any]]:
         form_id = plugin_form_id(item)
         page_element = str(item.get("pageElement") or item.get("operation") or item.get("type") or "form")
         plugin_type = str(item.get("type") or "")
-        form = grouped.setdefault(
-            form_id,
-            {
-                "formId": form_id,
-                "pageType": page_type(form_id, page_element, plugin_type),
-                "plugins": [],
-            },
-        )
-        form["plugins"].append(
-            {
-                "className": class_name,
-                "pageElement": page_element,
-                "formPage": str(item.get("formPage") or item.get("operation") or ""),
-                "source": source_label(item),
-            }
-        )
+        kind = page_type(form_id if item.get("formPage") or item.get("operation") else "", page_element, plugin_type)
+        form = grouped.setdefault((form_id, kind), {"formId": form_id, "pageType": kind, "plugins": []})
+        plugin = {
+            "className": class_name,
+            "pageElement": page_element,
+            "formPage": str(item.get("formPage") or item.get("operation") or ""),
+            "source": source_label(item),
+        }
+        if "enabled" in item:
+            plugin["enabled"] = item["enabled"]
+        form["plugins"].append(plugin)
     return list(grouped.values())
 
 
@@ -130,25 +123,21 @@ def source_evidence(data: Dict[str, Any], label: str, warnings: List[Any]) -> Di
             ("warnings", "fieldEvidence", "complete", "completeness", "truncated") if name in data}
 
 
-def entity_number_from(inventory: Optional[Dict[str, Any]], quick_cache: Optional[Dict[str, Any]], explicit: Optional[str]) -> str:
-    if explicit:
-        return explicit
-    if inventory:
-        entity = inventory.get("entity") or {}
-        if isinstance(entity, dict):
-            value = entity.get("fnumber") or entity.get("entityNumber")
-            if value:
-                return str(value)
-    if quick_cache:
-        value = quick_cache.get("entityNumber") or quick_cache.get("entity")
-        if value:
-            return str(value)
-    return "unknown"
+def source_entity(data: Optional[Dict[str, Any]]) -> str:
+    if not data:
+        return ""
+    entity = data.get("entity")
+    if isinstance(entity, dict):
+        entity = entity.get("fnumber") or entity.get("entityNumber")
+    return str(data.get("entityNumber") or entity or "").strip()
 
 
 def build_contract(args: argparse.Namespace) -> Dict[str, Any]:
     inventory = load_json(Path(args.inventory)) if args.inventory else None
     quick_cache = load_json(Path(args.quick_cache)) if args.quick_cache else None
+    inventory_id, cache_id = source_entity(inventory), source_entity(quick_cache)
+    if inventory_id and cache_id and inventory_id != cache_id:
+        raise ValueError("inventory and quick-cache identify different entities (entityNumber mismatch)")
     warnings: List[Any] = []
     evidence_by_source = {}
     for label, data in (("inventory", inventory), ("quickCache", quick_cache)):
@@ -166,7 +155,7 @@ def build_contract(args: argparse.Namespace) -> Dict[str, Any]:
         warnings.append("plugins_not_available")
 
     return {
-        "entityNumber": entity_number_from(inventory, quick_cache, args.entity_number),
+        "entityNumber": args.entity_number or inventory_id or cache_id or "unknown",
         "environment": args.environment,
         "forms": build_forms(inventory),
         "fields": fields,
@@ -187,7 +176,10 @@ def main() -> int:
     if not args.inventory and not args.quick_cache:
         parser.error("at least one of --inventory or --quick-cache is required")
 
-    contract = build_contract(args)
+    try:
+        contract = build_contract(args)
+    except (ValueError, OSError) as exc:
+        parser.error(str(exc))
     payload = json.dumps(contract, ensure_ascii=False, indent=2)
     if args.output:
         Path(args.output).write_text(payload + "\n", encoding="utf-8")

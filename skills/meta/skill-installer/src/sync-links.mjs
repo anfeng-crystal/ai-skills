@@ -131,6 +131,12 @@ export function resolveTools(requestedTools, hostHome, config = {}) {
   });
 }
 
+// The public resolver preserves argument order. Plans must not write twice for aliases.
+function planTools(options) {
+  const tools = resolveTools(options.tools, options.home, options.config);
+  return [...new Map(tools.map(tool => [tool.name, tool])).values()];
+}
+
 /**
  * 为每个 skill 和工具目标生成审计记录。
  */
@@ -139,7 +145,7 @@ export async function buildPlan(options) {
   const selectedSkills = resolveSelectedSkills(options.skills, availableSkills);
   const sourceNameCollisions = findSourceNameCollisions(availableSkills);
   const blockedSkillNames = new Set();
-  const tools = resolveTools(options.tools, options.home, options.config);
+  const tools = planTools(options);
   const records = [];
 
   for (const tool of tools) {
@@ -270,7 +276,7 @@ export async function buildPlan(options) {
     sourceRoot: options.sourceRoot,
     home: options.home,
     tools: tools.filter((item) => !item.invalid),
-    summary: summarize(records),
+    summary: summarizeRecords(records),
     records,
   };
 }
@@ -289,7 +295,7 @@ function resolveSelectedSkills(requestedSkills, availableSkills) {
     return availableSkills;
   }
 
-  return requestedSkills.map((skill) => {
+  const selected = requestedSkills.map((skill) => {
     if (availableSkills.includes(skill)) {
       return skill;
     }
@@ -301,6 +307,7 @@ function resolveSelectedSkills(requestedSkills, availableSkills) {
 
     return skill;
   });
+  return [...new Set(selected)];
 }
 
 function findSourceNameCollisions(skills) {
@@ -761,7 +768,7 @@ function buildRecord(tool, skill, sourceMeta, targetMeta) {
 /**
  * 汇总各类动作和状态数量，便于审阅 dry-run 结果。
  */
-function summarize(records) {
+export function summarizeRecords(records) {
   return records.reduce(
     (summary, record) => {
       summary.total += 1;
@@ -900,10 +907,28 @@ function isPathInside(candidatePath, rootPath) {
  * 为删除操作生成审计记录。
  */
 export async function buildRemovePlan(options) {
-  const availableSkills = await listSourceSkills(options.sourceRoot);
+  const availableSkills = await listSourceSkills(options.sourceRoot, { includeExcluded: options.purge });
   const skills = resolveSelectedSkills(options.skills, availableSkills);
-  const tools = resolveTools(options.tools, options.home, options.config);
+  const tools = planTools(options);
   const records = [];
+  const selected = [];
+  const collisions = new Set(findSourceNameCollisions(availableSkills).map(item => item.targetName));
+  for (const skill of skills) {
+    const sourcePath = path.join(options.sourceRoot, skill);
+    // A broken managed link can be unlinked, but purge requires a discovered Skill.
+    const ambiguous = collisions.has(skill);
+    const outside = !isPathInside(sourcePath, options.sourceRoot) || sourcePath === options.sourceRoot;
+    if (outside || ambiguous || (options.purge && !availableSkills.includes(skill))) {
+      records.push({
+        scannedAt: new Date().toISOString(), tool: "source", skill, sourcePath, targetPath: null,
+        action: "skip", status: ambiguous ? "source_name_collision" : "missing_skill",
+        reason: ambiguous ? "multiple_source_skills_share_target_name" : "skill_not_found_in_source_root",
+        wouldChange: false,
+      });
+      continue;
+    }
+    selected.push(skill);
+  }
 
   for (const tool of tools) {
     if (tool.invalid) {
@@ -920,7 +945,7 @@ export async function buildRemovePlan(options) {
       continue;
     }
 
-    for (const skill of skills) {
+    for (const skill of selected) {
       const sourcePath = path.join(options.sourceRoot, skill);
       const skillName = path.basename(skill);
       const targetPath = path.join(tool.root, skillName);
@@ -990,7 +1015,8 @@ export async function buildRemovePlan(options) {
             targetIsSymlink: false,
           });
         }
-      } catch {
+      } catch (error) {
+        if (error.code !== "ENOENT") throw error;
         records.push({
           scannedAt: new Date().toISOString(),
           tool: tool.name,
@@ -1010,24 +1036,9 @@ export async function buildRemovePlan(options) {
     sourceRoot: options.sourceRoot,
     home: options.home,
     tools: tools.filter((item) => !item.invalid),
-    summary: summarizeRemove(records),
+    summary: summarizeRecords(records),
     records,
   };
-}
-
-function summarizeRemove(records) {
-  return records.reduce(
-    (summary, record) => {
-      summary.total += 1;
-      summary.byAction[record.action] = (summary.byAction[record.action] || 0) + 1;
-      summary.byStatus[record.status] = (summary.byStatus[record.status] || 0) + 1;
-      if (record.wouldChange) {
-        summary.wouldChange += 1;
-      }
-      return summary;
-    },
-    { total: 0, wouldChange: 0, byAction: {}, byStatus: {} },
-  );
 }
 
 /**
@@ -1039,6 +1050,10 @@ export async function applyRemovePlan(records) {
       continue;
     }
 
+    const current = await fs.readlink(record.targetPath);
+    if (path.resolve(path.dirname(record.targetPath), current) !== record.targetLinkResolved) {
+      throw new Error(`Skill link changed after planning: ${record.targetPath}`);
+    }
     await fs.unlink(record.targetPath);
     record.status = "removed";
     record.reason = "symlink_deleted";

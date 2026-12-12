@@ -1,8 +1,10 @@
 """Use the shared Cosmic session store from the installed login skill."""
 import importlib.util
 import os
+from contextlib import contextmanager
 from functools import lru_cache
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import environment
 from database import SKILL_ROOT
@@ -87,3 +89,25 @@ def browser_session_cache(origin, account):
             return {"path": str(path), "scope": path.stem, "userId": current.user_id}
     except requests.RequestException:
         raise ValueError("平台登录或验证会话请求失败") from None
+
+
+@contextmanager
+def isolated_browser_session(origin, account, expected_user):
+    """Verify a fresh DEV login without replacing or rotating a shared session."""
+    import requests
+
+    if environment.selected != "dev" or os.environ.get("KINGDEE_DEV_ALLOW_SESSION_TAKEOVER") == "1":
+        raise ValueError("隔离浏览器仅支持 DEV 且不可接管已登录设备")
+    username, password = platform_credentials()
+    module = session_module()
+    with TemporaryDirectory(prefix="kingdee-flow-") as directory:
+        path = Path(directory) / module.cache_path(module.session_target(origin), account, username).name
+        try:
+            with module.login(origin, account, username, password(), project_root=environment.PROJECT_ROOT,
+                              allow_kick=False) as session:
+                current = module.FormSession(session, origin, account, expected_user_id=expected_user)
+                current.open({"formId": "pc_main_console"})
+                module.save_session(path, session, current.user_id)
+        except requests.RequestException:
+            raise ValueError("平台登录或验证会话请求失败") from None
+        yield {"path": str(path), "scope": path.stem, "userId": current.user_id}

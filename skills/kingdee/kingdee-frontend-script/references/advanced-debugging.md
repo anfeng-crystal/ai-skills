@@ -19,21 +19,26 @@ export function myEditor(props) {
 ```
 
 ## iframe / postMessage
-用 `export var` 保存 handler 引用,`didMount`/`willUnmount` 配对 add/remove,并做 origin 白名单校验:
+在页面实例上保存同一处理函数，重复挂载时复用，卸载后释放。示例由项目提供非空的 `allowedOrigins` 数组，逐项使用可信来源的完整 `origin`，不做前缀匹配。只接收指定 iframe 时还应核对 `event.source` 与消息结构。见 [MDN 消息接收](https://developer.mozilla.org/en-US/docs/Web/API/Window/postMessage#security_concerns)和[监听器移除](https://developer.mozilla.org/en-US/docs/Web/API/EventTarget/removeEventListener#matching_event_listeners_for_removal)。
+
 ```javascript
 export var __messageHandler__ = null;
 function didMount() {
+  if (this.__messageHandler__) return;
   this.__messageHandler__ = (event) => {
-    if (!allowedOrigins.includes(event.origin)) return; // 安全关键
+    if (!allowedOrigins.includes(event.origin)) return;
     /* 处理 */
   };
   window.addEventListener('message', this.__messageHandler__);
 }
 function willUnmount() {
+  if (!this.__messageHandler__) return;
   window.removeEventListener('message', this.__messageHandler__);
   this.__messageHandler__ = null;
 }
 ```
+
+从 `wait()` 或 `onInit()` 回调中注册时，还要为本次挂载保留独立标识。卸载时先使标识失效，异步回调确认标识仍属于这次挂载后才注册。只检查“当前是否已挂载”可能误接前一次挂载的迟到回调。
 
 ## 调试
 - `debugger` 断点;`console.log()`(日志右侧链接可定位脚本)。

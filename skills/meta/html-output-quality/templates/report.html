@@ -25,7 +25,7 @@
     h1 { margin: 0 0 8px; font-size: 30px; line-height: 1.15; letter-spacing: 0; }
     h2 { margin: 0 0 14px; font-size: 18px; letter-spacing: 0; }
     .meta, .toolbar { display: flex; flex-wrap: wrap; gap: 10px; }
-    .meta { color: var(--muted); font-size: 13px; }
+    .meta { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
     .pill, .control, .input { border: 1px solid var(--line); border-radius: 6px; background: var(--panel); }
     .pill { border-radius: 999px; padding: 4px 10px; }
     .toolbar { position: sticky; top: 0; z-index: 2; margin-top: 18px; padding: 12px; background: color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter: blur(10px); border: 1px solid var(--line); border-radius: 8px; }
@@ -71,7 +71,7 @@
       <span class="pill">记录数：{{recordCount}}</span>
     </div>
     <div class="toolbar" role="toolbar" aria-label="报告操作">
-      <input class="input" id="reportSearch" type="search" placeholder="搜索报告内容">
+      <input class="input" id="reportSearch" type="search" aria-label="搜索报告内容" placeholder="搜索报告内容">
       <button class="control" type="button" data-jump="#summary">摘要</button>
       <button class="control" type="button" data-jump="#details">详细</button>
       <button class="control" type="button" id="toggleDetails">展开明细</button>

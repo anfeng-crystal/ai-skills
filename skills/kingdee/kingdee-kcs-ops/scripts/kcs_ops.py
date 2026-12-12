@@ -9,11 +9,15 @@ import re
 import secrets
 import ssl
 import sys
+from http.client import HTTPException
 from pathlib import Path
+from tempfile import TemporaryFile
 from typing import Any
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
-from urllib.request import HTTPRedirectHandler, HTTPSHandler, Request, build_opener
+from urllib.request import (
+    HTTPRedirectHandler, HTTPSHandler, OpenerDirector, ProxyHandler, Request, build_opener,
+)
 
 from kcs_errors import KcsOpsError, fail
 from kcs_plan import plan_digest, validate_plan
@@ -22,9 +26,19 @@ from kcs_response import check_expect, parse_response, response_view
 
 MAX_RESPONSE_BYTES = 5 * 1024 * 1024
 APPROVAL_RE = re.compile(r"^[^\r\n]{1,128}$")
+
+
 class NoRedirectHandler(HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         return None
+
+
+def kcs_opener() -> OpenerDirector:
+    # KCS deployments use self-signed certificates. Keep this policy local to KCS.
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    context.check_hostname = False
+    context.verify_mode = ssl.CERT_NONE
+    return build_opener(ProxyHandler({}), NoRedirectHandler(), HTTPSHandler(context=context))
 
 
 def read_json(path: Path) -> dict[str, Any]:
@@ -118,21 +132,18 @@ def execute_action(
     )
     data = encode_body(action, headers)
     request = Request(url, data=data, headers=headers, method=action["method"])
-    opener = build_opener(
-        NoRedirectHandler(),
-        HTTPSHandler(context=ssl.create_default_context()),
-    )
+    opener = kcs_opener()
 
     try:
-        with opener.open(request, timeout=timeout) as response:
-            status = response.status
-            content_type = response.headers.get("Content-Type", "")
+        try:
+            response = opener.open(request, timeout=timeout)
+        except HTTPError as exc:
+            response = exc
+        with response:
+            status = response.code if isinstance(response, HTTPError) else response.status
+            content_type = response.headers.get("Content-Type", "") if response.headers else ""
             body = response.read(MAX_RESPONSE_BYTES + 1)
-    except HTTPError as exc:
-        status = exc.code
-        content_type = exc.headers.get("Content-Type", "") if exc.headers else ""
-        body = exc.read(MAX_RESPONSE_BYTES + 1)
-    except (URLError, OSError, TimeoutError, ValueError, UnicodeError) as exc:
+    except (HTTPException, URLError, OSError, ValueError) as exc:
         fail(f"action {action['id']} transport failed: {type(exc).__name__}")
 
     if len(body) > MAX_RESPONSE_BYTES:
@@ -189,9 +200,22 @@ def load_final_plan(path: str, task_root: str) -> dict[str, Any]:
 
 
 def result_path(args: argparse.Namespace) -> Path | None:
-    if not args.result:
+    if args.result is None:
         return None
-    return task_local_path(args.result, args.task_root)
+    path = task_local_path(args.result, args.task_root)
+    # Reject unusable audit destinations before sending even the first write.
+    try:
+        if path.exists():
+            if not path.is_file():
+                fail("--result must name a file")
+            if path.samefile(task_local_path(args.plan, args.task_root)):
+                fail("--result must not replace the approved plan")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with TemporaryFile(dir=path.parent):
+            pass
+    except OSError as exc:
+        fail(f"cannot prepare --result: {type(exc).__name__}")
+    return path
 
 
 def print_json(value: Any, stream=None) -> None:
@@ -232,32 +256,13 @@ def command_execute(args: argparse.Namespace, phase: str) -> dict[str, Any]:
     if phase in {"apply", "rollback"}:
         if args.expected_sha256 != stored_digest:
             fail("expected SHA-256 does not match the finalized plan")
-        if not APPROVAL_RE.fullmatch(args.approval_id):
+        if not args.approval_id.strip() or not APPROVAL_RE.fullmatch(args.approval_id):
             fail("approval-id must be a non-empty single-line task reference")
         approval_ref = hashlib.sha256(args.approval_id.encode("utf-8")).hexdigest()[:12]
 
     actions = select_actions(plan, phase, args.action)
+    output = result_path(args)
     completed = []
-    try:
-        for action in actions:
-            completed.append(execute_action(plan, action, args.timeout))
-    except KcsOpsError as exc:
-        report = {
-            "mode": "apply-approved" if phase == "apply" else phase,
-            "target_label": plan["target"]["label"],
-            "plan_sha256": stored_digest,
-            "approval_ref": approval_ref,
-            "completed": completed,
-            "status": "failed",
-            "error": str(exc),
-        }
-        output = result_path(args)
-        if output:
-            atomic_write_json(output, report)
-        print_json(report, stream=sys.stderr)
-        setattr(exc, "already_reported", True)
-        raise
-
     report = {
         "mode": "apply-approved" if phase == "apply" else phase,
         "target_label": plan["target"]["label"],
@@ -266,9 +271,19 @@ def command_execute(args: argparse.Namespace, phase: str) -> dict[str, Any]:
         "completed": completed,
         "status": "passed",
     }
-    output = result_path(args)
+    for action in actions:
+        try:
+            completed.append(execute_action(plan, action, args.timeout))
+        except KcsOpsError as exc:
+            report.update(status="failed", failed_action=action["id"], error=str(exc))
+            break
     if output:
-        atomic_write_json(output, report)
+        try:
+            atomic_write_json(output, report)
+        except KcsOpsError as exc:
+            # A filesystem failure does not undo a request. Keep both outcomes.
+            report.update(status="failed", result_error=str(exc))
+            report.setdefault("error", str(exc))
     return report
 
 
@@ -333,11 +348,13 @@ def main(argv: list[str] | None = None) -> int:
             report = command_execute(args, "rollback")
         else:
             fail(f"unsupported command: {args.command}")
+        if report.get("status") == "failed":
+            print_json(report, stream=sys.stderr)
+            return 2
         print_json(report)
         return 0
     except KcsOpsError as exc:
-        if not getattr(exc, "already_reported", False):
-            print_json({"status": "failed", "error": str(exc)}, sys.stderr)
+        print_json({"status": "failed", "error": str(exc)}, sys.stderr)
         return 2
 
 

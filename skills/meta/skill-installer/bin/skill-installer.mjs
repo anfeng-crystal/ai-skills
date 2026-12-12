@@ -12,7 +12,6 @@ import { checkAllUpdates } from '../src/update-checker.mjs';
 import { diffSkill, updateSkill, updateAll } from '../src/updater.mjs';
 import { buildInstallPlan, applyInstallPlan } from '../src/install.mjs';
 import { queryHistory, appendHistory } from '../src/history.mjs';
-import { deleteMeta } from '../src/meta.mjs';
 import { migrateSkills } from '../src/migrate.mjs';
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -216,6 +215,13 @@ async function handleRemove(options) {
   }
 
   if (options.apply) {
+    // Only the resolved, validated sources from this plan may be purged.
+    const purgeTargets = new Map();
+    if (options.purge) {
+      for (const { sourcePath } of plan.records) {
+        if (!purgeTargets.has(sourcePath)) purgeTargets.set(sourcePath, await fs.lstat(sourcePath));
+      }
+    }
     await applyRemovePlan(plan.records);
 
     // 记录历史
@@ -233,15 +239,12 @@ async function handleRemove(options) {
       }
     }
 
-    // 如果 --purge，删除源目录和元数据
-    if (options.purge) {
-      for (const skill of options.skills) {
-        const skillDir = path.join(options.sourceRoot, skill);
-        await deleteMeta(skillDir);
-        try {
-          await fs.rm(skillDir, { recursive: true, force: true });
-        } catch {}
+    for (const [dir, planned] of purgeTargets) {
+      const current = await fs.lstat(dir);
+      if (!current.isDirectory() || current.dev !== planned.dev || current.ino !== planned.ino) {
+        throw new Error(`Skill source changed after planning: ${dir}`);
       }
+      await fs.rm(dir, { recursive: true });
     }
   }
 

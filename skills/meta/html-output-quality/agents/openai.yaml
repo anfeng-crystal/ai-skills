@@ -1,4 +1,4 @@
 interface:
   display_name: "HTML Output Quality"
-  short_description: "Gate local HTML reports, dashboards, and result cards before handoff."
-  default_prompt: "Use this skill when a task creates or reviews a local HTML artifact. Keep SKILL.md instructions in Markdown, reuse existing artifacts and checks, run check-html.mjs when its offline-report scope fits, and report real findings, screenshots, and limitations. Do not require templates or unnecessary interactivity."
+  short_description: "核对离线 HTML 报告的源数据、隐私、交互和桌面手机截图"
+  default_prompt: "用 $html-output-quality 检查这份本地 HTML 报告与源数据，给出两种屏宽的截图、问题及未验证项。"

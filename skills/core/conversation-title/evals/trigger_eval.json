@@ -1,0 +1,11 @@
+[
+  {"query":"新主会话首次明确需求，修复采购回写异常。","should_trigger":true},
+  {"query":"请将当前会话重命名为合同导出修复。","should_trigger":true},
+  {"query":"本次新会话此前只有附件。现在请研究两个 SDK 的差别。","should_trigger":true},
+  {"query":"给这份报告起一个标题并润色摘要。","should_trigger":false},
+  {"query":"把昨天所有历史对话的标题统一改一下。","should_trigger":false},
+  {"query":"这是已恢复的会话，接着实现上一轮的方案。","should_trigger":false},
+  {"query":"这个会话已经命名了，换个目标，先看看发布日志。","should_trigger":false},
+  {"query":"[attachment report.pdf]","should_trigger":false},
+  {"query":"我是执行子任务的代理，分析日志并报告问题。","should_trigger":false}
+]

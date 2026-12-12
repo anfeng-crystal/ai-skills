@@ -1,6 +1,6 @@
 interface:
   display_name: "Kingdee OpenAPI Client"
-  short_description: "从外部调用苍穹和星瀚 OpenAPI，处理 OAuth、接口与 MCP 工具发现"
+  short_description: "从外部调用苍穹与星瀚 OpenAPI，离线核对令牌响应并排查 MCP 工具发现"
   default_prompt: "使用 $kingdee-openapi-client 按目标环境的认证方式核对接口参数，生成客户端调用并按授权验证。"
 
 policy:

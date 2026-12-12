@@ -2,6 +2,19 @@
 
 本卡片定义三类元数据交付能力的口径与执行步骤。证据来源沿用本 skill 的 quick-query / 全景分析产物,不引入新数据库连接方式;路径一律用 `$METADATA_SKILL_ROOT` 与项目显式配置,不写本机绝对路径。
 
+## 离线比对设计记录
+
+在 Skill 根目录运行，只读两个普通页面导出的本地文件，JSON 输出到标准输出。无需项目配置、数据库或 Git。分支对比先明确基准和目标版本，分别记录提交、仓库相对路径或工作区状态，再核对两份文件的 SHA-256。归档成员同时记录原包哈希和成员路径。
+
+```bash
+python3 scripts/audit_dym.py before.dym after.dym
+```
+
+- `before/after` 给出文件名、哈希、包版本和未纳入的其他设计数量。只比较 `DeployMetadata/DesignMetas` 的实体和表单，按类型与 `Number` 对齐。缺号、重号、重复审计字段或结构不明时退出 2，不输出部分结论。
+- `matched` 表示两边设计单元的 `Id` 也相同。单侧出现记为 `added/removed`。身份变化或缺失记为 `identity-changed/identity-unknown`，保留两边原始证据，差值留空。
+- `audit.header` 与 `audit.payload` 分别读取设计头和 `DataXml` 内设计根的直接属性。仅当内层存在审计属性时输出后者。保留版本，按 13 位毫秒值给出 UTC 时间和目标减基准的 `deltaMs`。缺值或单位不明不换算。两侧均记录修改人时才比较 `ModifierId`，只输出 `modifierChanged`，不输出账号。
+- `null` 表示无法比较。文件名、提交人、时间接近或相同的版本都不能证明平台操作人、合入时间或线上无漂移。涉及不同环境时还须确认账号映射、时钟和导出来源。字段、规则等业务差异另按下节核对。
+
 ## 一、跨环境 / 跨库差异对比(diff)
 
 ### 适用

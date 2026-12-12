@@ -1,8 +1,9 @@
 // WCAG relative luminance for two sampled, opaque sRGB colors.
-import { pathToFileURL } from 'node:url';
+import { realpathSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 
 function luminance(hex) {
-  if (!/^#[\da-f]{6}$/i.test(hex)) {
+  if (typeof hex !== 'string' || !/^#[\da-f]{6}$/i.test(hex)) {
     throw new Error('Supply a sampled opaque sRGB color in #RRGGBB format.');
   }
   const channels = hex.slice(1).match(/../g).map(pair => {
@@ -19,11 +20,44 @@ export function contrast(foreground, background) {
   return { ratio, meets4_5: ratio >= 4.5, meets3: ratio >= 3 };
 }
 
-if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
+function isEntryPoint() {
+  if (import.meta.main !== undefined) return import.meta.main;
+  // On older Node, argv can name the installed directory link while ESM resolves the target.
+  if (!process.argv[1]) return false;
+  try { return realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url)); }
+  catch { return false; }
+}
+
+function main(args) {
+  if (args.length === 1 && ['--help', '-h'].includes(args[0])) {
+    console.log(`Usage (from the skill directory):
+  node scripts/contrast.mjs "#RRGGBB" "#RRGGBB" [--minimum 3|4.5]
+Use two sampled, opaque sRGB colors. Quote both colors.
+Exit 0: calculated (or help). Exit 1: invalid input. Exit 2: below the requested minimum.
+A valid calculation prints JSON, including when below the minimum.`);
+    return;
+  }
+  const colors = [];
+  let minimum;
+  for (let i = 0; i < args.length; i += 1) {
+    if (args[i] !== '--minimum') {
+      colors.push(args[i]);
+      continue;
+    }
+    if (minimum !== undefined || !['3', '4.5'].includes(args[i + 1])) {
+      throw new Error('Use --minimum once with 3 or 4.5.');
+    }
+    minimum = Number(args[++i]);
+  }
+  if (colors.length !== 2) throw new Error('Expected a foreground and a background color.');
+  const result = contrast(...colors);
+  console.log(JSON.stringify(result));
+  if (minimum !== undefined && result.ratio < minimum) process.exitCode = 2;
+}
+
+if (isEntryPoint()) {
   try {
-    const colors = process.argv.slice(2);
-    if (colors.length !== 2) throw new Error('Expected a foreground and a background color.');
-    console.log(JSON.stringify(contrast(...colors)));
+    main(process.argv.slice(2));
   } catch (error) {
     console.error(error.message);
     process.exitCode = 1;

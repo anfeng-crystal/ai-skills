@@ -35,10 +35,10 @@ Limited active validation inside a specific boundary. This is not broad red team
 | "审计这段代码" | `audit` |
 | "查这个 OpenAPI 有没有漏洞" | `audit` unless a live target is requested |
 | "对 dev 接口跑 POC 验证" | `verify` |
-| "确认报告里的漏洞是否真实可利用" | `verify` |
+| "确认报告里的漏洞是否真实可利用" | Start with local evidence. Dynamic confirmation needs a separate request and authorized scope. |
 | "在测试环境做轻量攻击面验证" | `redteam-lite` |
 
-If the user gives a live target but no mode, choose `verify` only when the target is clearly dev/test/staging/local; otherwise ask for scope confirmation before any active request.
+A live URL or a dev/test label alone grants no network access. Keep reviewing local evidence when target access is outside the request or scope is unclear. A scope decision only checks the supplied arguments. Check the complete authorization and read-only semantics separately.
 
 ## `audit-readonly`
 

@@ -1,13 +1,12 @@
 # Wikipedia 搜索模块
 
-使用 Wikipedia API 进行搜索和内容提取。
+按标题或正文检索 Wikipedia 条目，返回标题、条目链接与匹配片段。
 
 ## 特点
 
 - 无需 API 密钥
 - 支持多语言
-- 自动获取文章摘要
-- 过滤消歧义页面
+- 仅在显式指定 `wikipedia` 时访问，不随普通分组自动执行
 
 ## 使用方法
 
@@ -47,8 +46,10 @@ python scripts/wikipedia/wikipedia_search.py "search query" --proxy http://127.0
 ## 环境变量
 
 ```bash
-# .env 文件（可选）
+# 可选代理
 WIKIPEDIA_PROXY=http://127.0.0.1:7890
+# 填写可公开的联系网址或邮箱，随 User-Agent 发送
+WIKIPEDIA_CONTACT=
 ```
 
 ## 语言代码
@@ -64,10 +65,9 @@ WIKIPEDIA_PROXY=http://127.0.0.1:7890
 
 ## 技术细节
 
-- 使用 Wikipedia OpenSearch API
-- 自动获取文章详细摘要
-- 过滤 "may refer to:" 消歧义页面
-- 摘要限制在 500 字符以内
+- 使用 [MediaWiki Action API](https://www.mediawiki.org/wiki/API:Search) 的 `list=search` 和 `srprop=snippet`，不额外下载全文。
+- 按 [Wikimedia 客户端标识规范](https://foundation.wikimedia.org/wiki/Policy:Wikimedia_Foundation_User-Agent_Policy)设置 `WIKIPEDIA_CONTACT`。只填经授权公开的项目联系网址或邮箱，不填密钥。脚本标识为 `MultiSearchBot`，不会从账号或 Git 配置提取联系方式。
+- HTTP 429 会报告服务端提供的 `Retry-After`，不自动重试。接口返回错误或结果格式不完整时会明确失败。
 
 ## 依赖
 

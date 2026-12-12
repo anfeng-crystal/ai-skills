@@ -12,37 +12,27 @@
 
 ## 平台测试依据
 
-- 从需求映射到调用链、分支、断言和证据。元数据复用已核实的实体与事件，按需查 [metadata-driven-testing](metadata-driven-testing.md)。SDK、JDK、目标版本及测试基类以项目实际依赖为准，不强制 `SvcUnitTest*`，不用异版编译证明兼容。可按需核对 `deprecated-api-blacklist.md` 和 `cross-module-allowed.json` 的适用条件。
+- 从需求映射到调用链、分支、断言和证据。元数据复用已核实的实体与事件，按需查 [metadata-driven-testing](metadata-driven-testing.md)。SDK、JDK、目标版本及测试基类以项目实际依赖为准，不强制 `SvcUnitTest*`，不用异版编译证明兼容。
 - 区分临时验证 `task-local` 与正式回归 `formal`。`scripts/create_test_harness.py`、`scripts/collect_runtime_evidence.py` 使用明确输出目录。一次性探测勿混入交付包。
 - 不用假断言、自比较、吞异常、未执行断言或按实现倒推的回调证明真实链路。核对独立的事件输入与保存、返回、关闭或刷新结果。目标编译与真实入口证据分别报告。
 
-## Unit Test Rules
+## 单测和可测性改造
 
-- Prefer pure logic tests when platform I/O can be separated from business logic.
-- Isolate platform services, request context and metadata-dependent collaborators before initialization. Prefer proven offline fixtures or existing mocks. Exercise the actual business entry and inspect its effects.
-- Do not generate tests for getters, setters, `toString`, `equals`, `hashCode`, `main`, Spring configuration, pure delegation methods, or methods with no meaningful branch/output.
-- Assertions must inspect real output, side effects, thrown exceptions, or collaborator interactions.
-- Static mocks must be closed by try-with-resources or deterministic teardown.
-- Avoid `import static org.mockito.Mockito.*` and `import static org.mockito.ArgumentMatchers.*`; import only used methods.
-- Trace each changed behavior to an executed assertion. For multi-step or batch coverage use [the checklist](testcase-completeness.md).
+只为有业务分支或可观察结果的行为补测试。初始化前隔离平台服务、请求上下文和元数据依赖，静态 mock 确保释放，Mockito 按需导入。批量或多步场景对照[用例清单](testcase-completeness.md)。
 
-## Testability Refactor Checks
+复用已有边界。仅在规则复杂、独立且需要拆分时提取 BizLogic。确认原 Flow 在同次改动中改为调用提取后的逻辑，从原入口重跑同一组断言。保留枚举和常量，业务层返回编码或结果，Flow 或插件层调用 `ResManager.loadKDString`。
 
-先复用已有边界。仅复杂且独立的业务规则需要拆分时才提取；局部条件不为模拟方便新增类。原入口仍须实际调用提取后的逻辑，并通过同一组业务断言。
+跨产品工具按[许可清单](cross-module-allowed.json)核对，否则用同产品线实现。新增平台调用或测试基类前核对目标依赖或对应版本的官方依据。按[废弃核验](deprecated-api-blacklist.md)检查重载，旧清单、新版参考卡和 mock 都不能单独证明 API 弃用或可用，不为适配测试升级 SDK。
 
-- If a new BizLogic class is introduced, verify the original Flow method was replaced by a thin shell in the same diff.
-- Keep `ResManager.loadKDString` in Flow/plugin layers. BizLogic should return codes or result objects, not localized platform messages.
-- Preserve constants and enums. Do not replace `OperationConst.AUDIT` or similar constants with `"audit"` literals.
-- Before choosing a common utility from another product line, check `cross-module-allowed.json`; otherwise recommend an equivalent utility from the same product line.
-- Before using platform helpers or internal utilities, follow the evidence checks in `deprecated-api-blacklist.md`; a legacy candidate entry alone cannot label an API deprecated or trigger automatic replacement.
-- 新增或改动平台调用/测试基类前，确认该 API 在目标实际依赖或适用目标的官方证据中存在；新版本参考卡命中只作候选。mock 的定义不构成目标版本证据，不升级 SDK 来迎合生成的测试。
+## Gradle 验证
 
-## Gradle Verification
+从 Skill 根运行，替换工程目录、模块和测试类。依项目声明补齐缺失依赖，沿用目标 SDK 和 JDK，复跑原命令。共享逻辑变更或目标用例仍有缺口时扩大回归。
 
-1. Locate `gradlew` in the project root or an ancestor directory; verify that the resolved SDK/test classpath matches the task's target product/version. A successful build against another version does not establish target compatibility.
-2. Prefer module-level test tasks when the module is known.
-3. Run targeted tests. Use a full suite only when shared impact, remaining uncertainty, or project requirements warrant it; passing relevant checks completes verification for the current scope.
-4. If dependencies are missing, reuse verified project artifacts or another supported test entry. Report any remaining coverage gap.
+```sh
+python3 scripts/run_gradle_tests.py --project "<工程目录>" --task :module:test --tests example.BillTest --json -- --console=plain
+```
+
+`--json` 的 `ok` 表示命令或预检成功。按完整任务名查看 `taskOutcomes` 中的显式状态。核对本次测试报告的数量与结果，跳过、缓存命中和没有状态都不能证明本次执行了用例。部署和用户自测另按[交付证据](delivery-evidence.md)核对。
 
 ## 批量补测与变更范围
 

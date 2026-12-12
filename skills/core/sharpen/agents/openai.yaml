@@ -1,2 +1,7 @@
+interface:
+  display_name: "Sharpen"
+  short_description: "在原任务范围内深化提示词，补充一手材料、专业方法和验证依据"
+  default_prompt: "用 $sharpen 重写这段提示词，保持原任务范围，写清哪些选择能用实验验证，哪些需要我来决定。"
+
 policy:
   allow_implicit_invocation: false

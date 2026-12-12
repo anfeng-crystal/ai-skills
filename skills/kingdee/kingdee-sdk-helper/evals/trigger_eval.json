@@ -13,5 +13,11 @@
   {"query": "苍穹插件报错了帮我排查", "should_trigger": false},
   {"query": "用 KDDT 创建一个苍穹工程", "should_trigger": false},
   {"query": "帮我写一个 KingScript 脚本", "should_trigger": false},
-  {"query": "社区说这个 OpenAPI 有越权漏洞，帮我跑 POC", "should_trigger": false}
+  {"query": "社区说这个 OpenAPI 有越权漏洞，帮我跑 POC", "should_trigger": false},
+  {"query": "本机 7.0 依赖里的 RequestContext.getUserId 还能调吗，返回类型是什么，是否已废弃？", "should_trigger": true},
+  {"query": "OperationServiceHelper.executeOperate 第三个参数能传主键数组吗，两个 String 分别是什么？", "should_trigger": true},
+  {"query": "AbstractBillPlugIn 本类没列 afterBindData，帮我核对实际继承声明。", "should_trigger": true},
+  {"query": "只按这份 Java 源码解释字符串拼接过程，不查任何 SDK。", "should_trigger": false},
+  {"query": "帮我找到这张单据设计态的插件挂载和字段编码。", "should_trigger": false},
+  {"query": "核对报表 Algo DataSet 的 join 用法和报表取数策略。", "should_trigger": false}
 ]

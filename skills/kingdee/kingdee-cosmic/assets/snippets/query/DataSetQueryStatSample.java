@@ -38,9 +38,10 @@ public class DataSetQueryStatSample extends AbstractFormPluginExt {
                 .and(new QFilter("supplier.number", QCP.equals, supplierNumber))
                 .and(new QFilter("org.id", QCP.equals, orgId));
 
-        try (DataSet ds = QueryServiceHelper.queryDataSet(PUR_ORDER_FORM_ID, PUR_ORDER_FORM_ID,
-                "id,billno,amountandtax", filter.toArray(), "billno desc", 200)) {
-            BigDecimal totalAmount = BigDecimalUtils.nullToZero(AlgoUtils.sumOf(ds.copy(), "amountandtax"));
+        try (DataSet ds = QueryServiceHelper.queryDataSet("auditedOrderTotal", PUR_ORDER_FORM_ID,
+                "billno,amountandtax", filter.toArray(), "billno desc", -1);
+             DataSet forSum = ds.copy()) {
+            BigDecimal totalAmount = BigDecimalUtils.nullToZero(AlgoUtils.sumOf(forSum, "amountandtax"));
             if (ds.hasNext()) {
                 Row latestRow = ds.next();
                 getView().showTipNotification(String.format(
@@ -57,7 +58,7 @@ public class DataSetQueryStatSample extends AbstractFormPluginExt {
         QFilter filter = new QFilter("billstatus", QCP.equals, "C")
                 .and(new QFilter("org.id", QCP.equals, orgId));
         try (DataSet ds = QueryServiceHelper.queryDataSet(
-                PUR_ORDER_FORM_ID, PUR_ORDER_FORM_ID,
+                "auditedOrderIds", PUR_ORDER_FORM_ID,
                 "id",
                 filter.toArray(), null, -1)
         ) {
@@ -78,15 +79,17 @@ public class DataSetQueryStatSample extends AbstractFormPluginExt {
                 .append("pricetaxtotal", "invoicedamount")
                 .toString();
         try (DataSet orderDs = QueryServiceHelper.queryDataSet(
-                PUR_ORDER_FORM_ID, PUR_ORDER_FORM_ID,
+                "ordersBySupplier", PUR_ORDER_FORM_ID,
                 orderFields, filter.toArray(), null, -1
         );
              DataSet invoiceDs = QueryServiceHelper.queryDataSet(
-                     AP_INVOICE_FORM_ID, AP_INVOICE_FORM_ID,
+                     "invoicesBySupplier", AP_INVOICE_FORM_ID,
                      invoiceFields, filter.toArray(), null, -1
              );
+             // 先统一到供应商粒度，避免每笔订单都重复扣除该供应商的发票合计。
+             DataSet orderSum = orderDs.groupBy(new String[]{"supplierId"}).sum("amountandtax").finish();
              DataSet invoiceSum = invoiceDs.groupBy(new String[]{"supplierId"}).sum("invoicedamount").finish();
-             DataSet joined = orderDs.leftJoin(invoiceSum)
+             DataSet joined = orderSum.leftJoin(invoiceSum)
                      .on("supplierId", "supplierId")
                      .select("supplierId", "amountandtax", "invoicedamount")
                      .finish()
@@ -116,7 +119,7 @@ public class DataSetQueryStatSample extends AbstractFormPluginExt {
         }
         String fields = builder.toString();
         try (DataSet ds = QueryServiceHelper.queryDataSet(
-                PUR_ORDER_FORM_ID, PUR_ORDER_FORM_ID, fields, filter.toArray(), null, -1);
+                "orderPreview", PUR_ORDER_FORM_ID, fields, filter.toArray(), null, -1);
              DataSet result = ds.orderBy(orderBys.toArray(new String[0]))
         ) {
             if (result.hasNext()) {

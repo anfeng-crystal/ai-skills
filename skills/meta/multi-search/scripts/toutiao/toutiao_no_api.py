@@ -11,7 +11,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 from base_engine import BaseNoApiKeySearchEngine
 from typing import Dict, Any, List
 from lxml import html
-from urllib.parse import quote
+from urllib.parse import parse_qs, quote, urlsplit
 
 
 class ToutiaoSearchNoAPI(BaseNoApiKeySearchEngine):
@@ -30,6 +30,25 @@ class ToutiaoSearchNoAPI(BaseNoApiKeySearchEngine):
     def parse_results(self, tree: html.HtmlElement) -> List[Dict[str, Any]]:
         """解析 HTML 搜索结果"""
         results = []
+
+        # 新版搜索页的标题、来源和相关搜索都使用链接，只读取结果卡片的标题。
+        for card in tree.xpath("//div[contains(concat(' ', normalize-space(@class), ' '), ' cs-card-content ')]"):
+            links = card.xpath(".//div[contains(concat(' ', normalize-space(@class), ' '), ' text-xl ')]//a[@href]")
+            if not links:
+                continue
+            title = links[0].text_content().strip()
+            href = links[0].get("href").strip()
+            parsed = urlsplit(href)
+            if parsed.hostname == "sou.toutiao.com" and parsed.path == "/search/jump":
+                href = parse_qs(parsed.query).get("url", [""])[0]
+                parsed = urlsplit(href)
+            if not title or parsed.scheme not in ("http", "https") or not parsed.hostname:
+                continue
+            body = card.xpath(".//div[contains(concat(' ', normalize-space(@class), ' '), ' text-m ')]")
+            results.append({"title": title, "href": href, "body": body[0].text_content().strip() if body else "",
+                            "engine": self.ENGINE_NAME})
+        if results:
+            return results
 
         items = tree.xpath("//div[contains(@class, 'article')] | //div[contains(@class, 'result')]")
 

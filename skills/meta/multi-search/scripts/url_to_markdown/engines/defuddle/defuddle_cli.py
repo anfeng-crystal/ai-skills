@@ -12,136 +12,25 @@ GitHub: https://github.com/kepano/defuddle
 """
 
 import json
-import subprocess
 import sys
 from pathlib import Path
-from typing import Optional, Dict, Any, List
+from typing import Any, Dict
 
-# Defuddle 安装目录
-DEFUDDLE_ROOT = Path(__file__).parent.parent.parent / "defuddle-node"
-DEFUDDLE_CLI = DEFUDDLE_ROOT / "dist" / "cli.js"
+if "." in (__package__ or ""):
+    from ..defuddle_engine import DefuddleEngine
+else:
+    # Also support direct execution and importing defuddle from the engines directory.
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    from defuddle_engine import DefuddleEngine
 
 
-class DefuddleClient:
-    """
-    Defuddle CLI 客户端
-
-    通过子进程调用 Node.js Defuddle CLI 进行网页内容提取。
-    """
-
-    def __init__(self, timeout: int = 60):
-        """
-        初始化 DefuddleClient
-
-        Args:
-            timeout: 请求超时时间 (秒)
-        """
-        self.timeout = timeout
-        self.cli_path = str(DEFUDDLE_CLI)
-
-        # 验证 CLI 存在
-        if not DEFUDDLE_CLI.exists():
-            raise RuntimeError(
-                f"Defuddle CLI not found at {DEFUDDLE_CLI}. "
-                "Please ensure Defuddle is properly installed."
-            )
+class DefuddleClient(DefuddleEngine):
+    """Standalone API (the fourth positional argument is debug)."""
 
     def fetch(
-        self,
-        url: str,
-        markdown: bool = True,
-        json_output: bool = False,
-        debug: bool = False,
+        self, url: str, markdown: bool = True, json_output: bool = False, debug: bool = False
     ) -> Dict[str, Any]:
-        """
-        使用 Defuddle 提取网页内容
-
-        Args:
-            url: 要提取的网页 URL
-            markdown: 是否输出 Markdown 格式
-            json_output: 是否输出 JSON 格式（包含元数据）
-            debug: 是否启用调试模式
-
-        Returns:
-            包含 title, content, url 等字段的字典
-        """
-        # 构建命令
-        cmd = ["node", self.cli_path, "parse", url]
-
-        if markdown:
-            cmd.append("--markdown")
-        if json_output:
-            cmd.append("--json")
-        if debug:
-            cmd.append("--debug")
-
-        try:
-            result = subprocess.run(
-                cmd,
-                capture_output=True,
-                text=True,
-                timeout=self.timeout,
-            )
-
-            if result.returncode != 0:
-                error_msg = result.stderr.strip() or f"Exit code: {result.returncode}"
-                raise RuntimeError(f"Defuddle failed: {error_msg}")
-
-            # 解析输出
-            if json_output:
-                # JSON 输出
-                try:
-                    data = json.loads(result.stdout)
-                    return {
-                        "url": url,
-                        "title": data.get("title", ""),
-                        "content": data.get("content", ""),
-                        "description": data.get("description", ""),
-                        "domain": data.get("domain", ""),
-                        "favicon": data.get("favicon", ""),
-                        "image": data.get("image", ""),
-                        "author": data.get("author", ""),
-                        "published": data.get("published", ""),
-                        "meta_tags": data.get("metaTags", []),
-                        "markdown": data.get("content", ""),
-                    }
-                except json.JSONDecodeError as e:
-                    raise RuntimeError(f"Failed to parse JSON output: {e}")
-            else:
-                # Markdown 输出 - 同时也获取 JSON 来提取元数据
-                cmd_with_json = ["node", self.cli_path, "parse", url, "--json"]
-                json_result = subprocess.run(
-                    cmd_with_json,
-                    capture_output=True,
-                    text=True,
-                    timeout=self.timeout,
-                )
-
-                metadata = {}
-                if json_result.returncode == 0:
-                    try:
-                        metadata = json.loads(json_result.stdout)
-                    except json.JSONDecodeError:
-                        pass
-
-                content = result.stdout.strip()
-                title = metadata.get("title", "")
-
-                return {
-                    "url": url,
-                    "title": title,
-                    "content": content,
-                    "markdown": content,
-                    "description": metadata.get("description", ""),
-                    "domain": metadata.get("domain", ""),
-                }
-
-        except subprocess.TimeoutExpired:
-            raise RuntimeError(f"Defuddle request timed out after {self.timeout} seconds")
-        except FileNotFoundError:
-            raise RuntimeError(
-                "Node.js not found. Please install Node.js to use Defuddle."
-            )
+        return super().fetch(url, markdown, json_output, debug=debug)
 
 
 def url_to_markdown(

@@ -156,14 +156,14 @@ if (options.help) {
   process.exit(0);
 }
 
-if (!options.query) {
+if (!options.query?.trim()) {
   console.error("Missing search query.");
   printHelp();
   process.exit(1);
 }
 
-if (!Number.isFinite(options.count) || options.count <= 0) {
-  console.error("--count must be a positive number.");
+if (!Number.isSafeInteger(options.count) || options.count <= 0) {
+  console.error("--count must be a positive number (integer only).");
   process.exit(1);
 }
 
@@ -195,6 +195,7 @@ if (!options.apiKey) {
 let response;
 try {
   response = await fetch(requestUrl, {
+    redirect: "error",
     headers: {
       Accept: "application/json",
       "Accept-Encoding": "gzip",
@@ -208,8 +209,7 @@ try {
 }
 
 if (!response.ok) {
-  const body = await response.text().catch(() => "");
-  console.error(`Brave Search API error: HTTP ${response.status}${body ? ` ${body}` : ""}`);
+  console.error(`Brave Search API error: HTTP ${response.status}`);
   process.exit(4);
 }
 

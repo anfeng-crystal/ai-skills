@@ -4,11 +4,13 @@ from contextlib import contextmanager
 import errno
 import hashlib
 import json
+import json
 import os
 import re
 import shutil
 import stat
 import tempfile
+import xml.etree.ElementTree as ET
 import zipfile
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Any
@@ -27,6 +29,14 @@ def resource_lock(home: Path):
     if state.is_symlink() or lock.is_symlink():
         fail("resource lock path must not be a symlink")
     state.mkdir(exist_ok=True)
+    with file_lock(lock):
+        yield
+
+
+@contextmanager
+def file_lock(lock: Path, *, wait: bool = False):
+    if lock.is_symlink():
+        fail("lock path must not be a symlink")
     # Both backends release the lock on close, including after process termination.
     # Keep the lock file in place so every process locks the same file.
     with lock.open("a+b") as stream:
@@ -34,13 +44,13 @@ def resource_lock(home: Path):
             if os.name == "nt":
                 import msvcrt
                 stream.seek(0)
-                msvcrt.locking(stream.fileno(), msvcrt.LK_NBLCK, 1)
+                msvcrt.locking(stream.fileno(), msvcrt.LK_LOCK if wait else msvcrt.LK_NBLCK, 1)
             else:
                 import fcntl
-                fcntl.flock(stream.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+                fcntl.flock(stream.fileno(), fcntl.LOCK_EX | (0 if wait else fcntl.LOCK_NB))
         except OSError as exc:
             if exc.errno in {errno.EAGAIN, errno.EACCES, errno.EDEADLK}:
-                raise KddtError(f"resource update busy: {home}") from exc
+                raise KddtError(f"resource update busy: {lock.name}") from exc
             raise
         yield
 
@@ -103,7 +113,8 @@ def _destination(home: Path, target: str, relative: Path) -> tuple[Path, Path]:
 
 
 def _validate_job(job_file: Path, job: dict[str, Any]) -> tuple[Path, Path]:
-    if job.get("status") not in {"completed", "applied"}:
+    if (job.get("status") != "completed" or job.get("backup_dir")
+            or job.get("phase") in {"applying", "apply_failed", "applied"} or job.get("cancel_requested")):
         fail(f"job is not ready to apply: {job.get('status')}")
     for key in ("job_id", "cosmic_home", "job_dir", "job_file"):
         if not isinstance(job.get(key), str) or not job[key]:
@@ -165,6 +176,28 @@ def _check_destination_names(writes: list, home: Path, prepared: Path) -> None:
             raise KddtError(f"resource paths conflict on the target filesystem: {destination.relative_to(home)}") from exc
 
 
+def _check_library_file(stream: Any, suffix: str) -> None:
+    """Individual library files keep their original bytes, including JAR containers."""
+    try:
+        if suffix == ".jar" or re.fullmatch(r"\.zipback[0-9]{4}", suffix):
+            # A dated ZIP backup must never contribute its old JARs to the classpath.
+            with zipfile.ZipFile(stream) as jar:
+                if not any(not entry.is_dir() for entry in jar.infolist()) or jar.testzip() is not None:
+                    fail("invalid standalone library archive")
+                if suffix == ".jar" and not any(name == "META-INF/MANIFEST.MF" or name.endswith(".class")
+                                                for name in jar.namelist()):
+                    fail("invalid standalone JAR")
+        elif suffix in {".xml", ".lib"} or re.fullmatch(r"\.back[0-9]{4}", suffix):
+            ET.parse(stream)
+        elif suffix == ".json":
+            json.load(stream)
+        else:
+            fail("unsupported library entry; review the manifest before applying")
+    except (ET.ParseError, ValueError, zipfile.BadZipFile, LookupError) as exc:
+        raise KddtError("invalid standalone library file") from exc
+    stream.seek(0)
+
+
 def _prepare(job: dict[str, Any], home: Path, stage: Path, prepared: Path) -> tuple[list, list[Path]]:
     writes: list[tuple[Path | None, Path]] = []
     components: set[Path] = set()
@@ -180,9 +213,39 @@ def _prepare(job: dict[str, Any], home: Path, stage: Path, prepared: Path) -> tu
         files = 0
         with staged.open("rb") as stream:
             _verify_digest(stream, item)
+            library = job.get("manifest_type") == "update.json" and item["target"].startswith("lib/")
+            if library and (item.get("type") != item["target"].split("/")[1]
+                            or item.get("name") != staged.name or re.search(r"[\\:]", staged.name)):
+                fail("library entry does not match its staged file or target")
+            if library and staged.suffix.lower() != ".zip":
+                if not item.get("md5"):
+                    fail("a standalone library file needs a manifest digest")
+                _check_library_file(stream, staged.suffix.lower())
+                destination, component = _destination(home, item["target"], Path(staged.name))
+                _resource_path(home, destination)
+                if destination in file_destinations:
+                    fail("duplicate standalone library destination")
+                file_destinations.add(destination)
+                components.add(component)
+                local = prepared / f"{index}-file"
+                with local.open("xb") as output:
+                    shutil.copyfileobj(stream, output)
+                writes.append((local, destination))
+                continue
             with zipfile.ZipFile(stream) as archive:
-                for ordinal, info in enumerate(archive.infolist()):
-                    relative = _zip_relative(info)
+                entries = [(info, _zip_relative(info)) for info in archive.infolist()]
+                # MC module ZIPs can wrap flat classpath entries in a directory named after the ZIP.
+                wrapped = (library and all(path.parts[0] == staged.stem and (info.is_dir() or len(path.parts) > 1)
+                                           for info, path in entries)
+                           and any(len(path.parts) == 2 and path.suffix.lower() == ".jar"
+                                   for info, path in entries if not info.is_dir()))
+                for ordinal, (info, relative) in enumerate(entries):
+                    if wrapped:
+                        if info.is_dir() and len(relative.parts) == 1:
+                            continue
+                        relative = Path(*relative.parts[1:])
+                    if library and not info.is_dir() and relative.suffix.lower() == ".jar" and len(relative.parts) > 1:
+                        fail("unresolved nested library JAR; review its module layout")
                     # Wrapper directories have no independent resource semantics.
                     if info.is_dir() and ((item["target"] == "legacy-libs" and relative.parts == ("cosmic",))
                             or (item["target"] == "legacy-static" and relative.parts == ("webapp",))):
@@ -271,7 +334,7 @@ def apply_job(job_file: Path) -> None:
             try:
                 _check_live_targets(home, writes)
                 backup_dir = _backup(home, components)
-                job.update(backup_dir=str(backup_dir), phase="applying")
+                job.update(backup_dir=str(backup_dir), status="applying", phase="applying")
                 save_job(job)
                 for source, destination in writes:
                     if source is None:
@@ -308,6 +371,9 @@ def rollback_backup(backup_dir: Path) -> None:
     if not _inside(backup_dir, home / ".kddt-backups"):
         fail("backup is outside this COSMIC_HOME backup directory")
     with resource_lock(home):
+        # A previous attempt may have moved resources even if it never returned.
+        if any(backup_dir.glob("replaced-*")):
+            fail("rollback already started; reconcile the backup, replaced files and live resources")
         _restore_components(home, backup_dir, manifest["components"])
     print(json.dumps({"ok": True, "backup_dir": str(backup_dir)}, ensure_ascii=False, indent=2))
 

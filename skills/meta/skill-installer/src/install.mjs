@@ -4,8 +4,9 @@ import path from "node:path";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { loadCategoryNames } from "./config.mjs";
-import { buildPlan, applyPlan, listSourceSkills } from "./sync-links.mjs";
+import { buildPlan, applyPlan, listSourceSkills, resolveTools } from "./sync-links.mjs";
 import { copyInstallSource } from "./install-copy.mjs";
+import { parseSourceUrl, recordSource } from "./meta.mjs";
 
 const execFileAsync = promisify(execFile);
 
@@ -63,6 +64,9 @@ export async function buildInstallPlan(options) {
       plannedSyncSkill: willSync ? targetRelativePath : null,
       frontmatter,
     });
+    if (options.apply && plan.ok && prepared.type === "git") {
+      await stageGitSource(prepared, sourceSkillDir);
+    }
     // Only an applicable plan transfers ownership of the clone to apply.
     retainForApply = Boolean(options.apply && plan.ok);
     return plan;
@@ -71,6 +75,28 @@ export async function buildInstallPlan(options) {
       await fs.rm(prepared.cleanupPath, { recursive: true, force: true });
     }
   }
+}
+
+async function stageGitSource(prepared, skillDir) {
+  // Only canonical HTTPS GitHub repositories have a supported raw-content endpoint.
+  const source = parseSourceUrl(prepared.input);
+  if (source?.type !== "git" || source.url !== prepared.input || source.path !== null) return;
+  const relative = path.relative(await fs.realpath(prepared.rootPath), await fs.realpath(skillDir));
+  if (path.isAbsolute(relative) || relative === ".." || relative.startsWith(".." + path.sep)) {
+    throw new Error("错误：Git Skill 目录须位于检出仓库内");
+  }
+  if (await pathExists(path.join(skillDir, ".skill-meta.json"))) return;
+
+  // Read the actual checkout, never a second lookup of a moving remote branch.
+  const git = async (...args) => (await execFileAsync("git", ["-C", prepared.rootPath, ...args])).stdout.trim();
+  const ref = await git("rev-parse", "--symbolic-full-name", "HEAD");
+  if (!ref.startsWith("refs/heads/")) return;
+  const hash = await git("rev-parse", "--verify", "HEAD");
+  source.url = source.url.replace(/\.git$/, "");
+  source.branch = ref.slice("refs/heads/".length);
+  source.path = relative.split(path.sep).map(encodeURIComponent).join("/") || ".";
+  // Stage in the private clone so the same exclusive-copy and cleanup rules cover metadata.
+  await recordSource(skillDir, source, hash);
 }
 
 async function findCollidingSkills(sourceRoot, skillName, targetRelativePath) {
@@ -173,7 +199,17 @@ function installResult(options, prepared, fields) {
 }
 
 function sanitizeOptions(options) {
+  // The plan is printed as JSON. Keep only the routing data used by this install.
+  const targets = resolveTools(options.tools || [], options.home, options.config);
+  const targetDirs = Object.fromEntries(targets
+    .filter(tool => !tool.invalid && options.config?.targetDirs?.[tool.name])
+    .map(tool => [tool.name, tool.root]));
+  const hermes = targets.find(tool => tool.name === "hermes");
   return {
+    config: {
+      targetDirs,
+      hermesConfigPath: hermes && options.config?.hermesConfigPath ? hermes.hermesConfigPath : null,
+    },
     sourceRoot: options.sourceRoot,
     home: options.home,
     skills: options.skills || [],

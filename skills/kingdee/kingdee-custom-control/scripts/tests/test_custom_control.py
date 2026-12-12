@@ -133,6 +133,51 @@ class CustomControlCliTests(unittest.TestCase):
                 self.run_cli("release", "--project", str(self.project), "--output-dir", str(self.root / "release"), expected=2)
                 self.assertFalse((self.root / "release").exists())
 
+    def test_unknown_version_is_only_a_candidate_and_blank_evidence_is_not_verified(self) -> None:
+        self.init_project()
+        path = self.project / "cosmic-control.json"
+        config = json.loads(path.read_text(encoding="utf-8"))
+        evidence = config["platformEvidence"]
+        evidence["version"] = "unknown"
+        path.write_text(json.dumps(config), encoding="utf-8")
+        result = self.run_cli("validate", "--project", str(self.project))
+        self.assertIn("CC011", {item["code"] for item in result["findings"]})
+        evidence.update(profileStatus="verified", source="fixture", verifiedAt="2026-01-01", version="7.0")
+        path.write_text(json.dumps(config), encoding="utf-8")
+        self.run_cli("validate", "--project", str(self.project))
+        for key, value in (("version", None), ("version", " UNKNOWN "), ("version", "latest"),
+                           ("source", " "), ("verifiedAt", "\t")):
+            with self.subTest(key=key, value=value):
+                config["platformEvidence"] = {**evidence, key: value}
+                path.write_text(json.dumps(config), encoding="utf-8")
+                result = self.run_cli("validate", "--project", str(self.project), expected=1)
+                self.assertTrue({"CC008", "CC010"} & {item["code"] for item in result["findings"]})
+
+    def test_release_checks_manifest_keys_before_creating_any_output(self) -> None:
+        self.init_project()
+        path = self.project / "cosmic-control.json"
+        config = json.loads(path.read_text(encoding="utf-8"))
+        for key in ("runtimeContract", "displayName"):
+            with self.subTest(key=key):
+                path.write_text(json.dumps({k: v for k, v in config.items() if k != key}), encoding="utf-8")
+                out = self.root / key
+                result = self.run_cli("release", "--project", str(self.project), "--output-dir", str(out), expected=2)
+                self.assertIn(key, result["error"])
+                self.assertFalse(out.exists())
+                self.assertFalse((self.project / "dist").exists())
+
+    def test_validation_does_not_echo_sensitive_config_or_rewrite_it(self) -> None:
+        self.init_project()
+        path = self.project / "cosmic-control.json"
+        config = json.loads(path.read_text(encoding="utf-8"))
+        config["settings"] = [{"ToKeN": "sample-do-not-print", "label": "retained"}]
+        path.write_text(json.dumps(config), encoding="utf-8")
+        result = self.run_cli("validate", "--project", str(self.project), expected=1)
+        self.assertIn("CC014", {item["code"] for item in result["findings"]})
+        self.assertNotIn("sample-do-not-print", json.dumps(result))
+        self.assertEqual(result["config"]["settings"][0]["label"], "retained")
+        self.assertEqual(json.loads(path.read_text(encoding="utf-8")), config)
+
     @unittest.skipUnless(NODE, "node is required for generated project tests")
     def test_full_release_is_deterministic_and_self_verifying(self) -> None:
         created = self.init_project()
@@ -326,6 +371,81 @@ class CustomControlCliTests(unittest.TestCase):
             expected=1,
         )
         self.assertIn("CC309", {finding["code"] for finding in failed["findings"]})
+
+    def test_build_does_not_clean_through_a_directory_link(self) -> None:
+        self.init_project()
+        path = self.project / "cosmic-control.json"
+        config = json.loads(path.read_text(encoding="utf-8"))
+        for suffix in ("", "/output"):
+            with self.subTest(suffix=suffix):
+                other = self.project / "other" / ("parent" if suffix else "leaf")
+                protected = other / "output" if suffix else other
+                protected.mkdir(parents=True)
+                marker = protected / "owned.txt"
+                marker.write_text("keep", encoding="utf-8")
+                link = self.project / "dist" / other.name
+                link.parent.mkdir(exist_ok=True)
+                try:
+                    link.symlink_to(other, target_is_directory=True)
+                except OSError as exc:
+                    self.skipTest(f"directory symlinks unavailable: {exc}")
+                config["build"]["outputDir"] = link.relative_to(self.project).as_posix() + suffix
+                path.write_text(json.dumps(config), encoding="utf-8")
+                self.run_cli("build", "--project", str(self.project), expected=2)
+                self.assertEqual(marker.read_text(encoding="utf-8"), "keep")
+                self.assertTrue(link.is_symlink())
+
+    def test_missing_external_build_command_does_not_clear_previous_output(self) -> None:
+        self.init_project()
+        path = self.project / "cosmic-control.json"
+        config = json.loads(path.read_text(encoding="utf-8"))
+        config["build"].update(mode="external", command=["absent-build-tool-48b52"])
+        path.write_text(json.dumps(config), encoding="utf-8")
+        marker = self.project / config["build"]["outputDir"] / "old.txt"
+        marker.parent.mkdir(parents=True)
+        marker.write_text("keep", encoding="utf-8")
+        result = self.run_cli("build", "--project", str(self.project), "--run-command", expected=2)
+        self.assertIn("command not found", result["error"])
+        self.assertEqual(marker.read_text(encoding="utf-8"), "keep")
+
+    @unittest.skipUnless(NODE, "node is required for direct template builds")
+    def test_direct_template_build_refuses_overlapping_output_before_cleanup(self) -> None:
+        self.init_project()
+        path = self.project / "cosmic-control.json"
+        config = json.loads(path.read_text(encoding="utf-8"))
+        source = self.project / "assets" / "runtime" / "src"
+        source.parent.mkdir(parents=True)
+        (self.project / "src").rename(source)
+        original = (source / "index.js").read_bytes()
+        config["sourceDir"] = "assets/runtime/src"
+        for output in ("assets/runtime", "assets/runtime/src", "assets/runtime/src/nested"):
+            with self.subTest(output=output):
+                config["build"]["outputDir"] = output
+                path.write_text(json.dumps(config), encoding="utf-8")
+                result = subprocess.run([NODE, "tools/build.mjs"], cwd=self.project, capture_output=True, timeout=15)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertEqual((source / "index.js").read_bytes(), original)
+                self.assertFalse((source / "nested").exists())
+
+    @unittest.skipUnless(NODE, "node is required for the bundled build command")
+    def test_build_checks_actual_directory_identity_on_the_current_volume(self) -> None:
+        self.init_project()
+        source = self.project / "runtime" / "src"
+        source.parent.mkdir()
+        (self.project / "src").rename(source)
+        original = (source / "index.js").read_bytes()
+        other = source.with_name("SRC")
+        shared = other.exists() and other.samefile(source)
+        path = self.project / "cosmic-control.json"
+        config = json.loads(path.read_text(encoding="utf-8"))
+        config["sourceDir"] = "runtime/src"
+        config["build"]["outputDir"] = "runtime/SRC"
+        path.write_text(json.dumps(config), encoding="utf-8")
+        self.run_cli("build", "--project", str(self.project), expected=2 if shared else 0)
+        self.assertEqual((source / "index.js").read_bytes(), original)
+        result = subprocess.run([NODE, "tools/build.mjs"], cwd=self.project, capture_output=True, timeout=15)
+        self.assertEqual(result.returncode != 0, shared)
+        self.assertEqual((source / "index.js").read_bytes(), original)
 
     @unittest.skipUnless(NODE, "node is required for external build tests")
     def test_external_build_requires_explicit_command_gate(self) -> None:

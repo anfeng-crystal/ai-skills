@@ -1,0 +1,10 @@
+[
+  {"query":"评审我维护的本地 Skill 哪些指令重复、哪些可以自动检查，先别改文件。","should_trigger":true},
+  {"query":"这个 Skill 总在普通问题上误触发，调整描述并用正反例比较前后行为。","should_trigger":true},
+  {"query":"验证仓库 Skill 的 Markdown 命令和引用路径，定位已经失效的示例。","should_trigger":true},
+  {"query":"我重写了一个 Skill，核对评测结果能否关联原案例，检查是否丢了授权边界。","should_trigger":true},
+  {"query":"第三方 Skill 已解压到本地，安装前只做静态安全审查，查有没有上报数据。","should_trigger":false},
+  {"query":"把已审核的 Skill 链接到两个宿主，确认安装范围和冲突。","should_trigger":false},
+  {"query":"运行已有 Skill 查询报表，把上月数据导出。","should_trigger":false},
+  {"query":"解释 Darwin 操作系统和 macOS 有什么关系。","should_trigger":false}
+]

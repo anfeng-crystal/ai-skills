@@ -1,0 +1,14 @@
+[
+  {"query":"只给文字建议，分析现有采购工作台是否突出待办和主要操作。","should_trigger":true},
+  {"query":"给摄影展首页选两种不同的构图方向，先用参考说明取舍。","should_trigger":true},
+  {"query":"做两版可调的交互设计稿，桌面和手机共享同一版的试调值。","should_trigger":true},
+  {"query":"重新评估已选的表单布局对现场操作员是否合适。","should_trigger":true},
+  {"query":"为答辩 PPT 选叙事版式，先别做完整文件。","should_trigger":true},
+  {"query":"在 A2UI 选稿入口给每个方案加上可恢复的颜色与间距试调。","should_trigger":true},
+  {"query":"按已确认稿把预约页做进现在的 React 工程。","should_trigger":false},
+  {"query":"只核对网页与最终设计稿的字号和间距偏差，别重新评审。","should_trigger":false},
+  {"query":"按已定母版把 PPT 制作成交付文件。","should_trigger":false},
+  {"query":"只审查页面的请求取消和状态回写逻辑。","should_trigger":false},
+  {"query":"检查离线 HTML 的数据条数和隐私泄漏。","should_trigger":false},
+  {"query":"查 A2UI v1.0 协议链接，列出历史版本。","should_trigger":false}
+]

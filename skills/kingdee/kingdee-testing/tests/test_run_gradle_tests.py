@@ -2,6 +2,8 @@ import contextlib
 import importlib.util
 import io
 import json
+import os
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -16,6 +18,33 @@ spec.loader.exec_module(runner)
 
 
 class GradleSummaryTest(unittest.TestCase):
+    @unittest.skipIf(os.name == 'nt', 'POSIX wrapper fixture')
+    def test_json_is_a_single_document_and_keeps_module_outcomes_separate(self):
+        with tempfile.TemporaryDirectory(prefix='gradle output ') as folder:
+            root = Path(folder)
+            (root / 'sub').mkdir()
+            wrapper = root / 'gradlew'
+            wrapper.write_text(
+                '#!/bin/sh\n'
+                'echo "> Task :lib:compileJava NO-SOURCE"\n'
+                'echo "> Task :lib:test NO-SOURCE"\n'
+                'echo "> Task :app:test UP-TO-DATE"\n'
+                'echo "> Task :other:test"\n'
+                'echo "test NO-SOURCE is not a task line"\n'
+                'echo "> Task :failed:test FAILED"\n'
+                'exit 7\n', encoding='utf-8')
+            wrapper.chmod(0o755)
+            run = subprocess.run([sys.executable, str(SCRIPT), '--project', str(root / 'sub'),
+                                  '--json', '--task', 'test'], capture_output=True, text=True)
+            self.assertEqual(run.returncode, 7)
+            result = json.loads(run.stdout)
+            self.assertIn('> Task :other:test', run.stderr)
+            self.assertEqual(result['taskOutcomes'], {
+                ':lib:compileJava': 'NO-SOURCE', ':lib:test': 'NO-SOURCE',
+                ':app:test': 'UP-TO-DATE', ':failed:test': 'FAILED'})
+            self.assertEqual(result['workingDirectory'], str(root.resolve()))
+            self.assertFalse(result['ok'])
+
     def invoke(self, project, exit_code=0, dry_run=False):
         output = io.StringIO()
         argv = [str(SCRIPT), '--project', str(project), '--json']

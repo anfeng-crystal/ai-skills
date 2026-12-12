@@ -34,36 +34,13 @@
 
 ### 内容类型过滤
 
-使用 `--content-type` 参数：
-- `0`: 全部内容
-- `1`: 仅视频
-- `2`: 仅图片
-
-示例：
+使用 `--filter-note-type` 传笔记类型；按点赞、收藏、评论数排序时使用 `--sort-by`。下面从本 Skill 目录运行。
 ```bash
-# 仅搜索视频
-python scripts/xiaohongshu/tikhub_xhs_search.py --keyword "美食" --content-type 1
-
-# 仅搜索图片
-python scripts/xiaohongshu/tikhub_xhs_search.py --keyword "旅行" --content-type 2
+python scripts/xiaohongshu/tikhub_xhs_search.py --keyword "美食" --filter-note-type 视频
+python scripts/xiaohongshu/tikhub_xhs_search.py --keyword "旅行" --filter-note-type 图片
+python scripts/xiaohongshu/tikhub_xhs_search.py --keyword "美食" --sort-by liked_count --sort-order desc
 ```
-
-### 排序选项
-
-支持按以下字段排序：
-- `likes`: 点赞数
-- `comments`: 评论数
-- `shares`: 分享数
-- `time`: 发布时间
-
-示例：
-```bash
-# 按点赞数降序
-python scripts/xiaohongshu/tikhub_xhs_search.py \
-  --keyword "美食" \
-  --sort-field likes \
-  --sort-order desc
-```
+可选的统计字段还有 `collected_count` 和 `comments_count`。
 
 ### 注意事项
 
@@ -93,7 +70,7 @@ python scripts/xiaohongshu/tikhub_xhs_search.py \
 # 搜索 1-5 分钟的视频
 python scripts/douyin/tikhub_douyin_search.py \
   --keyword "Python教程" \
-  --duration 2
+  --filter-duration 2
 
 # 搜索图文内容
 python scripts/douyin/tikhub_douyin_search.py \
@@ -106,10 +83,10 @@ python scripts/douyin/tikhub_douyin_search.py \
 抖音使用游标（cursor）分页：
 ```bash
 # 第一页
-python scripts/douyin/tikhub_douyin_search.py --keyword "test" --page 1
+python scripts/douyin/tikhub_douyin_search.py --keyword "test" --cursor 0
 
-# 第二页（使用返回的 cursor）
-python scripts/douyin/tikhub_douyin_search.py --keyword "test" --cursor "xxx"
+# 下一页（将示例整数 20 换成首个响应的游标）
+python scripts/douyin/tikhub_douyin_search.py --keyword "test" --cursor 20
 ```
 
 ### 注意事项
@@ -122,113 +99,25 @@ python scripts/douyin/tikhub_douyin_search.py --keyword "test" --cursor "xxx"
 
 ## Bilibili
 
-### 双 API 支持
-
-Bilibili 提供两种搜索方式：
-
-#### 1. TikHub API（简单快速）
+随附的 Bilibili 脚本使用 TikHub。它接受关键词、数量和排序方式，使用已配置的 `TIKHUB_TOKEN`。
 ```bash
-python scripts/bilibili/tikhub_bili_search.py "原神" --page 1 --page-size 20
+python scripts/bilibili/tikhub_search.py "原神" --limit 20
+python scripts/bilibili/tikhub_search.py "机器学习" --order click --limit 10
 ```
-
-**优点**:
-- 简单易用
-- 统一的 TikHub token
-
-**缺点**:
-- 功能相对有限
-- 依赖第三方 API
-
-#### 2. 官方 API（功能更全）
-```bash
-python scripts/bilibili/bilibili_api_search.py "Python教程" --limit 5
-```
-
-**优点**:
-- 官方支持
-- 功能更丰富
-- 支持更多排序选项
-
-**缺点**:
-- 需要配置 Bilibili 账号
-- 可能需要处理验证码
-
-### 排序选项（官方 API）
-
-- `totalrank`: 综合排序（默认）
-- `click`: 播放量
-- `pubdate`: 发布时间
-- `dm`: 弹幕数
-- `stow`: 收藏数
-
-示例：
-```bash
-# 按播放量排序
-python scripts/bilibili/bilibili_api_search.py "机器学习" --order click --limit 10
-```
-
-### 注意事项
-
-1. **选择合适的 API**: 简单搜索用 TikHub，高级功能用官方 API
-2. **配置要求**: 官方 API 需要配置 `config.py`
-3. **速率限制**: 注意不要过于频繁请求
+排序方式可选 `totalrank`、`click`、`pubdate`、`danmaku`。完整参数见 [Bilibili 脚本说明](../scripts/bilibili/README.md)。
 
 ---
 
 ## 微博（Weibo）
 
-### Cookie 认证
-
-微博搜索基于 Cookie 认证，不使用官方 API。
-
-#### 获取 Cookie
-
-1. 登录微博网页版
-2. 打开浏览器开发者工具（F12）
-3. 切换到 Network 标签
-4. 刷新页面，找到任意请求
-5. 复制 Request Headers 中的 Cookie 值
-
-参考: https://github.com/dataabc/weiboSpider/blob/master/docs/cookie.md
-
-#### 配置 Cookie
+随附的微博脚本通过 TikHub 按关键词搜索，使用 `TIKHUB_TOKEN`。按任务范围设置时间区间和结果数。
 
 ```bash
-# 在 .env 文件中
-WEIBO_COOKIE=your_weibo_cookie_here
+python scripts/weibo/tikhub_weibo_search.py "旅行" --timescope "custom:2025-09-01-0:2025-09-08-23" --limit 20
+python union_search_cli.py platform weibo "旅行" --param timescope=custom:2025-09-01-0:2025-09-08-23 --limit 20
 ```
 
-### 过滤选项
-
-使用 `--filter` 参数：
-- `0`: 全部微博
-- `1`: 原创微博
-- `2`: 图片微博
-- `3`: 视频微博
-- `4`: 音乐微博
-
-示例：
-```bash
-# 仅搜索原创微博
-python scripts/weibo/weibo_search.py --user-id 1669879400 --filter 1 --limit 20
-```
-
-### 时间范围
-
-支持按时间范围过滤：
-```bash
-python scripts/weibo/weibo_search.py \
-  --user-id 1669879400 \
-  --since-date 2025-01-01 \
-  --end-date 2025-12-31
-```
-
-### 注意事项
-
-1. **Cookie 有效期**: 约 3 个月，过期后需要重新获取
-2. **无法爬取自己的微博**: 这是微博平台的限制
-3. **速率限制**: 建议请求间隔 1-2 秒
-4. **账号安全**: 过于频繁的请求可能导致账号被限制
+上述日期为示例。直达命令 `weibo` 也支持 `--param timescope=...`。省略后沿用可选的 `TIKHUB_TIMESCOPE`，两者均未设置时请求省略时间条件。独立脚本的 `--include-type` 接受 `pic` 或 `video`；`--page` 选择页码。
 
 ---
 
@@ -363,31 +252,25 @@ python scripts/github/github_search.py issue "update" --is-pr
 
 Reddit 搜索不需要 API Key，基于网页爬虫。
 
-### 反爬虫机制
+### 请求受限
 
-Reddit 有反爬虫机制，可能遇到 403 错误。
-
-**解决方案**:
-```bash
-# 使用代理
-python scripts/reddit/reddit_search.py search "test" --proxy http://127.0.0.1:7890
-```
+返回 403 时记录该来源受限，可改用任务允许的其他来源。
 
 ### 搜索类型
 
 #### 1. 全站搜索
 ```bash
-python scripts/reddit/reddit_search.py search "python tutorial" --limit 10
+python scripts/reddit/cli.py search "python tutorial" --limit 10
 ```
 
 #### 2. 子版块搜索
 ```bash
-python scripts/reddit/reddit_search.py subreddit-search python "async await" --limit 10
+python scripts/reddit/cli.py subreddit-search python "async await" --limit 10
 ```
 
 #### 3. 获取帖子详情
 ```bash
-python scripts/reddit/reddit_search.py post /r/python/comments/abc123/title/ --include-comments
+python scripts/reddit/cli.py post /r/python/comments/abc123/title/
 ```
 
 ### 自动保护机制
@@ -406,25 +289,7 @@ python scripts/reddit/reddit_search.py post /r/python/comments/abc123/title/ --i
 
 ## 图片搜索
 
-### 支持的 17 个平台
-
-#### 搜索引擎
-- 百度、Bing、Google、360、搜狗、DuckDuckGo、Yandex、Yahoo
-
-#### 图库网站
-- Pixabay、Pexels、Unsplash、Foodiesfeed
-
-#### 动漫图片
-- Danbooru、Gelbooru、Safebooru
-
-#### 其他
-- 花瓣网、次元小镇
-
-### 完全独立
-
-- **无需 API 密钥**: 完全免费
-- **基于 pyimagedl**: 使用 `pyimagedl` 库
-- **自动元数据**: 保存图片元数据
+用 `python union_search_cli.py list --type images` 查看当前平台注册表。默认图片来源使用 pyimagedl，火山引擎需显式选择、配置 `VOLCENGINE_API_KEY` 并核对配额授权。
 
 ### 配置选项
 
@@ -517,10 +382,10 @@ python scripts/union_image_search/multi_platform_image_search.py \
 | Reddit | 否 | 隐性限制 | 社区讨论 |
 | 小红书 | 是 | TikHub 限制 | 生活分享 |
 | 抖音 | 是 | TikHub 限制 | 短视频 |
-| Bilibili | 可选 | 视情况而定 | 视频内容 |
-| 微博 | Cookie | 隐性限制 | 社交媒体 |
+| Bilibili | 是 | TikHub 配额 | 视频内容 |
+| 微博 | 是 | TikHub 配额 | 社交媒体 |
 | YouTube | 是 | 10,000 单位/天 | 视频搜索 |
-| 图片搜索 | 否 | 隐性限制 | 图片下载 |
+| 图片搜索 | 依平台 | 火山引擎使用 API 配额 | 图片下载 |
 
 ---
 
@@ -535,10 +400,7 @@ python scripts/union_image_search/multi_platform_image_search.py \
 ### 解决方案
 
 - **使用 Search API**: 通过 `union_search_cli.py zhihu "关键词"` 使用 API 接口获取摘要。
-- **Cookie 认证**: 
-  - 登录知乎网页版。
-  - 获取 `z_c0` (Cookie 中的 token)。
-  - 在 `.env` 中配置 `ZHIHU_COOKIE`。
+- 搜索脚本使用 `TIKHUB_TOKEN`。需要访问登录后的原文时按用户授权复用浏览器会话。
 - **备选方案**: 如果无法获取全文，可以参考搜索引擎（Google/Bing/Brave）返回的知乎内容摘要。
 
 ---

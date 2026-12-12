@@ -3,25 +3,19 @@
 Multi-Platform Image Search and Download Script
 完全独立的全平台图片搜索下载脚本
 
-支持 18 个图片平台的批量搜索和下载 (新增火山引擎)
-依赖: pip install pyimagedl
+支持多平台图片搜索和下载，含可显式选择的火山引擎。
+依赖见 Skill 根目录 requirements.txt
 """
 
 import argparse
+from contextlib import redirect_stdout
+import inspect
 import json
 import os
 import sys
 import time
 from datetime import datetime
 from pathlib import Path
-
-# 检查依赖
-try:
-    from imagedl import imagedl
-except ImportError:
-    print("错误：未安装 pyimagedl 包", file=sys.stderr)
-    print("请运行：pip install pyimagedl", file=sys.stderr)
-    sys.exit(1)
 
 # 支持的所有平台配置
 SUPPORTED_PLATFORMS = {
@@ -43,8 +37,8 @@ SUPPORTED_PLATFORMS = {
     'volcengine': 'VolcengineAdapter',  # 火山引擎 (API-based)
 }
 
-# API-backed volcengine requires explicit selection; credentials alone do not opt in.
-DEFAULT_PLATFORMS = [name for name in SUPPORTED_PLATFORMS if name != "volcengine"]
+# 只有完成检索、下载与解码验证的通用来源才进入默认组。
+DEFAULT_PLATFORMS = ("bing",)
 
 DEFAULT_SAVE_SUFFIX = "image_search_results"
 UNLIMITED_SEARCH_LIMIT = 10000
@@ -115,13 +109,14 @@ def parse_args():
     parser.add_argument("keyword", nargs="?", help="Search keyword (positional)")
     parser.add_argument("--keyword", dest="keyword_opt", help="Search keyword (overrides positional)")
     parser.add_argument("--platforms", nargs="+", choices=list(SUPPORTED_PLATFORMS.keys()),
-                       help="Specify platform list (default: all except paid volcengine)")
+                       help=f"Specify image platforms (default: {', '.join(DEFAULT_PLATFORMS)})")
     parser.add_argument("--num", type=int, help="Images per platform, <=0 means unlimited (default: 10)")
     parser.add_argument("--output", help="Output directory (default: image_downloads)")
     parser.add_argument("--threads", type=int, help="Download threads (default: 5)")
     parser.add_argument("--no-metadata", action="store_true", help="Don't save metadata")
     parser.add_argument("--delay", type=float, help="Delay between platforms in seconds (default: 1.0)")
     parser.add_argument("--list-platforms", action="store_true", help="List all supported platforms")
+    parser.add_argument("--json", action="store_true", help="Emit only the result JSON on stdout")
     parser.add_argument("--pretty", action="store_true", help="Pretty-print JSON output")
     return parser.parse_args()
 
@@ -220,7 +215,7 @@ def search_platform(platform, keyword, num_images, output_dir, num_threads, save
             return create_error_result(platform, keyword, str(e))
 
     platform_client_name = SUPPORTED_PLATFORMS[platform]
-    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
     safe_keyword = keyword.replace(' ', '_').replace('/', '_')
     platform_dir = os.path.join(output_dir, f"{platform}_{safe_keyword}_{timestamp}")
 
@@ -232,20 +227,28 @@ def search_platform(platform, keyword, num_images, output_dir, num_threads, save
     try:
         search_limits = UNLIMITED_SEARCH_LIMIT if num_images <= 0 else num_images
 
-        client = imagedl.ImageClient(
-            image_source=platform_client_name,
-            init_image_client_cfg={'work_dir': platform_dir},
-            search_limits=search_limits,
-            num_threadings=num_threads
-        )
+        from imagedl import imagedl
 
-        print(f"[1/2] 正在搜索...")
-        search_limits_overrides = UNLIMITED_SEARCH_LIMIT if num_images <= 0 else num_images
-        image_infos = client.search(
-            keyword,
-            search_limits_overrides=search_limits_overrides,
-            num_threadings_overrides=num_threads
-        )
+        # Select the API before sending a request. Retrying a failed search can spend quota twice.
+        multiple_sources = "image_sources" in inspect.signature(imagedl.ImageClient).parameters
+        print("[1/2] 正在搜索...")
+        if multiple_sources:
+            client = imagedl.ImageClient(
+                image_sources=[platform_client_name],
+                init_image_clients_cfg={platform_client_name: {"work_dir": platform_dir}},
+                clients_threadings={platform_client_name: num_threads},
+            )
+            image_infos = client.search(keyword, search_limits_per_source=search_limits)[platform_client_name]
+        else:
+            client = imagedl.ImageClient(
+                image_source=platform_client_name,
+                init_image_client_cfg={"work_dir": platform_dir},
+                search_limits=search_limits,
+                num_threadings=num_threads,
+            )
+            image_infos = client.search(
+                keyword, search_limits_overrides=search_limits, num_threadings_overrides=num_threads,
+            )
 
         if not image_infos:
             print(f"✗ 未找到图片")
@@ -260,13 +263,22 @@ def search_platform(platform, keyword, num_images, output_dir, num_threads, save
             image_infos = image_infos[:num_images]
             print(f"ℹ 限制下载数量为 {num_images} 张 (按 --num 参数)")
 
-        print(f"[2/2] 正在下载...")
-        client.download(
-            image_infos=image_infos,
-            num_threadings_overrides=num_threads
-        )
+        print("[2/2] 正在下载...")
+        if multiple_sources:
+            downloaded = client.download(image_infos=image_infos)
+            # ImageInfo includes request headers and cookies. Keep the public metadata fields only.
+            image_infos = [
+                {"identifier": info.identifier, "candidate_urls": info.candidate_download_urls,
+                 "file_path": info.save_path, "raw_data": info.raw_data}
+                for info in downloaded if os.path.isfile(info.save_path)
+            ]
+            downloaded_count = len(image_infos)
+        else:
+            client.download(image_infos=image_infos, num_threadings_overrides=num_threads)
+            downloaded_count = count_downloaded_images(platform_dir)
+        if not downloaded_count:
+            return create_error_result(platform, keyword, "未下载到有效图片", platform_dir)
 
-        downloaded_count = count_downloaded_images(platform_dir)
         metadata_file = None
 
         if save_meta and image_infos:
@@ -293,7 +305,7 @@ def search_platform(platform, keyword, num_images, output_dir, num_threads, save
 
 def search_all_platforms(keyword, num_images, platforms, output_dir, num_threads, save_meta, delay):
     """在所有平台搜索图片"""
-    platforms = platforms or list(DEFAULT_PLATFORMS)
+    platforms = list(dict.fromkeys(platforms or DEFAULT_PLATFORMS))
 
     print(f"\n{'='*70}")
     print(f"多平台图片搜索")
@@ -358,7 +370,7 @@ def save_summary(results, base_dir):
     save_dir = os.path.join(base_dir, "responses")
     os.makedirs(save_dir, exist_ok=True)
 
-    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
     filename = f"{timestamp}_{DEFAULT_SAVE_SUFFIX}.json"
     save_path = os.path.join(save_dir, filename)
 
@@ -394,7 +406,8 @@ def main():
     args = apply_env_defaults(parse_args())
 
     if args.list_platforms:
-        print("\n支持的平台列表:")
+        print(f"\n默认图片平台: {', '.join(DEFAULT_PLATFORMS)}")
+        print("支持的平台列表:")
         print("="*50)
         for short_name, full_name in SUPPORTED_PLATFORMS.items():
             print(f"  {short_name:15s} -> {full_name}")
@@ -409,19 +422,20 @@ def main():
 
     os.makedirs(args.output, exist_ok=True)
 
-    results = search_all_platforms(
-        keyword=args.keyword,
-        num_images=args.num,
-        platforms=args.platforms,
-        output_dir=args.output,
-        num_threads=args.threads,
-        save_meta=not args.no_metadata,
-        delay=args.delay
-    )
+    # A query or a library progress message can itself contain valid JSON.
+    with redirect_stdout(sys.stderr if args.json else sys.stdout):
+        results = search_all_platforms(
+            keyword=args.keyword,
+            num_images=args.num,
+            platforms=args.platforms,
+            output_dir=args.output,
+            num_threads=args.threads,
+            save_meta=not args.no_metadata,
+            delay=args.delay,
+        )
+        print_summary(results)
 
-    print_summary(results)
-
-    base_dir = os.path.dirname(os.path.abspath(__file__))
+    base_dir = args.output if args.json else os.path.dirname(os.path.abspath(__file__))
     save_path = save_summary(results, base_dir)
 
     successful_platforms = [p for p in results['platforms'] if p['success']]
@@ -442,7 +456,8 @@ def main():
     else:
         print(json.dumps(output, ensure_ascii=False))
 
-    print(f"\n✓ 搜索报告已保存: {save_path}")
+    if not args.json:
+        print(f"\n✓ 搜索报告已保存: {save_path}")
     return 0
 
 

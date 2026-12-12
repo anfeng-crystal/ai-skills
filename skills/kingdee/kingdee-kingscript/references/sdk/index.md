@@ -2,7 +2,7 @@
 
 ## 检索入口
 - 已知类名：`indexes/class-index.md`
-- 已知方法名：`indexes/method-index.md`、`indexes/methods-by-name.md`
+- 已知方法名或目标声明文件，见[查方法和重载](indexes/method-index.md)。按[类型与包清单](manifests/index.md)查找导出文件。
 - 已知生命周期：`indexes/methods-lifecycle.md`、`indexes/plugin-index.md`
 - 已知场景：`indexes/scenario-index.md`
 - 已知关键词：`indexes/keyword-index.md`
@@ -25,8 +25,7 @@ sdk/
 ```
 
 ## 使用规则
-- 先用索引缩小范围，再读取具体类卡片、包卡片或示例。
-- 方法级问题先走 `indexes/method-index.md`，不要直接整类通读。
+- 已知目标声明时直接核对。位置不明再查索引与具体卡片。
 - 生成或修改代码前，按 `strategy.md` 复用已确认目标版本；从匹配目标实际版本的声明/SDK 确认方法属于当前变量类型或其声明继承链，不能仅凭未标版本或新版卡片命中。
 - 事件参数不得默认写成 `any`；有明确类型就用明确类型，只剩声明层类型时按声明原样写。
 - 没有可靠来源时，不伪造 SDK 类、方法、参数或返回值。

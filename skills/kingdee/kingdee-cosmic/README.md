@@ -29,33 +29,13 @@
 ### 2. 元数据查询
 
 #### 表单元数据查询
+
+从本 Skill 根目录执行，将配置路径替换为工程实际文件。每次按表单标识或单据名称查一个表单。
+
 ```bash
-# 查询单据字段
-python scripts/cosmic-form-metadata.py --config ok-cosmic.json get sal_order
-
-# 批量查询多个单据（逗号分隔，并发请求）
-python scripts/cosmic-form-metadata.py --config ok-cosmic.json get sal_order,ap_finapbill
-
-# 混合查询：formId + 中文单据名（自动识别）
-python scripts/cosmic-form-metadata.py --config ok-cosmic.json get "ap_finapbill,物料,bd_supplier"
-
-# 模糊筛选字段
-python scripts/cosmic-form-metadata.py --config ok-cosmic.json get sal_order --fuzzy qty price amount
-
-# 按字段类型筛选
-python scripts/cosmic-form-metadata.py --config ok-cosmic.json get sal_order --type BaseData
-
-# 按多种类型筛选（正则 OR）
-python scripts/cosmic-form-metadata.py --config ok-cosmic.json get sal_order --type "combo|check"
-
-# 类型 + 关键词交集筛选
-python scripts/cosmic-form-metadata.py --config ok-cosmic.json get sal_order --type decimal --fuzzy amount
-
-# 查看单据所有操作按钮
-python scripts/cosmic-form-metadata.py --config ok-cosmic.json get sal_order --op
-
-# 按关键词筛选操作
-python scripts/cosmic-form-metadata.py --config ok-cosmic.json get sal_order --op 审核 提交
+python3 scripts/cosmic-form-metadata.py --config ok-cosmic.json get --form-id sal_order --fuzzy qty price amount
+python3 scripts/cosmic-form-metadata.py --config ok-cosmic.json get --bill-name 物料
+python3 scripts/cosmic-form-metadata.py --config ok-cosmic.json get --form-id sal_order --view operate
 ```
 
 #### 基础资料查询
@@ -281,13 +261,13 @@ kingdee-cosmic/
 ## 使用场景
 
 ### 场景 1：开发表单插件
-1. 查询表单元数据：`python scripts/cosmic-form-metadata.py --config ok-cosmic.json get sal_order`
+1. 查询表单元数据：`python scripts/cosmic-form-metadata.py --config ok-cosmic.json get --form-id sal_order`
 2. 查询 SDK API：`python scripts/cosmic-api-knowledge.py --config ok-cosmic.json search QueryServiceHelper`
 3. 生成插件代码（使用 `AbstractFormPluginExt` 基类）
 4. 代码校验：`python3 "$KINGDEE_COSMIC_SKILL_ROOT/scripts/cosmic-post-check.py" MyPlugin.java --fix-hint`
 
 ### 场景 2：开发操作插件
-1. 查询操作按钮：`python scripts/cosmic-form-metadata.py --config ok-cosmic.json get sal_order --op`
+1. 查询操作按钮：`python scripts/cosmic-form-metadata.py --config ok-cosmic.json get --form-id sal_order --view operate`
 2. 查询 SDK API：`python scripts/cosmic-api-knowledge.py --config ok-cosmic.json detail kd.bos.servicehelper.operation.OperationServiceHelper`
 3. 生成插件代码（使用 `AbstractOperationServicePlugInExt` 基类）
 4. 代码校验：`python3 "$KINGDEE_COSMIC_SKILL_ROOT/scripts/cosmic-post-check.py" MyPlugin.java --fix-hint`

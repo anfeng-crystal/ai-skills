@@ -6,6 +6,7 @@ import json
 import sys
 
 from business_db import RoutingError, resolve
+from db_connection import DriverRequired, run_cli
 
 
 def main(argv=None):
@@ -23,6 +24,8 @@ def main(argv=None):
     try:
         result = resolve(args.config, args.environment, args.entities,
             args.datacenter_id, args.login_config, args.management_db, args.timeout)
+    except DriverRequired:
+        raise
     except Exception as exc:
         # Driver errors can contain connection details; emit only stable categories.
         code = exc.code if isinstance(exc, RoutingError) else type(exc).__name__
@@ -37,4 +40,4 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(run_cli(main))

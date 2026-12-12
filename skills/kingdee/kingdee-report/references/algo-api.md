@@ -1,6 +1,6 @@
-# Algo API 精确签名集
+# Algo API 查询索引
 
-报表取数 Algo/DataSet 常用 API 的签名检索候选，按功能分组；本文件未逐项注明适用版本。生成或修改目标代码前，按 [SKILL.md](../SKILL.md) 已确认的产品/版本，用目标项目依赖、匹配目标实际版本的 SDK/Javadoc 或声明核对所用 API、完整重载与返回类型。新版或同大版本另一补丁的签名不能自动用于当前目标；已有有效目标证据可复用，不能等冲突出现后才核对。
+按功能查找候选。用目标依赖、匹配版本的 SDK、Javadoc 或声明确认所用重载与返回类型，复用本次已有证据。不同补丁的接口可能有差异。
 
 ## 工厂 `kd.bos.algo.Algo`
 ```java
@@ -9,7 +9,7 @@ static AlgoContext newContext()
 DataSet createDataSet(Collection<Object[]> rowList, RowMeta rowMeta)
 DataSet createDataSet(Iterator<Object[]> it, RowMeta rowMeta)
 DataSet createDataSet(ResultSet rs, RowMeta rowMeta)
-DataSet createDataSet(Input[] inputs)            // OrmInput/CollectionInput
+DataSet createDataSet(Input... inputs)            // OrmInput/CollectionInput
 DataSetBuilder createDataSetBuilder(RowMeta rowMeta)
 ```
 
@@ -18,34 +18,31 @@ DataSetBuilder createDataSetBuilder(RowMeta rowMeta)
 interface AlgoContext extends java.io.Closeable, java.lang.AutoCloseable
 void close()
 ```
-`Algo.newContext()` 创建当前 Algo 资源作用域；离开 try-with-resources 时会关闭该作用域内创建的 `DataSet`。适合一个方法产生多个派生 DataSet 的异常安全收口：
-```java
-try (AlgoContext ignored = Algo.newContext()) {
-    DataSet source = QueryServiceHelper.queryDataSet(...);
-    DataSet result = source.filter(...).groupBy(...).sum(...).finish();
-    // 使用 result；正常返回或抛异常都会由上下文统一释放资源。
-}
-```
+`Algo.newContext()` 管理其作用域内创建的资源，适合在作用域内完成消费的情形。不能在 `query` 返回给报表引擎之前关闭结果所属的上下文。外部传入的 DataSet 另查[资源边界](../../kingdee-cosmic/references/base/sdk/sdk-algo.md#资源与使用边界)。
 
 ## 查询 `kd.bos.servicehelper.QueryServiceHelper`
 ```java
 static DataSet queryDataSet(String algoKey, String entityName,
         String selectFields, QFilter[] filters, String orderBy)
+static DataSet queryDataSet(String algoKey, String entityName,
+        String selectFields, QFilter[] filters, String orderBy, int top)
 static DynamicObjectCollection query(String entityName,
         String selectFields, QFilter[] filters)
 ```
-`selectFields` 语法:`"field"`、`"field alias"`、`"material.number no"`(ORM 路径+别名)、`"'PCS' unit"`(字符串常量)、`"0.0 rate"`(数字常量)、`"CASE WHEN ... END x"`。
+本地 7.0 的五参 `queryDataSet` 标为弃用。[平台查询](../../kingdee-cosmic/references/query-dataset.md#平台查询入口)列出已核重载和版本差异。
+
+`selectFields` 支持的形式包括`"field"`、`"field alias"`、`"material.number no"`(ORM 路径+别名)、`"'PCS' unit"`(字符串常量)、`"0.0 rate"`(数字常量)、`"CASE WHEN ... END x"`。
 
 ## DataSet `kd.bos.algo.DataSet`
-字段:
+按字段操作选择方法。
 ```java
 DataSet addField(String expr, String alias)
 DataSet addFields(String[] exprs, String[] aliases)
 DataSet updateField(String field, String expr)
-DataSet removeFields(String[] fields)
+DataSet removeFields(String... fields)
 DataSet addNullField(String alias)
 ```
-关联(返回 `JoinDataSet`,链式 `.on(l,r).select(lFields[], rFields[]).finish()`):
+关联返回 `JoinDataSet`，按 `.on(l,r).select(leftFields, rightFields).finish()` 选择输出列。
 ```java
 JoinDataSet leftJoin(DataSet right)
 JoinDataSet join(DataSet right)                  // 内连接
@@ -53,28 +50,31 @@ JoinDataSet join(DataSet right, JoinType type)
 JoinDataSet rightJoin(DataSet right)
 JoinDataSet fullJoin(DataSet right)
 ```
-分组(返回 `GroupbyDataSet`):
+分组返回 `GroupbyDataSet`。
 ```java
 GroupbyDataSet groupBy()
 GroupbyDataSet groupBy(String[] groupFields)
 GroupbyDataSet groupBy(String[] groupFields, boolean[] orderByDescs)
 ```
-过滤/选择/合并/排序:
+过滤、选择、合并与排序
 ```java
 DataSet filter(String expr)
 DataSet filter(String expr, Map<String,Object> params)
 DataSet where(String expr)
-DataSet select(String[] exprs)
-DataSet select(boolean distinct, String[] exprs)
+DataSet select(String... exprs)
+DataSet select(boolean distinct, String... exprs)
+DataSet map(kd.bos.algo.MapFunction function)
 DataSet union(DataSet other)
-DataSet union(DataSet[] dataSets)
+DataSet union(DataSet... dataSets)
 DataSet orderBy(String[] fields)                 // "field desc"/"field asc"
 DataSet top(int n)
 DataSet topBy(int top, String[] orderBy)
 DataSet distinct()
 DataSet[] splitByFilter(String[] exprs, boolean includeOthers)
 ```
-状态/元数据:
+本地 7.0 的 `kd.bos.algo.MapFunction` 是抽象类。实现 `RowMeta getResultRowMeta()` 和 `Object[] map(Row row)`，保持列顺序和类型一致。[按需换算](architecture-patterns.md)演示输入生命周期。
+
+状态与元数据
 ```java
 RowMeta getRowMeta()
 boolean isEmpty()
@@ -141,9 +141,9 @@ QFilter and(String field, String op, Object value)
 QFilter and(QFilter other)
 QFilter or(QFilter other)
 ```
-组装推荐:`List<QFilter>` 动态收集后 `.toArray(new QFilter[0])`;可选条件按需 add。
+用 `List<QFilter>` 收集适用的可选条件，最后调用 `.toArray(new QFilter[0])`。权限范围为空与未选择可选条件分别处理。
 
-## 标准 import 集
+## 按需导入
 ```java
 import kd.bos.algo.Algo;
 import kd.bos.algo.AlgoContext;

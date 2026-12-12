@@ -80,6 +80,8 @@ class DuckDuckGoSearch:
             response.raise_for_status()
 
             tree = html.fromstring(response.content)
+            if tree.xpath("//*[contains(@class, 'anomaly-modal')] | //form[@id='challenge-form']"):
+                raise ValueError("DuckDuckGo 返回访问验证页，已停止请求")
             results = []
 
             # 使用 XPath 提取结果

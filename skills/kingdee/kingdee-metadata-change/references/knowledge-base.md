@@ -1,6 +1,6 @@
 # 实际元数据知识库
 
-知识库是本 skill 的本地判定数据，不是用户步骤。日常修改不连接数据库；执行器直接加载同环境 `knowledge/<environment>-current` 并校验全部哈希。
+日常修改离线使用同环境 `knowledge/<environment>-current`。执行器和 `verify-knowledge` 共用固化知识校验，检查版本、计数、载荷和标准记录哈希。
 
 ## 可用性决策
 
@@ -11,7 +11,7 @@
 
 ## 刷新来源
 
-每个环境从元数据库只读事务采集：
+按[快照合同](snapshot-contract.md)在目标环境的只读事务中采集以下内容。
 
 - `t_meta_entitydesign`、`t_meta_formdesign` 的全部 `fistemplate='1'` 记录及可解析祖先闭包；
 - `t_meta_mainentityinfo` 的全部模板行；
@@ -54,13 +54,13 @@
 
 ## 内部查询命令
 
-这些命令供 agent 解释阻塞或审查知识，不替代执行器自动判定：
+在 Skill 根目录运行，Windows 将 `python3` 换为 `py -3`。用实际知识目录替换 `<knowledge-dir>`。下方模型、父节点和控件取自内置 DEV 示例，其他版本按目标包选取。
 
 ```bash
 python3 scripts/metadata_knowledge.py verify-knowledge <knowledge-dir>
 python3 scripts/metadata_knowledge.py model-show <knowledge-dir> BillFormModel
 python3 scripts/metadata_knowledge.py schema-show <knowledge-dir> \
-  --kind entity --node-type TextField --model-type BillFormModel --parent-type Fields
+  --kind entity --node-type TextField --model-type BillFormModel --parent-type Items
 python3 scripts/metadata_knowledge.py schema-show <knowledge-dir> \
   --kind control --node-type BarItemAp --model-type BillFormModel \
   --page-model-type BillFormModel --parent-type ToolbarAp
@@ -78,8 +78,10 @@ python3 scripts/metadata_knowledge.py mainentity-show <knowledge-dir> --model-ty
 
 ## 只读刷新
 
+只有获准在线采集 `snapshot` 才需要驱动。缺件时在用户缓存或 `KINGDEE_METADATA_CHANGE_VENV` 指定的虚拟环境中安装 `psycopg2-binary` 并继续原命令。非空目录无可用虚拟环境时使用其 `.metadata-recovery` 子目录。可用 `KINGDEE_METADATA_CHANGE_PIP_INDEX_URL` 指定安装源。
+
 ```bash
-python3 scripts/bootstrap-python-env.py -- scripts/metadata_knowledge.py snapshot \
+python3 scripts/metadata_knowledge.py snapshot \
   --config <environment-config.json> --environment <environment>
 python3 scripts/metadata_knowledge.py verify <snapshot-dir>
 python3 scripts/metadata_knowledge.py materialize-knowledge <snapshot-dir> \

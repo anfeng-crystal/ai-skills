@@ -1,6 +1,6 @@
 ---
 name: kingdee-security-review
-description: "审查苍穹安全、OpenAPI 鉴权和 MCP 权限，按授权验证漏洞线索。"
+description: "审查苍穹代码、OpenAPI 鉴权、MCP 租户范围和角色权限，核实风险线索与授权边界，生成脱敏报告。普通插件开发、登录与客户端工具发现另行处理。"
 license: MIT
 metadata:
   author: "anfeng"
@@ -9,80 +9,38 @@ metadata:
 ---
 
 # Kingdee Security Review
-> Cross-platform Agent Skill: use host-neutral paths and current project commands.
 
-## Trigger and routing
+> Cross-platform Agent Skill · 从本 Skill 根运行 Python 3 标准库脚本，输入输出使用 UTF-8。
 
-- Use this skill for Kingdee Cosmic security audit, OpenAPI endpoint review, vulnerability verification, scoped POC checks, and redteam-lite validation.
-- Use `kingdee-cosmic` for ordinary plugin implementation or troubleshooting, `kingdee-metadata-analyzer` for metadata evidence, and `kingdee-sdk-helper` for SDK signatures.
-- This skill never submits DMP bugs or writes external audit systems automatically. Generate material only; the user decides submission.
-- Do not migrate, invoke, or depend on the old graph setup component from the source bundle.
+## 触发条件与审阅模式
 
-## Modes
+默认用 `audit` 只读审查本地源码、差异、配置摘录、元数据或报告。给出网址、环境名、旧验证记录或社区文章都不构成联网授权。普通插件开发和排障用 `kingdee-cosmic`，签名用 `kingdee-sdk-helper`，仅客户端调用、参数或工具发现用 `kingdee-openapi-client`。不用旧图组件，不自动提交 DMP 缺陷或写外部审计系统。
 
-Choose one mode before acting:
+仅当任务需要接触运行服务时，先查[模式](references/modes.md)和[目标范围](references/target-scope.md)。静态证据可以独立审阅，缺授权或范围的现场步骤标为 `blocked by scope`。
 
-| Mode | Purpose | Network / POC |
-| --- | --- | --- |
-| `audit` | Static source review, endpoint discovery, report writing | No network |
-| `audit-readonly` | Bounded HEAD/GET or metadata/status evidence against a known target | Requires target, known scope and authorization reference; production read-only is allowed |
-| `verify` | Confirm reported findings against a known dev/test target | Requires target scope check |
-| `redteam-lite` | Limited active payload checks inside an approved boundary | Requires explicit target and boundary |
+- `audit-readonly` 须有精确目标、已知环境、授权依据、允许的端点、请求上限和超时。确认业务语义只读，生产只读合同齐备后无需重复确认。登录变更、保存、授权、发布和重置均超出只读范围。
+- `verify` 和 `redteam-lite` 沿用[验证限制](references/poc-policy.md)。先用 `scripts/scope_check.py` 做范围检查，复核授权对象、动作、限制和停止条件。脚本允许、计划预览、连通性以及 HTTP 成功均不能证明已获授权或业务结论成立。保留默认预览和执行前复核，限制在批准的目标与路径，不跟随重定向扩大范围。
+- 生产主动验证默认拒绝。任何例外均须有明确的生产授权、精确目标、范围、时间窗、允许类型和禁止动作，并遵守平台限制。范围未知不执行。遇到认证失败、异常错误、限流、敏感数据暴露或用户取消即停止。
 
-Read `references/modes.md` when the user asks for verification, active testing, or any request that could touch a running service.
+## 审阅取证流程
 
-## Safety gates and failure
+| 问题 | 依据与判断 |
+|---|---|
+| 外部报告、社区文章、旧版本线索 | 按[证据来源](references/evidence-sources.md)核对版本与前提，记录与目标证据的差异。只有历史材料时保留候选状态。 |
+| 页面、操作、插件挂载 | 用 `kingdee-metadata-analyzer` 的[元数据证据](references/metadata-security-scope.md)核对表单、控件、插件与来源。仅有类名不能证明入口已挂载。 |
+| OpenAPI | 按[接口审查](references/openapi-audit.md)核对入口、处理方法、参数、鉴权和过滤链，区分应用授权与代理用户业务权限。入口证据不全且无独立运行证据时标明“入口点未确认”，等级至多 Low。 |
+| MCP 注册、迁移或租户隔离 | 按[MCP 范围](references/mcp-registration-scope.md)区分注册状态、客户端实际发现、应用授权和用户权限。审阅不执行下架、重置或导入。 |
+| 批量角色或功能权限 | 按[批量权限证据](references/security-controls.md#批量权限证据)核对保存、关系变化、组织与其他授权路径。删除一条关系不足以确认最终权限消失。 |
+| 其他代码风险 | 查[安全控制](references/security-controls.md)，记录输入来源、调用链、敏感操作、过滤或权限控制、开关、反证与缺口。 |
 
-1. For `audit`, stay local. For `audit-readonly`, require exact target, declared non-unknown scope, authorization reference, endpoint allowlist, request bound and timeout; contract complete后无需重复确认。
-2. For `verify` or `redteam-lite`, run `scripts/scope_check.py` first with mode, target URL, and declared scope.
-3. Production read-only checks may run in `audit-readonly`; active production POC remains default-deny and only continues when the command records target URL, scope, time window, allowed payload types, forbidden actions and explicit production authorization.
-4. Use `scripts/poc_runner.py` in dry-run mode first. Add `--execute` only after scope is allowed and the request spec is reviewed.
-5. Use `scripts/network_probe.py` only for bounded reachability checks; default is dry-run.
-6. Always redact credentials, cookies, tokens, tenant ids, session identifiers, and sensitive response headers in chat summaries and reports. Raw evidence may only be written to an explicitly approved destination under the report contract.
-7. Do not read browser state, shell history, env, or project config for Cookie/token/account material unless the user explicitly names that source and purpose.
-8. Never print credentials or sensitive response headers; dry-run plans and execution summaries must redact Authorization, Cookie, Set-Cookie, tokens and password-like values.
+## 报告输出与脱敏门禁
 
-## Workflow
+用中文先给结论、模式与脱敏范围，再按严重度列出证据位置、权限边界、影响、修复建议与剩余风险。区分仅有线索、静态确认、只读确认、动态验证、未复现、范围受限和待人工确认。未执行不能写成未复现。
 
-Resolve the requested findings to an evidence-backed status and report scope limits. Load the following references only for the corresponding work; a static audit does not require POC preparation.
+凭据、Cookie、令牌、租户、账套、会话、敏感响应头和原始报文不进入对话、预览或报告。仅在用户明确指定来源与用途时才从浏览器、历史、环境或配置取凭据。原始证据只可在单独获批的目的地留存。
 
-MCP 服务注册、租户/账套暴露范围或导入限制审阅，按需读 [MCP 注册与范围](references/mcp-registration-scope.md)；仅客户端工具发现和参数问题交 `kingdee-openapi-client`，不自动升级为主动安全验证。
-
-1. Identify mode, target repo/path, endpoint or finding list, and whether network access is requested.
-2. For API endpoint work, read `references/openapi-audit.md`; confirm endpoint location, handler method, request parameters, and auth/filter chain before rating severity.
-3. When a claim comes from a community article, project snippet, external report or old POC, read `references/evidence-sources.md` and treat it as a candidate until target-version evidence confirms it.
-4. For vulnerability classes and static checks, read `references/security-controls.md`; cite sink, taint source, sanitizer, kill switch, and missing control. 批量角色/功能权限变更审阅只按需读其中 [批量权限证据](references/security-controls.md#批量权限证据)，区分关系变化与最终有效权限。
-5. For verification and payload handling, read `references/poc-policy.md` and `references/target-scope.md`.
-6. For page, operation, OpenAPI, or plugin-entry scope, read `references/metadata-security-scope.md` and prefer a `kingdee-metadata-analyzer` metadata contract before active verification.
-7. Write findings with `scripts/report_writer.py` when a structured report is requested. Reports default to redacted targets, tenants, sessions, and raw evidence; raw evidence requires an explicit destination and user approval.
-
-## Script Commands
-
-Run from this skill directory or pass absolute script paths:
+需要结构化交付时，按[报告输入与脱敏](references/reporting.md)准备本地 JSON。用 `evidenceSummary` 写脱敏结论，旧 `evidence` 仅展示源码位置。核对报告后再交付，省略 `--output` 仅输出到终端。
 
 ```bash
-python3 scripts/scope_check.py --help
-python3 scripts/poc_runner.py --help
-python3 scripts/network_probe.py --help
-python3 scripts/report_writer.py --help
+python3 scripts/report_writer.py --input "findings.json" --output "review.md"
 ```
-
-Common guarded flow:
-
-```bash
-python3 scripts/scope_check.py --mode verify --target-url https://dev.example/ierp --scope dev
-python3 scripts/network_probe.py --mode audit-readonly --target-url https://prod.example/ierp --scope prod --reason "<authorization-ref>" --connect
-python3 scripts/poc_runner.py --mode verify --target-url https://dev.example/ierp --scope dev --poc-file poc.json
-python3 scripts/poc_runner.py --mode verify --target-url https://dev.example/ierp --scope dev --poc-file poc.json --execute
-```
-
-## Output
-
-Use Chinese by default. Report:
-
-- conclusion first;
-- evidence: files, endpoints, call chain, auth boundary, sanitizer status;
-- mode and target scope;
-- findings ordered by severity;
-- finding state: source-only candidate/unverified, statically confirmed, dynamically verified, not reproduced, blocked by scope, or needs manual confirmation;
-- residual risk and next action.

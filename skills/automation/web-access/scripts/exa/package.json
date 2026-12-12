@@ -1,0 +1,7 @@
+{
+  "name": "web-access-exa",
+  "private": true,
+  "dependencies": {
+    "@modelcontextprotocol/client": "2.5.0"
+  }
+}

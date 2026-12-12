@@ -11,5 +11,11 @@
   {"query": "查一下苍穹 SDK 的方法签名", "should_trigger": false},
   {"query": "苍穹插件报错了，帮我排查", "should_trigger": false},
   {"query": "用 KDDT 创建一个苍穹工程", "should_trigger": false},
-  {"query": "帮我写一个 ISCB 脚本", "should_trigger": false}
+  {"query": "帮我写一个 ISCB 脚本", "should_trigger": false},
+  {"query": "刷新苍穹外部 OpenAPI 应用 access_token。", "should_trigger": false},
+  {"query": "只为 KCS 控制面登录，不访问苍穹控制台。", "should_trigger": false},
+  {"query": "用现有账号核验苍穹控制台私有会话能否继续交给 DTS。", "should_trigger": true},
+  {"query": "苍穹的 SESSION_REUSED 变成 False，帮我查登录缓存。", "should_trigger": true},
+  {"query": "仅验证苍穹页面环境的既有 Cookie 是否还有效。", "should_trigger": true},
+  {"query": "先拉本地 COSMIC_HOME 资源，再核对苍穹控制台登录态。", "should_trigger": true}
 ]

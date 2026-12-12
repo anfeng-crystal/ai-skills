@@ -2,7 +2,7 @@
 """
 Union Search - 统一多平台搜索接口
 
-支持同时搜索多个平台，每个平台返回 1-3 条精选结果。
+支持同时搜索多个平台，返回数量由调用方的 limit 或各平台默认值决定。
 
 Version: 1.0.0
 Author: Claude
@@ -182,6 +182,8 @@ def _run_platform_json_command(cmd: List[str], timeout: int, platform: str, env:
         stderr = (result.stderr or "").strip()
         stdout = (result.stdout or "").strip()
         detail = stderr or stdout or f"exit code {result.returncode}"
+        if platform in EXPLICIT_ONLY and detail.startswith("Traceback (most recent call last)"):
+            detail = detail.splitlines()[-1]
         raise Exception(f"{platform} search failed: {detail}")
 
     try:
@@ -507,66 +509,39 @@ PLATFORM_MODULES = {
     },
 }
 
-# 平台分组
+# 仍允许按名称显式选择这些来源。空结果、验证页和区域跳转均不能证明来源可用。
+EXPLICIT_ONLY = {
+    "reddit": "公开 JSON 地址可能返回 HTTP 403。",
+    "bing_int_direct": "可能重定向到必应中国站，无法确认国际站结果。",
+    "sogou_direct": "可能要求访问验证。",
+    "duckduckgo_html": "HTML 页面可能要求访问验证。",
+    "duckduckgo": "HTML 页面可能要求访问验证。",
+    "brave_direct": "公开页面可能返回 HTTP 429。",
+    "brave": "公开页面可能返回 HTTP 429。",
+    "yahoo_direct": "公开查询多次返回 HTTP 500。",
+    "yahoo": "公开查询多次返回 HTTP 500。",
+    "ecosia_direct": "公开页面可能返回 HTTP 403。",
+    "mojeek": "可能返回验证码页面。",
+    "google_direct": "公开页面未解析到有效结果。",
+    "google_hk_direct": "公开页面未解析到有效结果。",
+    "startpage_direct": "公开页面未解析到有效结果。",
+    "qwant_direct": "公开页面未解析到有效结果。",
+    "jisilu_direct": "仅适合特定财经主题，通用检索未取得有效结果。",
+    "wolfram_direct": "仅适合知识计算，通用检索未取得有效结果。",
+    "wikipedia": "可能返回 HTTP 429，请遵守 Wikimedia 客户端标识规范。",
+}
+
+# 聚合组只主动选择适合其用途的来源，新增直连引擎须先验证再加入。
+_FREE_WEB = ["baidu_direct", "bing_cn_direct", "so360_direct"]
 PLATFORM_GROUPS = {
-    "dev": ["github", "reddit"],
+    "dev": ["github"],
     "social": ["douyin", "bilibili", "youtube", "twitter", "weibo", "zhihu", "xiaoyuzhoufm"],
-    "search": ["google", "tavily", "jina", "duckduckgo", "brave", "yahoo", "yandex", "bing", "wikipedia", "metaso", "volcengine", "baidu", "exa", "serper"],
+    "search": ["google", "tavily", "jina", "yandex", "bing", "metaso", "volcengine", "baidu", "exa", "serper"],
     "tools": ["defuddle"],
-
-    # === 无需 API Key 搜索引擎组 ===
-    # 快速稳定组：实测通过率高、响应 <3s 的平台
-    "no_api_key_fast": [
-        # 国内引擎
-        "baidu_direct",
-        "bing_cn_direct",
-        "bing_int_direct",
-        "so360_direct",
-        "sogou_direct",
-        # 国际引擎
-        "duckduckgo_html",
-        "brave_direct",
-        "yahoo_direct",
-        "google_direct",
-        "ecosia_direct",
-        "startpage_direct",
-    ],
-    # 完整组：所有无 API key 平台
-    "no_api_key": [
-        # 国内引擎
-        "baidu_direct",
-        "bing_cn_direct",
-        "bing_int_direct",
-        "so360_direct",
-        "sogou_direct",
-        "toutiao_direct",
-        "jisilu_direct",
-        # 国际引擎
-        "google_direct",
-        "google_hk_direct",
-        "duckduckgo_html",
-        "startpage_direct",
-        "brave_direct",
-        "yahoo_direct",
-        "ecosia_direct",
-        "qwant_direct",
-        "wolfram_direct",
-        # 新增：从 free-search-aggregator 集成
-        "mojeek",
-        "duckduckgo_instant",
-    ],
-
-    # 首选搜索渠道（优先使用无需 API Key 的引擎）
-    "preferred": [
-        "baidu_direct",
-        "so360_direct",
-        "sogou_direct",
-        "duckduckgo_html",
-        "startpage_direct",
-        "brave_direct",
-    ],
-
-    "all": list(PLATFORM_MODULES.keys())
+    "no_api_key_fast": list(_FREE_WEB),
+    "no_api_key": [*_FREE_WEB, "toutiao_direct", "duckduckgo_instant"],
+    "preferred": ["baidu_direct", "so360_direct"],
+    "all": [name for name in PLATFORM_MODULES if name not in EXPLICIT_ONLY],
 }
 
 # 无 API Key 直连平台脚本映射（与 scripts/*/*_no_api.py 对齐）
@@ -725,7 +700,7 @@ def search_platform(
 
         result["total"] = len(result["items"])
 
-        # 区分真正的成功（有线结果）和空结果
+        # 保持命令执行状态与实际命中分离。
         if result["total"] > 0:
             result["success"] = True
             result["has_results"] = True
@@ -733,7 +708,7 @@ def search_platform(
             # 空结果可能是因为：没有匹配内容、API 限流、网络问题等
             result["success"] = True  # 命令执行成功
             result["has_results"] = False  # 但没有返回结果
-            result["warning"] = "No results returned (may indicate API rate limit or network issue)"
+            result["warning"] = EXPLICIT_ONLY.get(platform, "No results returned (may indicate API rate limit or network issue)")
 
         elapsed = (datetime.now() - start_time).total_seconds()
         result["timing_ms"] = int(elapsed * 1000)
@@ -935,8 +910,9 @@ def _search_weibo(keyword: str, limit: Optional[int], **kwargs) -> List[Dict]:
     cmd = [sys.executable, str(script_path), keyword, "--pretty"]
     if limit is not None:
         cmd.extend(["--limit", str(limit)])
-    # 微博搜索需要 timescope 参数，使用一个合理的默认值
-    cmd.extend(["--timescope", "custom:2025-09-01-0:2025-09-08-23"])
+    timescope = kwargs.get("timescope")
+    if timescope:
+        cmd.extend(["--timescope", str(timescope)])
 
     platform_timeout = int(kwargs.get("timeout", 60))
     data = _run_platform_json_command(cmd, timeout=platform_timeout, platform="weibo", env=env)
@@ -1318,6 +1294,8 @@ def union_search(
     Returns:
         搜索结果字典
     """
+    # Results are keyed by source. Schedule each source once, including paid ones.
+    platforms = list(dict.fromkeys(platforms))
     results = {
         "keyword": keyword,
         "platforms": platforms,
@@ -1515,6 +1493,10 @@ def list_platforms():
     for name in PLATFORM_GROUPS["search"]:
         print(f"- {name}: {PLATFORM_MODULES[name]['description']}")
 
+    print("\n## 仅限显式选择")
+    for name, reason in EXPLICIT_ONLY.items():
+        print(f"- {name}: {reason}")
+
     print("\n## 平台组")
     for group, platforms in PLATFORM_GROUPS.items():
         print(f"- {group}: {', '.join(platforms)}")
@@ -1593,7 +1575,7 @@ def main():
 
     # 确定要搜索的平台
     if args.platforms:
-        platforms = args.platforms
+        platforms = list(dict.fromkeys(args.platforms))
     elif args.group:
         platforms = PLATFORM_GROUPS[args.group]
     else:

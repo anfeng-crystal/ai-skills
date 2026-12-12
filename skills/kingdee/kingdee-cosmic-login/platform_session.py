@@ -1,5 +1,6 @@
 """Reuse verified Cosmic CLI sessions and perform signed native form requests."""
 import base64
+from contextlib import contextmanager
 import importlib.util
 import hashlib
 import json
@@ -37,19 +38,50 @@ def session_target(url):
 
 def cache_path(origin, account, username):
     key = hashlib.sha256((origin + "\0" + str(account) + "\0" + username).encode()).hexdigest()
-    repo_root = SKILL_ROOT.parents[2]
+    repo_root = SKILL_ROOT.parent.parent.parent
     default = repo_root / ".kingdee-cli-sessions" if (repo_root / ".git").exists() else Path.home() / ".cache" / "kingdee-cli-sessions"
     directory = Path(os.environ["KINGDEE_CLI_SESSION_DIR"]).expanduser() if os.environ.get("KINGDEE_CLI_SESSION_DIR") else default
     return directory / (key + ".json")
 
 
-def save_session(path, session, user_id):
+def _cookies(session):
+    return [{"name": c.name, "value": c.value, "domain": c.domain, "path": c.path,
+             "secure": c.secure, "expires": c.expires} for c in session.cookies]
+
+
+@contextmanager
+def _cache_lock(path):
+    # Lock a stable sibling, not the file replaced on each successful refresh.
+    lock = path.with_suffix(".lock")
+    if lock.is_symlink():
+        raise ValueError("CLI 会话锁路径无效")
+    with lock.open("a+b") as stream:
+        if os.name == "nt":
+            import msvcrt
+            stream.seek(0)
+            msvcrt.locking(stream.fileno(), msvcrt.LK_LOCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(stream.fileno(), fcntl.LOCK_EX)
+        yield
+
+
+def save_session(path, session, user_id, *, previous_cookies=None):
+    cookies = _cookies(session)
+    if not cookies or not user_id:
+        raise ValueError("缺少可保存的已验证会话")
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    info = path.parent.lstat()
-    if not stat.S_ISDIR(info.st_mode) or info.st_mode & 0o077:
-        raise ValueError("CLI 会话目录权限须为 700")
-    cookies = [{"name": c.name, "value": c.value, "domain": c.domain, "path": c.path,
-                "secure": c.secure, "expires": c.expires} for c in session.cookies]
+    _check_directory(path.parent)
+    with _cache_lock(path):
+        previous = _read_entry(path)
+        if previous and previous["user_id"] != str(user_id):
+            raise ValueError("新会话与原有 CLI 身份不匹配，未替换原缓存")
+        if previous_cookies is not None and (not previous or previous["cookies"] != previous_cookies):
+            raise ValueError("CLI 会话在验证期间发生变化，请重新核对")
+        _write_entry(path, cookies, str(user_id))
+
+
+def _write_entry(path, cookies, user_id):
     fd, name = tempfile.mkstemp(prefix=".session-", dir=path.parent)
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as stream:
@@ -60,13 +92,19 @@ def save_session(path, session, user_id):
             os.unlink(name)
 
 
-def load_session(path):
-    if not path.exists():
+def _check_directory(directory):
+    info = directory.lstat()
+    if not stat.S_ISDIR(info.st_mode) or info.st_mode & 0o077:
+        raise ValueError("CLI 会话目录权限须为 700")
+
+
+def _read_entry(path):
+    try:
+        _check_directory(path.parent)
+        info = path.lstat()
+    except FileNotFoundError:
         return None
-    directory = path.parent.lstat()
-    info = path.lstat()
-    if (not stat.S_ISDIR(directory.st_mode) or directory.st_mode & 0o077 or
-            not stat.S_ISREG(info.st_mode) or info.st_mode & 0o077):
+    if not stat.S_ISREG(info.st_mode) or info.st_mode & 0o077:
         raise ValueError("CLI 会话文件须为权限 600 的普通文件")
     entry = json.loads(path.read_text(encoding="utf-8"))
     if isinstance(entry, list):
@@ -75,16 +113,23 @@ def load_session(path):
         return None
     if (not isinstance(entry, dict) or entry.get("version") != 1 or entry.get("scope") != path.stem
             or not isinstance(entry.get("user_id"), str) or not entry["user_id"]
-            or not isinstance(entry.get("cookies"), list)):
+            or not isinstance(entry.get("cookies"), list) or not entry["cookies"]):
         raise ValueError("CLI 会话缓存缺少身份或不属于当前站点、数据中心和账号")
+    return entry
+
+
+def load_session(path):
+    entry = _read_entry(path)
+    if entry is None:
+        return None
     session = requests.Session()
     try:
         session.headers.update({"User-Agent": "Mozilla/5.0", "ajax": "true"})
         for cookie in entry["cookies"]:
             session.cookies.set(**cookie)
-    except Exception:
+    except (TypeError, ValueError, KeyError, AttributeError):
         session.close()
-        raise
+        raise ValueError("CLI 会话缓存的 Cookie 格式无效") from None
     return session, entry["user_id"]
 
 
@@ -109,12 +154,22 @@ def login(origin, account, username, password, *, project_root=None, allow_kick=
         raise ValueError("缺少 kingdee-cosmic-login 密码加密模块")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    session = requests.Session()
     base = platform_base(origin)
+    session = requests.Session()
+    try:
+        return _authenticate(session, module, base, account, username, password, project_root, allow_kick, attempts)
+    except Exception:
+        session.close()
+        raise
+
+
+def _authenticate(session, module, base, account, username, password, project_root, allow_kick, attempts):
     session.headers.update({"User-Agent": "Mozilla/5.0", "ajax": "true"})
 
     def post(path, data):
         response = session.post(base + path, data=data, timeout=15, allow_redirects=False)
+        if 300 <= response.status_code < 400:
+            raise ValueError("平台登录返回意外重定向")
         response.raise_for_status()
         result = response.json()
         if not isinstance(result, dict):
@@ -155,10 +210,11 @@ def login(origin, account, username, password, *, project_root=None, allow_kick=
                 raise ValueError("账号已在其他设备登录；需明确授权后才能挤下已有会话")
             result = submit(identifier, answer, result.get("randomCode", ""), True)
         code = str(result.get("errorcode", ""))
-        if code == "0" and session.cookies:
+        if code == "0" and result.get("success") is not False and session.cookies:
             return session
         if code != "1":
-            raise ValueError(f"平台登录未完成（错误码 {code[:40]}）")
+            safe_code = code if re.fullmatch(r"[0-9]{1,8}", code) else "unknown"
+            raise ValueError(f"平台登录未完成（错误码 {safe_code}）")
     raise ValueError("图形验证码未通过，已停止登录")
 
 
@@ -189,6 +245,8 @@ class FormSession:
                 str(config.get("error_code")) == "100" and "会话缓存丢失" in str(config.get("error_desc", ""))):
             raise SessionExpired("CLI 平台会话已失效")
         if (not isinstance(config, dict) or config.get("success") is False
+                or config.get("loginStatus") is False or config.get("error")
+                or any(config.get(k) not in (None, "", 0, "0") for k in ("error_code", "errorCode", "errorcode"))
                 or str(config.get("accountId")) != self.account
                 or not config.get("userId") or config.get("formId") != parameters.get("formId")
                 or not config.get("pageId")):
@@ -213,14 +271,21 @@ class FormSession:
         # The native server validates a SHA-256 digest of the first 300 UTF-16 code units.
         prefix = params.encode("utf-16-le", "surrogatepass")[:600].decode("utf-16-le", "surrogatepass")
         signature = hashlib.sha256((timestamp + self.csrf + nonce + prefix).encode("utf-8", "replace")).hexdigest() + nonce
-        response = self.session.post(self.base + "/form/batchInvokeAction.do", data={
-            "pageId": page_id, "appId": app_id, "params": params,
-        }, headers={"kd-csrf-token": self.csrf, "client-start-time": timestamp, "signature": signature},
-            timeout=self.timeout, allow_redirects=False)
-        response.raise_for_status()
-        result = response.json()
-        if not isinstance(result, list):
-            raise ValueError("平台拒绝表单动作或返回格式无效")
+        try:
+            response = self.session.post(self.base + "/form/batchInvokeAction.do", data={
+                "pageId": page_id, "appId": app_id, "params": params,
+            }, headers={"kd-csrf-token": self.csrf, "client-start-time": timestamp, "signature": signature},
+                timeout=self.timeout, allow_redirects=False)
+            if 300 <= response.status_code < 400:
+                raise ValueError("表单动作返回重定向，结果未确认")
+            response.raise_for_status()
+            result = response.json()
+            if not isinstance(result, list):
+                raise ValueError("平台拒绝表单动作或返回格式无效")
+        except Exception:
+            # A lost response may follow a committed write. Never replay it here.
+            self.csrf = None
+            raise
         return result
 
 
@@ -243,7 +308,10 @@ def reuse(origin, account, username):
         session, expected_user_id = cached
         current = FormSession(session, origin, account, expected_user_id=expected_user_id)
         try:
+            previous = _cookies(session)
             current.open({"formId": "pc_main_console"})
+            if _cookies(session) != previous:
+                save_session(path, session, current.user_id, previous_cookies=previous)
             return current
         except SessionExpired:
             session.close()
@@ -253,9 +321,9 @@ def reuse(origin, account, username):
     return None
 
 
-def cache_verified(origin, account, username, session):
-    current = FormSession(session, origin, account)
+def cache_verified(origin, account, username, session, *, expected_user_id=None):
     try:
+        current = FormSession(session, origin, account, expected_user_id=expected_user_id)
         current.open({"formId": "pc_main_console"})
         save_session(cache_path(session_target(origin), account, username), session, current.user_id)
     except Exception:

@@ -25,6 +25,9 @@ def add_service_flow_command(commands):
         subcommand.add_argument("code")
         subcommand.add_argument("--timeout", type=int, default=60)
         subcommand.set_defaults(verify_timeout=0, handler=run_service_flow)
+        if mode == "show":
+            subcommand.add_argument("--isolated-browser", action="store_true",
+                                    help="仅 DEV，使用临时无头 Chromium 读取详情，不使用现有浏览器配置")
         if mode == "create":
             subcommand.add_argument("--name", required=True)
             subcommand.add_argument("--parameters", type=Path, help="包含有序简单值变量的 JSON 数组")
@@ -317,6 +320,9 @@ def require_unused_flow_code(code):
 
 
 def run_service_flow(args):
+    isolated = getattr(args, "isolated_browser", False)
+    if isolated and (args.env != "dev" or args.mode != "show"):
+        raise ValueError("隔离浏览器仅支持 DEV 服务流程详情核对")
     if not FLOW_CODE.fullmatch(args.code):
         raise ValueError("请输入服务流程的准确编码")
     name = getattr(args, "name", None)
@@ -340,7 +346,12 @@ def run_service_flow(args):
         emit_flow({"step": "service-flow-parameters-verified", "code": args.code, "parameters": len(parameters)})
     native = {"code": args.code, "id": str(flow["fid"]), "operation": args.mode}
     if args.mode in {"create", "show"}:
-        invoke("service-flow-check", args.timeout, context=native)
+        options = {"isolatedBrowser": True} if isolated else {}
+        evidence = invoke("service-flow-check", args.timeout, context=native, **options)
+        if isolated and not any(event.get("step") == "service-flow-loaded" and event.get("code") == args.code
+                                and event.get("numberMatch") is True and type(event.get("items")) is int
+                                and event["items"] > 0 for event in evidence):
+            raise ValueError("隔离浏览器未确认服务流程详情及编码")
     if args.mode == "link-start-end":
         if (flow["finit_mode"] != "MANUAL" or flow["fversion"] != 0 or flow_definition(flow["fid"])
                 or flow["resources"]):

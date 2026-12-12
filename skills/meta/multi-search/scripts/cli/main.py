@@ -20,7 +20,7 @@ from output import build_envelope, render_output
 from output_io import write_output
 from registry import DEFAULT_IMAGE_PLATFORMS, IMAGE_PLATFORMS, load_capabilities, load_groups
 from validators import (
-    parse_param_pairs, resolve_limit, resolve_query, validate_platforms, validate_search_workers,
+    SEARCH_PRESETS, parse_param_pairs, resolve_limit, resolve_query, validate_platforms, validate_search_workers,
 )
 
 __version__ = "0.1.0"
@@ -30,7 +30,7 @@ PLATFORM_COMMAND_ALIASES: Dict[str, List[str]] = {
 }
 
 
-def parse_args() -> argparse.Namespace:
+def parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
     """Create parser and parse arguments."""
     parser = argparse.ArgumentParser(
         description="union-search unified CLI",
@@ -58,7 +58,8 @@ def parse_args() -> argparse.Namespace:
     search_parser.add_argument("--platforms", "-p", nargs="+", help="Specific platforms")
     search_parser.add_argument("--group", "-g", help="Platform group (default: no_api_key_fast)")
     search_parser.add_argument("--limit", "-l", type=int, default=None, help="Positive per-platform item limit")
-    search_parser.add_argument("--preset", choices=["small", "medium", "large", "extra"], help="Predefined result limits (small=3, medium=5, large=10, extra=20)")
+    preset_limits = ", ".join(f"{name}={limit}" for name, limit in SEARCH_PRESETS.items())
+    search_parser.add_argument("--preset", choices=list(SEARCH_PRESETS), help=f"Predefined result limits ({preset_limits})")
     search_parser.add_argument("--max-workers", type=int, default=5, help="Positive concurrency (default: 5)")
     search_parser.add_argument("--timeout", type=int, default=60, help="Timeout seconds")
     search_parser.add_argument("--deduplicate", action="store_true", help="Cross-platform deduplicate")
@@ -82,7 +83,7 @@ def parse_args() -> argparse.Namespace:
     image_parser = subparsers.add_parser("image", help="Multi-platform image search/download")
     image_parser.add_argument("query", nargs="?", help="Search query")
     image_parser.add_argument("--query", dest="query_opt", help="Search query (overrides positional)")
-    image_parser.add_argument("--platforms", "-p", nargs="+", help="Image platforms (default: all except paid volcengine)")
+    image_parser.add_argument("--platforms", "-p", nargs="+", help=f"Image platforms (default: {', '.join(DEFAULT_IMAGE_PLATFORMS)})")
     image_parser.add_argument("--limit", "-l", type=int, default=10, help="Images per platform (<=0 unlimited)")
     image_parser.add_argument("--output-dir", default="image_downloads", help="Output directory")
     image_parser.add_argument("--threads", type=int, default=5, help="Download threads")
@@ -142,7 +143,7 @@ def parse_args() -> argparse.Namespace:
     # direct platform commands, e.g. `google "query"` / `bing "query"`
     _add_direct_platform_subcommands(subparsers)
 
-    return parser.parse_args()
+    return parser.parse_args(argv)
 
 
 def _add_output_args(parser: argparse.ArgumentParser) -> None:
@@ -270,7 +271,7 @@ def _handle_single_platform_run(
 
 def handle_image(args: argparse.Namespace) -> Dict[str, Any]:
     query = resolve_query(args.query, args.query_opt)
-    selected_platforms = validate_platforms(args.platforms, IMAGE_PLATFORMS) if args.platforms else None
+    selected_platforms = list(dict.fromkeys(validate_platforms(args.platforms, IMAGE_PLATFORMS))) if args.platforms else None
     data = run_image(
         query=query,
         platforms=selected_platforms,
@@ -360,6 +361,7 @@ def handle_list(args: argparse.Namespace) -> Dict[str, Any]:
         payload["groups"] = groups
     if args.type in {"all", "images"}:
         payload["image_platforms"] = list(IMAGE_PLATFORMS)
+        payload["default_image_platforms"] = list(DEFAULT_IMAGE_PLATFORMS)
 
     return {
         "query": None,
@@ -373,8 +375,6 @@ def handle_list(args: argparse.Namespace) -> Dict[str, Any]:
 
 def handle_defuddle(args: argparse.Namespace) -> Dict[str, Any]:
     """Handle defuddle URL to Markdown command."""
-    from url_to_markdown.engines.defuddle_engine import DefuddleEngine
-
     # The explicit option overrides the positional URL, as advertised by --help.
     url = args.url_opt or args.url
     if not url:
@@ -382,22 +382,13 @@ def handle_defuddle(args: argparse.Namespace) -> Dict[str, Any]:
 
     started = datetime.now()
     try:
-        client = DefuddleEngine(timeout=args.timeout)
-        result = client.fetch(
-            url=url,
-            markdown=True,
-            json_output=args.json,
-            timeout=args.timeout,
-        )
+        result = run_defuddle(url=url, json_output=args.json, debug=args.debug, timeout=args.timeout)
         success = True
         errors: List[Dict[str, Any]] = []
     except Exception as exc:
-        result = {"error": str(exc)}
+        result = {"error": str(exc), "adapter_timing_ms": int((datetime.now() - started).total_seconds() * 1000)}
         success = False
         errors = [{"code": "defuddle_error", "message": str(exc)}]
-
-    duration_ms = int((datetime.now() - started).total_seconds() * 1000)
-    result["adapter_timing_ms"] = duration_ms
 
     return {
         "command": "defuddle",

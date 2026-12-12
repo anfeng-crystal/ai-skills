@@ -1,11 +1,25 @@
-# Java 交付检查
+# 苍穹源码交付检查
 
 ## 默认入口
 
 - 逻辑、事件、平台调用或资源管理有变，检查受影响编译、场景、资源和业务行为。只改格式或注释核对差异。沿用已有等价结果，仅补缺项。
 - 项目已指定构建或测试入口时直接使用。编译和用例未覆盖的场景与资源约束按差异检查。需要单跑 lint 时用 `python3 <SKILL_ROOT>/scripts/cosmic-post-lint.py <目标> --fix-hint`。
 - 需要自动识别 Gradle 并串联 lint 时用 `python3 <SKILL_ROOT>/scripts/cosmic-post-check.py <目标> --fix-hint`。目标为受影响文件或目录。向上查找同层 build.gradle 和 settings.gradle，按模块编译。编译失败先修复，成功后继续 lint。非 Gradle 或 JDK 不兼容时只跑 lint，另核编译结果。
-- 复用项目解释器与 wrapper。Windows 可用 `py -3` 和 `gradlew.bat`，POSIX wrapper 无执行位时用 `sh gradlew`，不改权限。仅确需解析且缺依赖时在合适的隔离环境按 `requirements.txt` 安装。
+- 复用项目解释器与 wrapper。Windows 可用 `py -3` 和 `gradlew.bat`，POSIX wrapper 无执行位时用 `sh gradlew`，不改权限。解析缺件时按 [requirements.txt](../requirements.txt) 在隔离环境补齐，用该解释器带原参数复跑。
+
+## 读写性能
+
+报表和单据的查询、过滤、写入有改动时，对改动源码执行 `python3 <SKILL_ROOT>/scripts/cosmic-post-lint.py <源文件或源码目录> --fix-hint`。上面的 post-check 已包含此步。底层 DB 仅限极复杂场景，按[平台能力与例外](../references/query-dataset.md#底层-db-的适用条件)核实原因。例外标注格式由失败命令给出。
+
+`STYLE-015` 检查逐行服务调用，包括权限查询、主键查询和删除。按[分批条件](../references/query-dataset.md#平台查询入口)核对改写。Java 的 `query` / `queryPrimaryKeys` 游标分页需确认本次过滤使用严格递增的 id、升序、正数上限，并按本页末项推进。对项目封装和未识别的分页写法，用实际调用次数复核。
+
+性能修复验收在同一条命令加 `--compare-performance BEFORE.json AFTER.json`。每份实测记录填同口径的环境、可见范围、数据快照以及受影响场景。结构如下。
+
+```json
+{"context":{"environment":"dev","scope":"org-A/同权限同筛选","dataset":"snapshot-A"},"scenarios":{"手动查询":{"result":"实际导出.csv","metric":"calls","samples":[6,6,6]}}}
+```
+
+两份记录各自引用实际结果 CSV（路径相对记录文件）。指标可选 `calls`、`rows_read`、`elapsed_ms`，冷启动与热运行分开记录。门禁逐行逐列对账并比较各场景中位数，结果变化、指标退化或均未改善会失败。单据写入的 CSV 使用原操作结果及回读状态。缺少实测时报告已完成的源码检查和缺口。
 
 ## 差异验收
 
@@ -27,5 +41,3 @@ JDK 兼容判断先读取项目声明的 `systemProp.jdk.version`、`systemProp.
 
 - SDK 类名、方法签名和 `@Override` 在实现前用目标项目实际依赖、匹配目标版本的 SDK/JAR/Javadoc 确认；`cosmic-api-knowledge.py detail/search`、模板和 cheat-sheet 用于定位候选，编译也须使用匹配目标的依赖。复用本次已确认的证据，不再由 post-lint 的 `API-*` 规则兜底。
 - `RESOURCE-004` 认可直接 `close()`、`DataSet` try-with-resources、返回/后续 DataSet 消费，以及词法作用域覆盖声明的 `try (AlgoContext ... = Algo.newContext())`；把上下文创建放在别的方法里不作为静态豁免。
-- `STYLE-015` 检查重复数据库调用。增强 `for` 直接用查询结果遍历时，数据源只在进入循环时求值一次。外面还有循环或 lambda 时仍要检查调用频率。循环体中的查询和保存按实际执行次数复核，区分逐行调用和分批读写。
-- 脚本能识别部分有界主键分页写法。核对严格递增条件、排序、有效页大小和游标推进。若游标直接取本页末行 ID，下页用 `id > cursor`，使用 `>=` 会重复读取末行。

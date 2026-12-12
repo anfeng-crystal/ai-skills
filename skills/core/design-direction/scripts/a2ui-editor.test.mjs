@@ -129,3 +129,76 @@ test('independent versions exchange complete snapshots and export only changed f
   assert.ok(b.undo());
   assert.equal(b.value.items.intro.title, 'A');
 });
+
+test('cancelling a group at the history limit preserves the preceding undo step', () => {
+  const editor = new DraftHistory(base(), { historyLimit: 1 });
+  editor.setText(title, 'First');
+  editor.setText(title, 'Draft', 'input');
+  assert.equal(editor.history.length, 1);
+  editor.setText(title, 'First', 'input');
+  assert.ok(editor.undo());
+  assert.deepEqual(editor.value, base());
+  assert.ok(editor.redo());
+  assert.equal(editor.value.items.intro.title, 'First');
+});
+
+test('a picker returning to short hex restores the exact token and cancels the group', () => {
+  for (const color of ['#aBc', '#ABcD', '#1A2B3C', '#1A2B3C4D']) {
+    const editor = new DraftHistory({ color });
+    assert.ok(editor.setColor(['color'], '#000', 'picker'));
+    assert.ok(editor.setColor(['color'], color, 'picker'));
+    assert.equal(editor.value.color, color);
+    assert.equal(editor.changed, false);
+    assert.equal(editor.history.length, 0);
+  }
+});
+
+test('a cancelled group preserves a full history through rejection, but a new edit evicts normally', () => {
+  let accepted = true;
+  const editor = new DraftHistory(base(), { historyLimit: 2, publish: () => accepted });
+  editor.setText(title, 'One');
+  editor.setText(title, 'Two');
+  editor.setColor(accent, '#f00', 'color');
+  accepted = false;
+  assert.equal(editor.setColor(accent, '#123', 'color'), false);
+  accepted = true;
+  assert.ok(editor.setColor(accent, '#123', 'color'));
+  assert.deepEqual(editor.history.map(x => x.items.intro.title), ['Hello', 'One']);
+  editor.setText(title, 'Three', 'text');
+  editor.setText(title, 'Four', 'next');
+  assert.ok(editor.undo());
+  assert.ok(editor.undo());
+  assert.equal(editor.value.items.intro.title, 'Two');
+  assert.equal(editor.undo(), false);
+  assert.ok(editor.redo());
+  editor.setText(title, 'Five', 'input');
+  editor.setText(title, 'Three', 'input');
+  assert.equal(editor.canRedo, false);
+  assert.equal(editor.history.length, 1);
+});
+
+test('a surface path accepts JSON Pointer escapes and rejects malformed ones before transport', () => {
+  const messages = [];
+  const make = path => createDataModelPublisher({ surfaceId: 'ticket', path, processMessages: batch => messages.push(...batch) });
+  for (const path of ['/', '/draft', '/theme~1dark/~0name', '/a~01b', '/编号 1']) {
+    make(path)({ value: 1 });
+    assert.equal(messages.at(-1).updateDataModel.path, path);
+  }
+  for (const path of ['draft', '/brand~', '/a~2b', '/a~~0']) {
+    assert.throws(() => make(path), TypeError);
+  }
+  assert.equal(messages.length, 5);
+});
+
+test('returning to a short baseline in a later group leaves no false edit and keeps the intermediate color', () => {
+  const editor = new DraftHistory({ accent: '#164' });
+  editor.setColor(['accent'], '#d33', 'first');
+  editor.setColor(['accent'], '#fff', 'second');
+  editor.setColor(['accent'], '#116644', 'second');
+  assert.deepEqual(editor.edits, {});
+  assert.equal(editor.changed, false);
+  assert.ok(editor.undo());
+  assert.equal(editor.value.accent, '#dd3333');
+  assert.ok(editor.redo());
+  assert.equal(editor.value.accent, '#164');
+});

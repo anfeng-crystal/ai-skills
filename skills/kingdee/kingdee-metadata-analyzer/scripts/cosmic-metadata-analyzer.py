@@ -21,7 +21,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
-from db_connection import connect_with_retry
+from db_connection import DriverRequired, connect_with_retry, require_driver, run_cli
 
 
 ZH_LOCALE = "zh_CN"
@@ -310,7 +310,7 @@ def optional_positive_number(value: Any) -> bool:
         return False
 
 
-def validate_config(config_path: Path, require_enabled: bool = False) -> Tuple[Dict[str, Any], List[Issue]]:
+def validate_config(config_path: Path, require_enabled: bool = False, check_driver: bool = True) -> Tuple[Dict[str, Any], List[Issue]]:
     """
     Validate project config and return the parsed JSON plus structured issues.
 
@@ -358,11 +358,12 @@ def validate_config(config_path: Path, require_enabled: bool = False) -> Tuple[D
     if "connectTimeoutSeconds" in database and not optional_positive_number(database.get("connectTimeoutSeconds")):
         add_issue(issues, "ERROR", "metadataAnalyzer.database.connectTimeoutSeconds", "`connectTimeoutSeconds` 必须大于 0。")
 
-    try:
-        import psycopg2  # noqa: F401
-    except ImportError:
-        level = "ERROR" if require_enabled else "WARNING"
-        add_issue(issues, level, "python.psycopg2", "缺少 Python 依赖 `psycopg2`，启用分析前需安装。")
+    if check_driver:
+        try:
+            require_driver()
+        except DriverRequired:
+            level = "ERROR" if require_enabled else "WARNING"
+            add_issue(issues, level, "python.psycopg2", "当前解释器缺少 psycopg2。")
 
     workspace = metadata.get("workspace") if isinstance(metadata.get("workspace"), dict) else {}
     workspace_root = str(workspace.get("projectRoot", "")).strip() or str(root_dir)
@@ -833,11 +834,12 @@ def command_check_config(args: argparse.Namespace) -> int:
 def command_analyze(args: argparse.Namespace) -> int:
     """Collect plugin inventory and source evidence for one entity."""
     config_path = Path(args.config).expanduser().resolve()
-    config, issues = validate_config(config_path, require_enabled=True)
+    config, issues = validate_config(config_path, require_enabled=True, check_driver=False)
     if has_errors(issues):
         print_issues(issues)
         return 1
 
+    require_driver()
     workspace_root, jar_paths, _output_dir, decompiler_enabled, cfr_path = resolved_metadata_paths(config, config_path)
     output_dir, output_warnings = resolve_analyzer_output_root(
         config,
@@ -918,4 +920,4 @@ def main(argv: Optional[List[str]] = None) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(run_cli(main))

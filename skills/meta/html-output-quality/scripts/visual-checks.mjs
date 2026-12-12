@@ -1,18 +1,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { browserLaunchOptions } from './browser-options.mjs';
 import { smokeTestInteraction } from './interaction-checks.mjs';
+
+export { browserLaunchOptions };
 
 const SKILLS_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..');
 const finding = (findings, level, code, message, detail = null) => findings.push({ level, code, message, detail });
-
-export function browserLaunchOptions(args = {}, env = process.env) {
-  const explicit = args.browserPath || args.browserChannel;
-  const executablePath = explicit ? args.browserPath : env.HTML_QUALITY_BROWSER_PATH || env.WEB_ACCESS_BROWSER_PATH;
-  const channel = explicit ? args.browserChannel : env.HTML_QUALITY_BROWSER_CHANNEL;
-  if (executablePath && channel) throw new Error('浏览器路径和 channel 不能同时配置');
-  return { headless: true, ...(executablePath ? { executablePath } : {}), ...(channel ? { channel } : {}) };
-}
 
 async function closeResource(resource, findings, code) {
   if (!resource) return;
@@ -44,6 +39,7 @@ export async function runVisualChecks(args, findings) {
     for (const viewport of viewports) {
       let context;
       let phase = 'context';
+      let pageErrors = 0;
       try {
         context = await browser.newContext({ offline: true, serviceWorkers: 'block' });
         await context.route('**/*', async (route) => {
@@ -58,6 +54,8 @@ export async function runVisualChecks(args, findings) {
           });
         }
         const page = await context.newPage();
+        // Error messages and stacks may contain report data. Keep only a count.
+        page.on('pageerror', () => { pageErrors += 1; });
         await page.setViewportSize({ width: viewport.width, height: viewport.height });
         phase = 'navigation';
         await page.goto(pathToFileURL(args.html).href, { waitUntil: 'networkidle', timeout: 15000 });
@@ -69,7 +67,8 @@ export async function runVisualChecks(args, findings) {
             .filter((item) => !item.disabled && item.getClientRects().length && getComputedStyle(item).visibility === 'visible');
           return {
             bodyTextLength: document.body?.innerText.trim().length || 0,
-            mainVisible: Boolean(rect && rect.width > 20 && rect.height > 20),
+            mainVisible: Boolean(rect && rect.width > 20 && rect.height > 20 &&
+              main.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })),
             scrollWidth: document.documentElement.scrollWidth,
             clientWidth: document.documentElement.clientWidth,
             interactiveCount: focusable.length,
@@ -96,6 +95,7 @@ export async function runVisualChecks(args, findings) {
         const code = phase === 'interaction' ? 'interaction_smoke_failed' : 'visual_check_failed';
         finding(findings, 'Warning', `${viewport.name}_${code}`, `${viewport.name} 视口检查未完成，已保留完成的截图`, { phase, error: error.name });
       } finally {
+        if (pageErrors) finding(findings, 'High', `${viewport.name}_page_error`, `${viewport.name} 视口出现未捕获的脚本异常`, { count: pageErrors });
         await closeResource(context, findings, `${viewport.name}_context_close_failed`);
       }
     }

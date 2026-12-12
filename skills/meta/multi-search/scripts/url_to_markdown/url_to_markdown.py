@@ -17,30 +17,22 @@ import os
 import sys
 import json
 import argparse
-import subprocess
 from datetime import datetime
 from pathlib import Path
 from typing import Optional, Dict, Any, List, Tuple
 from urllib.parse import urlparse
 
-import requests
-from dotenv import load_dotenv
-
 # 版本信息
 __version__ = "2.0.0"
 __author__ = "Claude"
 
-# 加载环境变量
-script_dir = os.path.dirname(os.path.abspath(__file__))
-skill_root = os.path.dirname(os.path.dirname(script_dir))
-load_dotenv(os.path.join(skill_root, ".env"))
-
 # Jina Reader API 基础 URL
 JINA_READER_BASE_URL = "https://r.jina.ai"
 
-# Defuddle CLI 路径
-DEFUDDLE_ROOT = Path(__file__).parent / "engines" / "defuddle-node"
-DEFUDDLE_CLI = DEFUDDLE_ROOT / "dist" / "cli.js"
+if __package__:
+    from .engines.defuddle_engine import DefuddleEngine
+else:
+    from engines.defuddle_engine import DefuddleEngine
 
 
 class UrlToMarkdown:
@@ -113,8 +105,13 @@ class UrlToMarkdown:
         timeout: int,
     ) -> Dict[str, Any]:
         """使用 Jina AI 获取 URL 对应的 Markdown 内容"""
-        headers = self._build_jina_headers(extra_headers)
+        import requests
+        if not self.api_key:
+            from dotenv import load_dotenv
+            load_dotenv(Path(__file__).resolve().parents[2] / ".env")
+            self.api_key = os.getenv("JINA_API_KEY", "")
 
+        headers = self._build_jina_headers(extra_headers)
         response = requests.get(
             f"{self.base_url}/{url}",
             headers=headers,
@@ -160,74 +157,7 @@ class UrlToMarkdown:
         timeout: int,
     ) -> Dict[str, Any]:
         """使用 Defuddle 获取 URL 对应的 Markdown 内容"""
-        if not DEFUDDLE_CLI.exists():
-            raise RuntimeError(
-                f"Defuddle CLI not found at {DEFUDDLE_CLI}. "
-                "Please ensure Defuddle is properly installed."
-            )
-
-        cmd = ["node", str(DEFUDDLE_CLI), "parse", url]
-        cmd.append("--markdown")
-        if return_json:
-            cmd.append("--json")
-
-        result = subprocess.run(
-            cmd,
-            capture_output=True,
-            text=True,
-            timeout=timeout,
-        )
-
-        if result.returncode != 0:
-            error_msg = result.stderr.strip() or f"Exit code: {result.returncode}"
-            raise RuntimeError(f"Defuddle failed: {error_msg}")
-
-        if return_json:
-            try:
-                data = json.loads(result.stdout)
-                return {
-                    "url": url,
-                    "title": data.get("title", ""),
-                    "content": data.get("content", ""),
-                    "description": data.get("description", ""),
-                    "domain": data.get("domain", ""),
-                    "favicon": data.get("favicon", ""),
-                    "image": data.get("image", ""),
-                    "author": data.get("author", ""),
-                    "published": data.get("published", ""),
-                    "meta_tags": data.get("metaTags", []),
-                    "markdown": data.get("content", ""),
-                }
-            except json.JSONDecodeError as e:
-                raise RuntimeError(f"Failed to parse JSON output: {e}")
-        else:
-            # Markdown 输出 - 同时也获取 JSON 来提取元数据
-            cmd_with_json = ["node", str(DEFUDDLE_CLI), "parse", url, "--json"]
-            json_result = subprocess.run(
-                cmd_with_json,
-                capture_output=True,
-                text=True,
-                timeout=timeout,
-            )
-
-            metadata = {}
-            if json_result.returncode == 0:
-                try:
-                    metadata = json.loads(json_result.stdout)
-                except json.JSONDecodeError:
-                    pass
-
-            content = result.stdout.strip()
-            title = metadata.get("title", "")
-
-            return {
-                "url": url,
-                "title": title,
-                "content": content,
-                "markdown": content,
-                "description": metadata.get("description", ""),
-                "domain": metadata.get("domain", ""),
-            }
+        return DefuddleEngine(timeout=timeout).fetch(url, markdown=True, json_output=return_json)
 
     def fetch(
         self,
@@ -471,9 +401,6 @@ def main():
         if not args.json:
             print(f"\n[使用引擎：{result.get('_engine_used', 'unknown')}]", file=sys.stderr)
 
-    except requests.exceptions.RequestException as e:
-        print(f"网络错误：{e}", file=sys.stderr)
-        sys.exit(1)
     except Exception as e:
         print(f"错误：{e}", file=sys.stderr)
         sys.exit(1)

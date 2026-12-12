@@ -1,6 +1,6 @@
 # Playwright CLI Reference
 
-Use this complete Node wrapper entry on Windows, macOS, and Linux. It uses the installed CLI first and only uses `npx` when no local executable exists. A command failure is returned without replaying the action through a second backend:
+从任务目录调用脚本绝对路径。`<active-root>` 代表包含 `scripts/npm-deps.mjs` 和 `skills/` 的仓库根目录。独立安装时使用实际 Skill 目录中的脚本。
 
 ```bash
 node <active-root>/scripts/npm-deps.mjs check
@@ -9,7 +9,13 @@ node <active-root>/skills/automation/playwright/scripts/playwright_cli.mjs open 
 node <active-root>/skills/automation/playwright/scripts/playwright_cli.mjs snapshot
 ```
 
-User-scoped skills usually install under the host skills directory such as `.codex/skills`; prefer `AI_SKILLS_HOME` or `<active-root>` when calling the source tree directly.
+包装器优先使用本地 CLI，缺入口时用 npx 获取指定版本。命令执行失败后不会改用另一个入口重放。仓库缺包时运行 `node <active-root>/scripts/npm-deps.mjs install`，然后复查 `--help`。只有所选浏览器缺件时才安装对应组件。例如使用无头 Chromium 时运行以下命令，随后继续原任务。
+
+```bash
+node <active-root>/skills/automation/playwright/scripts/playwright_cli.mjs install-browser chromium --only-shell
+```
+
+安装浏览器时无需传会话参数。浏览器选择与配置见[工作流](workflows.md)。
 
 Optional cross-platform helpers (functions, not shell aliases):
 
@@ -23,13 +29,21 @@ function pwcli { node "<active-root>\skills\automation\playwright\scripts\playwr
 pwcli open https://example.com
 ```
 
-Replace `<active-root>` with the active skill root. The Node wrapper already handles `npx.cmd` on Windows; the helper is optional.
+Replace `<active-root>` before running the helper. The Node wrapper handles `npx.cmd` on Windows.
+
+## 操作结果
+
+`--check` 是包装器的首个参数，适用于返回 JSON 的页面命令。它保留原始 JSON，CLI 退出 0 但返回 `isError: true` 或响应无法解析时返回 1。原有非零退出码保持不变。不要与 `--raw` 或浏览器安装混用。默认模式保留上游退出行为。业务是否生效仍需核对页面或请求。
+
+```bash
+pwcli --check --session research snapshot
+pwcli --check --session research requests
+```
 
 ## Core
 
 ```bash
 pwcli open https://example.com
-pwcli close
 pwcli snapshot
 pwcli click e3
 pwcli dblclick e7
@@ -48,6 +62,7 @@ pwcli dialog-accept
 pwcli dialog-accept "confirmation text"
 pwcli dialog-dismiss
 pwcli resize 1920 1080
+pwcli close
 ```
 
 Use the Playwright CLI subcommand `pwcli find`, not the operating-system `find` command:
@@ -131,8 +146,8 @@ pwcli --session research snapshot
 ```bash
 pwcli console
 pwcli console warning
-pwcli network
-pwcli run-code "await page.waitForTimeout(1000)"
+pwcli requests
+pwcli run-code "async page => page.waitForTimeout(1000)"
 pwcli tracing-start
 pwcli tracing-stop
 ```
@@ -140,7 +155,7 @@ pwcli tracing-stop
 Wait for an element with the current CLI's `run-code` command:
 
 ```bash
-pwcli run-code "await page.locator('[data-testid=results]').waitFor({ state: 'visible', timeout: 10000 })"
+pwcli run-code "async page => page.locator('[data-testid=results]').waitFor({ state: 'visible', timeout: 10000 })"
 pwcli snapshot
 ```
 

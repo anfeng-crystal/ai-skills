@@ -401,6 +401,8 @@ def cmd_create_plugin(args: argparse.Namespace) -> None:
 def cmd_inspect(args: argparse.Namespace) -> None:
     project = Path(args.project).expanduser().resolve()
     info = detect_project(project)
+    if info.get("res_url"):
+        info["res_url"] = "[redacted]"
     cosmic_home = Path(info["cosmic_home"]).expanduser() if info.get("cosmic_home") else None
     if cosmic_home:
         info["has_libs"] = "true" if (cosmic_home / "mservice-cosmic" / "lib").exists() else "false"

@@ -90,7 +90,7 @@ test("standalone help and keyless dry-run remain offline", async (t) => {
 
 test("invalid numeric count and missing credentials preserve failure exits", async (t) => {
   const run = await fixture(t);
-  for (const value of ["-1", "0", "NaN"]) {
+  for (const value of ["-1", "0", "NaN", "1.5", "9007199254740992"]) {
     const result = await run(["fixture", "--count", value]);
     assert.equal(result.status, 1);
     assert.match(result.stderr, /--count must be a positive number/);
@@ -99,4 +99,24 @@ test("invalid numeric count and missing credentials preserve failure exits", asy
   const missing = await run(["fixture"], { BRAVE_SEARCH_API_KEY: "" });
   assert.equal(missing.status, 2);
   assert.deepEqual(missing.calls, []);
+});
+
+test("whitespace-only Brave queries never send requests", async (t) => {
+  const run = await fixture(t);
+  const result = await run(["  ", "--json"]);
+  assert.equal(result.status, 1, result.stderr);
+  assert.deepEqual(result.calls, []);
+});
+
+test("a Brave HTTP error keeps its status without echoing the response body", async (t) => {
+  const base = await fs.mkdtemp(path.join(os.tmpdir(), "brave-error-"));
+  t.after(() => fs.rm(base, { recursive: true, force: true }));
+  const preload = path.join(base, "response.mjs");
+  await fs.writeFile(preload, 'globalThis.fetch = async () => new Response("echoed-secret", { status: 429 });');
+  const result = spawnSync(process.execPath, ["--import", preload, script, "query", "--json"], {
+    encoding: "utf8", env: { ...process.env, BRAVE_SEARCH_API_KEY: fakeKey, BRAVE_SEARCH_API_ENDPOINT: endpoint },
+  });
+  assert.equal(result.status, 4, result.stderr);
+  assert.match(result.stderr, /HTTP 429/);
+  assert.doesNotMatch(result.stdout + result.stderr, /echoed-secret|synthetic-key-never-real/);
 });

@@ -7,6 +7,7 @@ No API Key Search Engine Base Class
 import os
 import sys
 from pathlib import Path
+from urllib.parse import urlsplit
 from abc import ABC, abstractmethod
 from typing import Dict, Any, List, Optional
 
@@ -79,8 +80,15 @@ class BaseNoApiKeySearchEngine(ABC):
         try:
             response = self.session.get(search_url, timeout=timeout)
             response.raise_for_status()
+            if self.ENGINE_NAME == "bing_int" and urlsplit(response.url).hostname == "cn.bing.com":
+                raise ValueError("请求转至必应中国站，未取得国际站结果。可显式选择 bing_cn_direct。")
+            if not response.content.strip():
+                raise ValueError("必应返回空页面")
 
-            tree = html.fromstring(response.content)
+            # 必应的 HTML 可能没有 meta charset，直接交给 lxml 会按单字节编码解读中文。
+            content_type = response.headers.get("Content-Type", "").lower()
+            encoding = response.encoding if "charset" in content_type else None
+            tree = html.fromstring(response.content, parser=html.HTMLParser(encoding=encoding or "utf-8"))
             results = self.parse_results(tree)
 
             return results[:max_results]

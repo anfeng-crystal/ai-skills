@@ -10,5 +10,9 @@
   {"query": "优化一下这个 skill 的描述", "should_trigger": false},
   {"query": "review 一下 skill 的代码质量", "should_trigger": false},
   {"query": "帮我实现一个 skill 管理功能", "should_trigger": false},
-  {"query": "帮我查一下这个 API 的用法", "should_trigger": false}
+  {"query": "帮我查一下这个 API 的用法", "should_trigger": false},
+  {"query": "按 targetDirs 把本地目录加入统一源，只同步到 WorkBuddy", "should_trigger": true},
+  {"query": "只解除 Trae 的托管链接，保留原来的源目录", "should_trigger": true},
+  {"query": "只列出可以从 Codex curated 安装的 Skill", "should_trigger": false},
+  {"query": "直接把 GitHub 上的 Skill 下载到 Codex，不接统一源", "should_trigger": false}
 ]

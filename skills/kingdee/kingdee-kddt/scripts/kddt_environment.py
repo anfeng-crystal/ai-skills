@@ -4,17 +4,20 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 from typing import Any
 
-from kddt_common import (detect_project, fail, load_job, md5_file, normalize_url,
+from kddt_common import (KddtError, detect_project, fail, load_job, md5_file, normalize_url,
                          now_id, now_text, save_job, sha256_file)
-from kddt_resources import apply_job, rollback_backup
+from kddt_resources import apply_job, file_lock, rollback_backup
 
 
 def http_get(url: str, timeout: int = 20) -> bytes:
@@ -37,11 +40,13 @@ def job_path(cosmic_home: Path, job_id: str) -> Path:
     return job_root(cosmic_home) / job_id / "job.json"
 
 
-def latest_job_file(cosmic_home: Path) -> Path:
+def latest_job_file(cosmic_home: Path, *, unique: bool = False) -> Path:
     root = job_root(cosmic_home)
     candidates = sorted(root.glob("*/job.json"), key=lambda p: p.stat().st_mtime, reverse=True)
     if not candidates:
         fail(f"no jobs found under {root}")
+    if unique and len(candidates) > 1:
+        fail("multiple jobs; select the reviewed job with --job-id or --job-file")
     return candidates[0]
 
 
@@ -65,20 +70,60 @@ def resolve_res_url(args: argparse.Namespace, project: Path | None = None) -> st
     return normalize_url(value)
 
 
+def checked_job(path: Path, home: Path | None = None) -> dict[str, Any]:
+    path = path.resolve()
+    home = home or path.parent.parent.parent
+    if path.parent.parent != job_root(home) or path.name != "job.json":
+        fail("job is outside the selected COSMIC_HOME")
+    job = load_job(path)
+    if (job.get("job_id") != path.parent.name or job.get("cosmic_home") != str(home)
+            or job.get("job_dir") != str(path.parent) or job.get("job_file") != str(path)):
+        fail("job paths do not match the selected staging job")
+    return job
+
+
+def validate_item(item: dict[str, Any]) -> None:
+    name = item.get("name")
+    if (not isinstance(name, str) or name in ("", ".", "..") or re.search(r"[\\/:\x00]", name)
+            or item.get("type") not in {"web", "biz", "bos", "trd", "cus", "package"}):
+        fail("invalid resource filename or type")
+    digest = item.get("md5", "")
+    if not isinstance(digest, str) or (digest and not re.fullmatch(r"[a-fA-F0-9]{32}", digest)):
+        fail("invalid resource MD5")
+
+
+def _manifest_directory(base: str, path: str) -> str:
+    """MC supplies origin-relative HTTP paths. Local feeds stay under their root."""
+    if not isinstance(path, str):
+        fail("invalid resource path")
+    decoded = urllib.parse.unquote(path)
+    if (decoded.startswith("//") or ".." in decoded.split("/")
+            or re.search(r"[\\:?#%\x00-\x1f]", decoded)):
+        fail("invalid resource path")
+    origin = urllib.parse.urlsplit(base)
+    if path.startswith("/") and origin.scheme in {"http", "https"}:
+        base = origin._replace(path="", query="", fragment="").geturl()
+    return url_join(base, urllib.parse.quote(decoded, safe="/-._~"))
+
+
 def parse_update_json(base_url: str, data: bytes) -> list[dict[str, Any]]:
     payload = json.loads(data.decode("utf-8"))
     items: list[dict[str, Any]] = []
     webapp = payload.get("webapp") or {}
-    web_path = webapp.get("path") or ""
+    web_path = _manifest_directory(base_url, webapp.get("path") or "")
     for name, md5 in (webapp.get("files") or {}).items():
-        items.append({"name": name, "type": "web", "target": "static", "md5": md5, "url": url_join(base_url, web_path, name)})
+        items.append({"name": name, "type": "web", "target": "static", "md5": md5,
+                      "url": url_join(web_path, urllib.parse.quote(name))})
     appstore = payload.get("appstore") or {}
-    app_path = appstore.get("path") or ""
+    app_path = _manifest_directory(base_url, appstore.get("path") or "")
     for lib_type in ("biz", "bos", "trd", "cus"):
         for name, md5 in (appstore.get(lib_type) or {}).items():
-            items.append({"name": name, "type": lib_type, "target": f"lib/{lib_type}", "md5": md5, "url": url_join(base_url, app_path, lib_type, name)})
+            items.append({"name": name, "type": lib_type, "target": f"lib/{lib_type}", "md5": md5,
+                          "url": url_join(app_path, lib_type, urllib.parse.quote(name))})
     if not items:
-        fail("update.json contains no downloadable zip items")
+        fail("update.json contains no downloadable items")
+    for item in items:
+        validate_item(item)
     return items
 
 
@@ -95,16 +140,19 @@ def prepare_manifest(job: dict[str, Any]) -> None:
     base_url = normalize_url(job["res_url"])
     try:
         data = http_get(url_join(base_url, "update.json"))
-        job["manifest_type"] = "update.json"
-        job["items"] = parse_update_json(base_url, data)
-    except Exception as json_error:
-        try:
-            job["remote_update_md5"] = http_get(url_join(base_url, "update.md5")).decode("utf-8", errors="replace").strip()
-        except Exception:
-            job["remote_update_md5"] = ""
-        job["manifest_type"] = "update.md5"
-        job["manifest_warning"] = str(json_error)
-        job["items"] = parse_update_md5(base_url)
+    except urllib.error.URLError as exc:
+        # Only an unavailable endpoint justifies the weaker package-level format.
+        if getattr(exc, "code", None) not in (403, 404) and not isinstance(exc.reason, FileNotFoundError):
+            raise
+        if isinstance(exc, urllib.error.HTTPError):
+            exc.close()
+        marker = http_get(url_join(base_url, "update.md5")).decode("utf-8").strip()
+        if not marker:
+            fail("empty update.md5")
+        job.update(manifest_type="update.md5", remote_update_md5=marker,
+                   manifest_warning="update.json unavailable", items=parse_update_md5(base_url))
+    else:
+        job.update(manifest_type="update.json", items=parse_update_json(base_url, data))
 
 
 def download_with_resume(url: str, dest: Path, expected_md5: str = "", timeout: int = 60) -> None:
@@ -119,74 +167,130 @@ def download_with_resume(url: str, dest: Path, expected_md5: str = "", timeout: 
     request = urllib.request.Request(url, headers=headers)
     try:
         with urllib.request.urlopen(request, timeout=timeout) as response:
-            status = response.getcode()
-            mode = "ab" if existing and status == 206 else "wb"
-            with part.open(mode) as out:
-                while True:
-                    chunk = response.read(1024 * 1024)
-                    if not chunk:
-                        break
-                    out.write(chunk)
+            offset = 0
+            total = None
+            if response.getcode() == 206:
+                match = re.fullmatch(r"bytes (\d+)-(\d+)/(\d+)", response.headers.get("Content-Range", ""))
+                if not match or int(match[1]) != existing or int(match[2]) + 1 != int(match[3]):
+                    fail("unexpected download range; partial file was not extended")
+                offset, total = existing, int(match[3])
+            length = response.headers.get("Content-Length")
+            with part.open("ab" if offset else "wb") as out:
+                shutil.copyfileobj(response, out, length=1024 * 1024)
+            size = part.stat().st_size
+            if (not size or (length is not None and size != offset + int(length))
+                    or (total is not None and size != total)):
+                fail("incomplete download; inspect partial file before resume")
     except urllib.error.HTTPError as exc:
-        if exc.code == 416 and expected_md5 and part.exists():
-            part.replace(dest)
-        else:
+        exc.close()
+        if exc.code != 416 or not expected_md5 or not part.exists():
             raise
-    if part.exists():
-        part.replace(dest)
-    if expected_md5 and md5_file(dest).lower() != expected_md5.lower():
-        dest.unlink(missing_ok=True)
-        fail(f"md5 mismatch after download: {dest.name}")
+    if expected_md5 and md5_file(part).lower() != expected_md5.lower():
+        part.replace(dest.with_name(dest.name + ".mismatch"))
+        fail("md5 mismatch after download; inspect .mismatch before retrying")
+    part.replace(dest)
+
+
+def _checkpoint(job: dict[str, Any]) -> bool:
+    # Serialize just the manifest write with cancel, never the network transfer.
+    path = Path(job["job_file"])
+    with file_lock(path.with_name(".state.lock"), wait=True):
+        if load_job(path).get("cancel_requested"):
+            job.update(cancel_requested=True, status="canceled", phase="canceled")
+        save_job(job)
+        return job["status"] != "canceled"
+
+
+def _stage_item(job: dict[str, Any], item: dict[str, Any]) -> None:
+    validate_item(item)
+    cache = Path(job["cosmic_home"]) / ".kddt-cache"
+    stage = Path(job["job_dir"]) / "downloads" / item["type"]
+    # A URL alone cannot identify a legacy package across separate updates.
+    key = item["url"] + ("#" + job["job_id"] if not item.get("md5") else "")
+    cache_file = cache / (hashlib.sha256(key.encode()).hexdigest()[:16] + "-" + item["name"])
+    staged = stage / item["name"]
+    part = cache_file.with_name(cache_file.name + ".part")
+    if any(p.resolve() != p for p in (cache_file, part, staged)):
+        fail("download paths must not traverse symlinks")
+    cache.mkdir(exist_ok=True)
+    stage.mkdir(parents=True, exist_ok=True)
+    with file_lock(cache_file.with_name(cache_file.name + ".lock")):
+        download_with_resume(item["url"], cache_file, item.get("md5", ""))
+        shutil.copy2(cache_file, staged)
+    item.update(cache_path=str(cache_file), staged_path=str(staged), sha256=sha256_file(staged),
+                status="downloaded")
 
 
 def worker_run(job_file: Path) -> None:
-    job = load_job(job_file)
-    try:
-        job["status"] = "running"
-        job["phase"] = "manifest"
-        save_job(job)
-        if not job.get("items"):
-            prepare_manifest(job)
-            save_job(job)
-        cache = Path(job["cosmic_home"]) / ".kddt-cache"
-        stage_downloads = Path(job["job_dir"]) / "downloads"
-        for item in job["items"]:
-            if job.get("cancel_requested"):
-                job["status"] = "canceled"
-                job["phase"] = "canceled"
-                save_job(job)
+    job_file = job_file.resolve()
+    checked_job(job_file)
+    with file_lock(job_file.with_name(".worker.lock")):
+        job = checked_job(job_file)
+        if job.get("status") != "pending" or job.get("backup_dir"):
+            fail("job is not pending; check status before continuing")
+        try:
+            job.pop("error", None)
+            job.update(status="running", phase="manifest")
+            if not _checkpoint(job):
                 return
-            item["status"] = "downloading"
-            job["phase"] = f"download:{item['name']}"
-            save_job(job)
-            cache_name = hashlib.sha256(item["url"].encode("utf-8")).hexdigest()[:16] + "-" + item["name"]
-            cache_file = cache / cache_name
-            download_with_resume(item["url"], cache_file, item.get("md5", ""))
-            staged_file = stage_downloads / item["type"] / item["name"]
-            staged_file.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(cache_file, staged_file)
-            item["cache_path"] = str(cache_file)
-            item["staged_path"] = str(staged_file)
-            item["sha256"] = sha256_file(staged_file)
-            item["status"] = "downloaded"
-            save_job(job)
-        job["status"] = "completed"
-        job["phase"] = "ready_to_apply"
+            if not job.get("items"):
+                prepare_manifest(job)
+            for item in job["items"]:
+                item["status"] = "downloading"
+                job["phase"] = f"download:{item['name']}"
+                if not _checkpoint(job):
+                    return
+                _stage_item(job, item)
+                if not _checkpoint(job):
+                    return
+            job.update(status="completed", phase="ready_to_apply")
+            _checkpoint(job)
+        except Exception as exc:
+            # Do not persist HTTP exception bodies, signed URLs or private paths.
+            message = str(exc) if isinstance(exc, KddtError) else type(exc).__name__
+            if isinstance(exc, urllib.error.HTTPError):
+                exc.close()
+                message = f"HTTP {exc.code}"
+            job.update(status="failed", error=message)
+            _checkpoint(job)
+            raise KddtError(message) from exc
+
+
+def prepare_resume(path: Path) -> dict[str, Any]:
+    with file_lock(path.with_name(".worker.lock")), file_lock(path.with_name(".state.lock"), wait=True):
+        job = checked_job(path)
+        if (job.get("status") not in {"pending", "running", "failed", "canceled"}
+                or job.get("backup_dir") or job.get("phase") in {"applying", "applied", "apply_failed"}):
+            fail("only interrupted downloads can resume; reconcile resources and backup first")
+        job.update(cancel_requested=False, status="pending", phase="resuming")
+        job.pop("error", None)
         save_job(job)
-    except Exception as exc:
-        job["status"] = "failed"
-        job["error"] = str(exc)
-        save_job(job)
-        raise
+        return job
+
+
+def public_status(job: dict[str, Any]) -> dict[str, Any]:
+    # A private job file needs its original source for resume. Console output does not.
+    result = dict(job)
+    for key in ("res_url", "remote_update_md5"):
+        if result.get(key):
+            result[key] = "[redacted]"
+    for key in ("manifest_warning", "error"):
+        if result.get(key):
+            result[key] = re.sub(r"(?i)\b(?:https?|file)://\S+", "[redacted]", result[key])
+    result["items"] = [dict(item, url="[redacted]") if "url" in item else item for item in job["items"]]
+    return result
 
 
 def create_job(args: argparse.Namespace) -> dict[str, Any]:
     project = Path(args.project).expanduser().resolve() if args.project else None
     cosmic_home = resolve_cosmic_home(args, project)
     res_url = resolve_res_url(args, project)
-    job_id = now_id()
-    jdir = job_root(cosmic_home) / job_id
-    jdir.mkdir(parents=True, exist_ok=True)
+    root = job_root(cosmic_home)
+    if root.is_symlink():
+        fail("staging root must not be a symlink")
+    root.mkdir(parents=True, exist_ok=True)
+    jdir = Path(tempfile.mkdtemp(prefix=now_id() + "-", dir=root))
+    job_id = jdir.name
     job = {
         "job_id": job_id,
         "status": "pending",
@@ -206,19 +310,27 @@ def create_job(args: argparse.Namespace) -> dict[str, Any]:
 
 def spawn_worker(job: dict[str, Any]) -> None:
     log_path = Path(job["job_dir"]) / "worker.log"
+    if log_path.is_symlink():
+        fail("worker log must not be a symlink")
+    with file_lock(log_path.with_name(".state.lock"), wait=True):
+        current = checked_job(Path(job["job_file"]))
+        current["worker_log"] = str(log_path)
+        save_job(current)
     with log_path.open("ab") as log:
         subprocess.Popen([sys.executable, str(Path(__file__).with_name("kddt_devtools.py")), "update-env", "_worker", "--job-file", job["job_file"]], stdout=log, stderr=log)
-    job["worker_log"] = str(log_path)
-    save_job(job)
 
 
 def cmd_update_env(args: argparse.Namespace) -> None:
     action = args.env_action
+    if args.backup and (action != "rollback" or args.job_id or args.job_file):
+        fail("--backup selects a rollback by itself")
     if action == "start":
         job = create_job(args)
         if args.foreground:
             worker_run(Path(job["job_file"]))
             job = load_job(Path(job["job_file"]))
+            if job["status"] == "canceled":
+                fail("download canceled; check status before resuming")
         else:
             spawn_worker(job)
         print(json.dumps({"ok": True, "job_id": job["job_id"], "job_file": job["job_file"], "status": job["status"]}, ensure_ascii=False, indent=2))
@@ -233,32 +345,40 @@ def cmd_update_env(args: argparse.Namespace) -> None:
             fail("backup is outside the selected COSMIC_HOME")
         rollback_backup(backup)
         return
-    jf = Path(args.job_file) if args.job_file else (job_path(cosmic_home, args.job_id) if args.job_id else latest_job_file(cosmic_home))
+    if args.job_file and args.job_id:
+        fail("choose only one of --job-file and --job-id")
+    if args.job_file:
+        jf = Path(args.job_file)
+    elif args.job_id:
+        jf = job_path(cosmic_home, args.job_id)
+    else:
+        jf = latest_job_file(cosmic_home, unique=action != "status")
+    jf = jf.expanduser().resolve()
+    job = checked_job(jf, cosmic_home)
     if action == "status":
-        print(json.dumps(load_job(jf), ensure_ascii=False, indent=2))
+        print(json.dumps(public_status(job), ensure_ascii=False, indent=2))
     elif action == "resume":
-        job = load_job(jf)
-        job["cancel_requested"] = False
-        job["status"] = "pending"
-        save_job(job)
+        job = prepare_resume(jf)
         if args.foreground:
             worker_run(jf)
+            if load_job(jf)["status"] == "canceled":
+                fail("download canceled; check status before resuming")
         else:
             spawn_worker(job)
-        print(json.dumps({"ok": True, "job_id": job["job_id"], "job_file": str(jf)}, ensure_ascii=False, indent=2))
+        print(json.dumps({"ok": True, "job_id": job["job_id"], "job_file": str(jf),
+                          "status": load_job(jf)["status"]}, ensure_ascii=False, indent=2))
     elif action == "cancel":
-        job = load_job(jf)
-        job["cancel_requested"] = True
-        save_job(job)
+        with file_lock(jf.with_name(".state.lock"), wait=True):
+            job = checked_job(jf, cosmic_home)
+            if job.get("status") not in {"pending", "running"}:
+                fail("only pending or running downloads can be canceled")
+            job["cancel_requested"] = True
+            save_job(job)
         print(json.dumps({"ok": True, "job_id": job["job_id"], "status": "cancel_requested"}, ensure_ascii=False, indent=2))
     elif action == "apply":
-        if cosmic_home / ".kddt-staging" not in jf.resolve().parents:
-            fail("job is outside the selected COSMIC_HOME")
         apply_job(jf)
     elif action == "rollback":
-        if cosmic_home / ".kddt-staging" not in jf.resolve().parents:
-            fail("job is outside the selected COSMIC_HOME")
-        backup = load_job(jf).get("backup_dir")
+        backup = job.get("backup_dir")
         if not backup:
             fail("no backup_dir on job; pass --backup")
         backup_dir = Path(backup).expanduser().resolve()

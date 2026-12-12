@@ -5,7 +5,7 @@
 # GitHub 搜索
 GITHUB_TOKEN=your_github_token_here
 
-# TikHub API (小红书、抖音、Bilibili、Twitter)
+# TikHub API（小红书、抖音、Bilibili、Twitter、微博、知乎）
 TIKHUB_TOKEN=your_tikhub_token_here
 
 # Google Custom Search
@@ -35,16 +35,8 @@ SERPAPI_API_KEY_2=your_serpapi_key_2_here
 # YouTube Data API
 YOUTUBE_API_KEY=your_youtube_api_key_here
 
-# 微博搜索
-WEIBO_USER_ID=1669879400
-WEIBO_COOKIE=your_weibo_cookie_here
-WEIBO_FILTER=0
-WEIBO_SINCE_DATE=2025-01-01
-WEIBO_END_DATE=now
-WEIBO_LIMIT=10
-
-# 知乎搜索
-ZHIHU_COOKIE=your_zhihu_cookie_here
+# 微博可选的默认时间范围。单次查询可用 --param timescope=... 覆盖。
+TIKHUB_TIMESCOPE=
 
 # ============================================
 # 通用搜索引擎（无需 API 密钥）
@@ -64,6 +56,8 @@ BING_PROXY=
 
 # Wikipedia 搜索（可选代理）
 WIKIPEDIA_PROXY=
+# 仅填写允许随 Wikimedia User-Agent 发送的公开项目网址或联系邮箱
+WIKIPEDIA_CONTACT=
 
 # Anna's Archive 书籍搜索（可选代理）
 ANNASARCHIVE_PROXY=

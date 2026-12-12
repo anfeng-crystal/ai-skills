@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import tempfile
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -138,4 +139,14 @@ def load_job(path: Path) -> dict[str, Any]:
 
 def save_job(job: dict[str, Any]) -> None:
     job["updated_at"] = now_text()
-    save_json(Path(job["job_file"]), job)
+    # Readers (status, cancel and the worker) must never see truncated JSON.
+    path = Path(job["job_file"])
+    stream = tempfile.NamedTemporaryFile(dir=path.parent, mode="w", encoding="utf-8", delete=False)
+    temporary = Path(stream.name)
+    try:
+        with stream:
+            json.dump(job, stream, ensure_ascii=False, indent=2)
+            stream.write("\n")
+        temporary.replace(path)
+    finally:
+        temporary.unlink(missing_ok=True)

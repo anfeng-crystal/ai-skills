@@ -7,6 +7,7 @@ No API Key Search Engine Base Class
 import os
 import sys
 from pathlib import Path
+from urllib.parse import urlsplit
 from abc import ABC, abstractmethod
 from typing import Dict, Any, List, Optional
 
@@ -79,6 +80,8 @@ class BaseNoApiKeySearchEngine(ABC):
         try:
             response = self.session.get(search_url, timeout=timeout)
             response.raise_for_status()
+            if urlsplit(response.url).path.startswith("/antispider/"):
+                raise ValueError("搜狗返回访问验证页，已停止请求")
 
             tree = html.fromstring(response.content)
             results = self.parse_results(tree)

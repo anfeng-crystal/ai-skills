@@ -4,10 +4,9 @@
 
 使用 Python 3.10 或更新版本。下文的脚本路径相对本 Skill，业务文件路径相对命令的工作目录。
 
-在自己的虚拟环境中安装依赖并查看帮助。
+可直接查看帮助。平台和菜单命令优先使用当前 Python 环境，首次缺包时按 `scripts/kingdee_dev/requirements.txt` 中的版本范围，用 pip 将所需依赖安装到用户缓存并继续当前命令。可用 `KINGDEE_TESTING_CACHE_DIR` 指定缓存目录。离线环境可在已有虚拟环境中预装依赖，或配置 pip 的本地包源。
 
 ```sh
-python -m pip install -r scripts/kingdee_dev/requirements.txt
 python scripts/kingdee-platform.py --help
 python scripts/kingdee-menu.py --help
 ```
@@ -19,6 +18,24 @@ python scripts/kingdee-menu.py --help
 `api-metadata` 优先使用已配置的 OpenAPI 访问令牌。可在环境认证配置的 `accessTokenEnv` 指定变量名，省略时读取 `KINGDEE_DEV_OPENAPI_ACCESS_TOKEN`。缺少访问令牌或服务端返回 HTTP 401 时才重新获取，权限错误直接回报。
 
 用 `python scripts/kingdee-platform.py 命令 子命令 --help` 查看参数。下文的业务编码、时间和文件名均为示例，执行前替换成任务授权的对象。下载使用已有目录下的新文件名。元数据导出在 `--output` 和 `--discard` 中选择一项。
+
+## DEV 增强型 Token 测试应用
+
+从目标工程运行。只在获准创建测试应用时用 `ensure`。平台以项目 DEV 站点、数据中心及登录身份为准。正在使用 ego-browser 时，可在子命令末尾加 `--task-space <任务空间编号>`，命令在该代理的任务空间另开临时页，结束时只关闭该页。
+
+```sh
+python scripts/kingdee-platform.py --env dev api-app preview DevTokenTest
+python scripts/kingdee-platform.py --env dev api-app ensure DevTokenTest --name "DEV 增强型令牌测试" --output ~/.config/kingdee-openapi/dev-test.json
+python scripts/kingdee-platform.py --env dev api-app show DevTokenTest --output ~/.config/kingdee-openapi/dev-test.json
+```
+
+- 先用当前登录人的用户内码读取用户详情，从页面和原生表单核对 `bos_user.username`、工号，再按编码精确匹配应用。代理人选择器会核对用户内码、工号、姓名及启用、审核状态。网页登录手机号或工号不能替代接口用户名。
+- `preview` 在编码不存在时校验新增表单和策略，不保存应用或私有文件。`show` 要求已有应用通过回读。可选 `--output` 只读核对私有配置。`configMatch` 表示站点、数据中心、应用编码和用户名一致且有密钥，不代表密钥有效。
+- `ensure` 仅在编码不存在时新增。代理用户限当前登录人，增强型 Token 开启，JWT 和“授权全部 API”关闭。新增时按上海时区将停止时间设为约 24 小时后，保存前后均核对 `stopTime`。已有记录会核对名称与设置，冲突时退出，复跑不会延长有效期或重置密钥。
+- `expiryStatus` 只表示停止时间在未来（`future`）、已过（`expired`）或无法确认（`unknown`）。后两种情况下 `ensure` 退出非零。`show` 成功表示已完成回读，仍需查看该状态与独立认证结果。
+- 新建时本地随机生成密钥，在保存应用前独占写入权限为 `0600` 的私有 JSON，路径须未占用。密钥不进入命令行或日志。保存响应异常时先按原编码回读，保留私有文件，不自动重放保存。切勿为了重试直接删除该文件。
+- 浏览器临时页退出前，CLI 显式关闭用户详情、认证策略和应用表单，新建保存后先关闭再按编码回读。若关闭未确认，检查该应用的编辑占用及原保存结果，不要重复保存或接管其他人的会话。
+- 第三方应用回读与认证分别验证。用 [kingdee-openapi-client](../../kingdee-openapi-client/SKILL.md) 的 `auth-check --config <私有 JSON>` 核对认证。令牌签发不证明业务 API 已授权。
 
 ## OpenAPI 登记核对
 
@@ -168,6 +185,7 @@ python scripts/kingdee-platform.py data-integration trigger-disable 新启动编
 
 ```sh
 python scripts/kingdee-platform.py service-flow show 流程编码
+python scripts/kingdee-platform.py --env dev service-flow show 流程编码 --isolated-browser
 python scripts/kingdee-platform.py service-flow resources 流程编码
 python scripts/kingdee-platform.py --env prod service-flow export 流程编码 --output 生产原包.dts
 python scripts/kingdee-platform.py --env prod service-flow export 流程编码 --expect-dts 已核实的生产原包.dts --output 生产回读.dts
@@ -181,6 +199,10 @@ python scripts/kingdee-platform.py service-flow instances 指定流程编码
 python scripts/kingdee-platform.py service-flow wait 指定流程编码 --instance 已有实例内码 --expect-values 预期变量.json
 python scripts/kingdee-platform.py integration-tool convert-code --from curl --to isc --input 请求.curl --output 转换.isc
 ```
+
+`show` 默认使用 ego-browser。DEV 只读详情需要与现有浏览器完全隔离时，加 `--isolated-browser`。使用工程的 `KINGDEE_DEV_USERNAME` 和 `KINGDEE_DEV_PASSWORD`，临时登录，不允许接管其他设备。若有已绑定身份，须与其一致。临时 Chromium 和专用会话文件在退出时清理。核对 `service-flow-loaded` 中 `numberMatch=true`、`items` 为正数及最终 `service-flow-readback`。此选项不执行流程。
+
+隔离模式需要 Node.js、Playwright 和无头 Chromium。完整仓库按[依赖检查和浏览器安装](../../../automation/playwright/references/cli.md)恢复组件。独立安装时在能被脚本解析的依赖目录安装 Playwright 并运行 `npx playwright install chromium --only-shell`。浏览器启动失败时不会切换到用户的浏览器。
 
 原生复制生成独立停用草稿。资源追加、在指定别名前插入、替换，以及按别名单条或批量删除均已实测。使用 `resources` 按顺序回读引用。对于准备发布的隔离流程，先核对图、入参和资源。已发布且启用的人工流程可用 `run --input` 传 JSON 标量或数组。原生表达式使用 `--expressions`，同一个变量只用其中一种。用 `--expect-values` 校验实际实例快照。已有实例选 `wait`。
 

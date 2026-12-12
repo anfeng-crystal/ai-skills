@@ -11,11 +11,13 @@
 - `sourceDir/build.mode/build.outputDir`
 - `test.mode/test.files`
 
-路径必须是工程内相对路径。`static` 构建只复制 `sourceDir`；`external` 构建先清空精确 outputDir，再在审查命令后用 `--run-command` 执行 JSON 参数数组并复验新产物，禁止复用旧 dist。
+源码、构建目录和测试文件使用工程内相对路径，各级不得经过符号链接。构建目录须为至少两层的子目录，与源码目录互不包含。两种构建都会清空该目录。`static` 复制 `sourceDir`，`external` 要求先审查命令数组并明确传入 `--run-command`。工具先检查命令可用性再清理，启动构建后只复验新产物。命令失败时不要把旧 dist 当成本次结果。
+
+内置模板的 `npm run build` 也会清理指定目录。它只构建本地资源，未执行 helper 的源码、测试和包校验，单独运行不能证明 release 通过。
 
 ## Release 产物
 
-完整 release 生成：
+完整 release 在测试和构建前检查清单所需的 `displayName` 和 `runtimeContract`。将命令输出的摘要与 ZIP 实际 SHA-256、摘要文件和清单中的 `artifact.sha256` 逐一对照。
 
 - `<controlId>-<version>.zip`：上传包；压缩包根直接含 `index.js`。
 - `<controlId>-<version>.zip.sha256`：可复算摘要。

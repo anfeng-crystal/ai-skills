@@ -34,6 +34,7 @@ FORBIDDEN_KEY_PARTS = {
 }
 FORBIDDEN_VALUE = re.compile(
     r"(?i)[\"']?(password|passwd|secret|token|cookie|authorization|csrf|session|storage[_-]?state)[\"']?\s*[:=]"
+    r"|\b(?:bearer|basic)\s+\S+|\bjdbc:"
 )
 
 
@@ -45,60 +46,60 @@ def parse_datetime(value: str) -> datetime:
     return parsed.astimezone(timezone.utc)
 
 
-def find_forbidden_keys(value: Any, path: str = "$") -> list[str]:
-    hits: list[str] = []
+def contains_credentials(value: Any) -> bool:
     if isinstance(value, dict):
         for key, item in value.items():
             normalized = normalized_key(key)
-            if any(part in normalized for part in FORBIDDEN_KEY_PARTS):
-                hits.append(f"{path}.{key}")
-            hits.extend(find_forbidden_keys(item, f"{path}.{key}"))
-    elif isinstance(value, list):
-        for index, item in enumerate(value):
-            hits.extend(find_forbidden_keys(item, f"{path}[{index}]"))
-    elif isinstance(value, str) and FORBIDDEN_VALUE.search(value):
-        hits.append(path)
-    return hits
+            if any(part in normalized for part in FORBIDDEN_KEY_PARTS) or contains_credentials(item):
+                return True
+    if isinstance(value, list):
+        return any(contains_credentials(item) for item in value)
+    return isinstance(value, str) and bool(FORBIDDEN_VALUE.search(value))
+
+
+def is_reference(value: Any) -> bool:
+    return isinstance(value, str) and bool(value.strip()) and "\n" not in value and "\r" not in value
 
 
 def validate_plan(plan: dict[str, Any]) -> dict[str, Any]:
     errors: list[str] = []
     mode = plan.get("mode")
     query_type = plan.get("queryType")
-    scope_id = str(plan.get("scopeId") or "").strip()
-    target_ref = str(plan.get("targetRef") or "").strip()
+    target_ref = plan.get("targetRef")
     filters = plan.get("filters")
     max_records = plan.get("maxRecords")
 
-    forbidden = find_forbidden_keys(plan)
-    if forbidden:
-        errors.append("credential/session fields are forbidden: " + ", ".join(forbidden))
-    if mode not in MODES:
+    if contains_credentials(plan):
+        errors.append("credential/session fields are forbidden")
+    if not isinstance(mode, str) or mode not in MODES:
         errors.append("mode must be dev-query or prod-readonly")
-    if query_type not in QUERY_TYPES:
+    if not isinstance(query_type, str) or query_type not in QUERY_TYPES:
         errors.append("unsupported queryType")
-    if not scope_id:
+    if not is_reference(plan.get("scopeId")):
         errors.append("scopeId is required")
-    if not target_ref or "://" in target_ref:
+    if not is_reference(target_ref) or "://" in target_ref:
         errors.append("targetRef must be a configured non-URL alias")
     if plan.get("redaction") is not True:
         errors.append("redaction must be true")
     if not isinstance(max_records, int) or isinstance(max_records, bool) or not 1 <= max_records <= 5000:
         errors.append("maxRecords must be an integer from 1 to 5000")
     if mode == "prod-readonly":
-        if not str(plan.get("approvalRef") or "").strip():
+        if not is_reference(plan.get("approvalRef")):
             errors.append("prod-readonly requires approvalRef")
         if isinstance(max_records, int) and max_records > 1000:
             errors.append("prod-readonly maxRecords cannot exceed 1000")
     if not isinstance(filters, dict):
         errors.append("filters must be an object")
     else:
-        trace_id = str(filters.get("traceId") or "").strip()
+        trace_id = filters.get("traceId")
         start = filters.get("start")
         end = filters.get("end")
-        if query_type == "trace" and not trace_id:
-            errors.append("trace query requires filters.traceId")
-        if query_type != "trace" or (start is not None or end is not None):
+        if query_type == "trace" or "traceId" in filters:
+            if not is_reference(trace_id) or any(c in trace_id for c in "*?"):
+                errors.append("trace query requires an exact filters.traceId")
+        if any(isinstance(value, str) and not value.strip() for value in filters.values()):
+            errors.append("filter values must not be blank")
+        if query_type != "trace" or "start" in filters or "end" in filters:
             if not isinstance(start, str) or not isinstance(end, str):
                 errors.append("bounded filters.start and filters.end are required")
             else:
@@ -109,17 +110,17 @@ def validate_plan(plan: dict[str, Any]) -> dict[str, Any]:
                         errors.append("filters.end must be after filters.start")
                     elif mode == "prod-readonly" and (end_dt - start_dt).total_seconds() > 3600:
                         errors.append("prod-readonly time window cannot exceed 60 minutes")
-                except ValueError as exc:
-                    errors.append(str(exc))
+                except (ValueError, OverflowError):
+                    errors.append("timestamps must be valid ISO-8601 values with a timezone")
     if errors:
         raise ValueError("; ".join(errors))
 
-    sanitized = redact_value(plan)
-    canonical = json.dumps(sanitized, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    # Distinct approved account/tenant filters can have identical redacted displays.
+    canonical = json.dumps(plan, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False)
     return {
         "valid": True,
         "contractDigest": hashlib.sha256(canonical.encode("utf-8")).hexdigest(),
-        "plan": sanitized,
+        "plan": redact_value(plan),
     }
 
 

@@ -4,8 +4,8 @@ Bilibili 搜索工具 - 使用 TikHub API
 支持视频搜索、用户搜索等
 
 使用方法:
-    python bilibili_tikhub_search.py "Python教程" --limit 10
-    python bilibili_tikhub_search.py "Python教程" --json --pretty
+    python tikhub_search.py "Python教程" --limit 10
+    python tikhub_search.py "Python教程" --json --pretty
 """
 
 import argparse
@@ -164,10 +164,10 @@ def main():
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
 示例:
-  python bilibili_tikhub_search.py "Python教程"
-  python bilibili_tikhub_search.py "Python教程" --limit 5
-  python bilibili_tikhub_search.py "Python教程" --json
-  python bilibili_tikhub_search.py "Python教程" -o results.json
+  python tikhub_search.py "Python教程"
+  python tikhub_search.py "Python教程" --limit 5
+  python tikhub_search.py "Python教程" --json
+  python tikhub_search.py "Python教程" --output results.json
         """
     )
 

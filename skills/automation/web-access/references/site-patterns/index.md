@@ -17,7 +17,7 @@
 
 ## 当前模式
 - `research-matrix.md`：最新事实核验、多来源交叉验证
-- `search-backends.md`：直接来源、宿主搜索和 Brave 后端的取舍
+- `search-backends.md`：直接来源、宿主搜索、Exa 与已配置 API 的取舍
 - `browser-interaction.md`：浏览器交互探索阶段的单步动作循环
 - `browser-search-fallback.md`：宿主搜索不可用或不稳定时的回退路径
 - `auth-session.md`：登录态和会话页面

@@ -1,25 +1,11 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""
-cosmic_login.py — 苍穹平台自动登录（完全自包含，零项目依赖）
-
-可独立分发，仅需 pip install pycryptodome requests
-
-用法:
-  python cosmic_login.py <base_url>                              # 列出数据中心
-  python cosmic_login.py <base_url> <user> <password>            # 自动登录（单数据中心）
-  python cosmic_login.py <base_url> <user> <password> <dc_id>    # 指定数据中心登录
-  python cosmic_login.py --check <base_url> <cookie>             # 探测已有 Cookie 会话
-
-CLI 输出格式（供上层脚本解析，不包含会话秘密）:
-  LOGIN_SUCCESS
-  COOKIE_AVAILABLE=True
-  CSRF_TOKEN_AVAILABLE=True
-  ACCOUNT_ID=<dc_id>
-
-需要在下游请求中使用 Cookie/CSRF 时，请在同一 Python 进程中调用
-auto_login()；CLI 不回显原值。
-"""
+# /// script
+# requires-python = ">=3.8"
+# dependencies = ["requests>=2.32,<3", "pycryptodome>=3.20,<4"]
+# ///
+"""Cosmic console sessions. Keep platform_session.py next to this module for CLI login."""
+from __future__ import annotations
 
 import json
 import sys
@@ -32,7 +18,7 @@ import os
 try:
     import requests
 except ImportError:
-    print("ERROR: requests 库未安装。请执行: pip install requests")
+    print("ERROR: 缺少 requests，请按脚本声明使用项目虚拟环境或 uv run --no-project --script cosmic_login.py")
     sys.exit(1)
 
 # RSA 加密依赖（优先 pycryptodome，回退 rsa 库）
@@ -73,18 +59,16 @@ def _encrypt_password(password: str, public_key_pem: str) -> str:
     多重兜底：
       1. 优先直接用 PEM 让 pycryptodome import
       2. 失败则抽纯 base64 体，解码 DER 重新构造
-      3. 再失败，回退 rsa 库
+      3. 未安装 pycryptodome 时可用 rsa 作为备选后端
     """
-    last_err: Exception | None = None
-
     if _RSA_MODE == "pycryptodome":
         # 尝试 1: 直接 PEM
         try:
             key = _CryptoRSA.import_key(public_key_pem)
             cipher = _PKCS1.new(key)
             return base64.b64encode(cipher.encrypt(password.encode("utf-8"))).decode("utf-8")
-        except Exception as e:
-            last_err = e
+        except Exception:
+            pass
 
         # 尝试 2: 从 PEM/脏数据抽出 base64 体 → 补 pad → DER 导入
         try:
@@ -98,25 +82,22 @@ def _encrypt_password(password: str, public_key_pem: str) -> str:
                 key = _CryptoRSA.import_key(der)
                 cipher = _PKCS1.new(key)
                 return base64.b64encode(cipher.encrypt(password.encode("utf-8"))).decode("utf-8")
-        except Exception as e:
-            last_err = e
+        except Exception:
+            pass
 
     if _RSA_MODE == "rsa":
         try:
             pub_key = _rsa_lib.PublicKey.load_pkcs1_openssl_pem(public_key_pem.encode("utf-8"))
             encrypted = _rsa_lib.encrypt(password.encode("utf-8"), pub_key)
             return base64.b64encode(encrypted).decode("utf-8")
-        except Exception as e:
-            last_err = e
+        except Exception:
+            pass
 
     if _RSA_MODE is None:
         raise RuntimeError(
             "RSA 加密库不可用。请安装: pip install pycryptodome 或 pip install rsa"
         )
-    raise RuntimeError(
-        f"RSA 加密失败（多种方式都试过）: {last_err}. "
-        f"公钥前 80 字符: {public_key_pem[:80]!r}"
-    )
+    raise RuntimeError("RSA 加密失败，请核对公钥格式和加密后端")
 
 
 def _normalize_pem(raw: str) -> str:
@@ -153,18 +134,35 @@ def _normalize_pem(raw: str) -> str:
     return "-----BEGIN PUBLIC KEY-----\n" + "\n".join(lines) + "\n-----END PUBLIC KEY-----"
 
 
+def _denied(data: dict) -> bool:
+    return (data.get("success") is False or data.get("loginStatus") is False
+            or bool(data.get("error"))
+            or any(data.get(key) not in (None, "", 0, "0") for key in ("errorcode", "errorCode", "error_code")))
+
+
+def _dc_id(dc):
+    for key in ("id", "accountId", "dcId"):
+        value = dc.get(key)
+        if isinstance(value, (str, int)) and not isinstance(value, bool) and str(value).strip():
+            return str(value).strip()
+    return ""
+
+
 def list_datacenters(base_url: str, timeout: int = 15) -> list:
-    """获取苍穹数据中心列表"""
-    base_url = base_url.rstrip("/")
-    resp = requests.get(f"{base_url}/auth/getAllDatacenters.do", timeout=timeout,
-                        headers={"User-Agent": "CosmicLoginSkill/1.0"})
+    """获取苍穹数据中心列表，拒绝把错误对象当作唯一租户。"""
+    resp = requests.get(f"{base_url.rstrip('/')}/auth/getAllDatacenters.do", timeout=timeout,
+                        allow_redirects=False, headers={"User-Agent": "CosmicLoginSkill/1.0"})
     resp.raise_for_status()
+    if resp.status_code != 200:
+        raise ValueError("数据中心列表响应异常")
     data = resp.json()
-    if isinstance(data, list):
-        return data
     if isinstance(data, dict):
-        return data.get("data", data.get("datacenters", [data]))
-    return []
+        if _denied(data):
+            raise ValueError("平台拒绝列出数据中心")
+        data = data.get("data", data.get("datacenters", [data]))
+    if not isinstance(data, list) or any(not isinstance(dc, dict) or not _dc_id(dc) for dc in data):
+        raise ValueError("数据中心列表格式异常")
+    return data
 
 
 def login(base_url: str, username: str, password: str,
@@ -184,7 +182,9 @@ def login(base_url: str, username: str, password: str,
         }
     """
     base_url = base_url.rstrip("/")
-    session = session if session is not None else requests.Session()
+    if session is None:
+        with requests.Session() as owned:
+            return login(base_url, username, password, account_id, language, timeout, session=owned)
     session.headers.update({
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
         "Accept": "application/json, text/plain, */*",
@@ -201,11 +201,10 @@ def login(base_url: str, username: str, password: str,
         return result
     _aid = str(account_id).strip()
     if _aid.upper().startswith("YOUR_") or _aid == "YOUR_DATACENTER_ID":
-        result["error"] = (f"datacenter_id 看起来是占位符 '{_aid}'，"
-                           f"请先在配置页或 config/envs/*.yaml 填写真实的数据中心 id")
+        result["error"] = "请为目标环境配置真实的数据中心 id"
         return result
     if not username or str(username).strip().upper().startswith("YOUR_"):
-        result["error"] = f"username 看起来是占位符 '{username}'，请先填真实账号"
+        result["error"] = "请为目标环境配置真实账号"
         return result
     if not password or str(password).strip().upper() == "YOUR_PASSWORD":
         result["error"] = f"password 看起来是占位符，请先填真实密码"
@@ -217,11 +216,13 @@ def login(base_url: str, username: str, password: str,
         pk_resp = session.post(
             f"{base_url}/auth/getPublicKey.do",
             data={"accessKey": access_key, "language": language, "accountId": account_id},
-            timeout=timeout,
+            timeout=timeout, allow_redirects=False,
         )
         pk_resp.raise_for_status()
-    except Exception as e:
-        result["error"] = f"获取公钥失败: {e}"
+        if pk_resp.status_code != 200:
+            raise ValueError("公钥请求状态异常")
+    except (requests.RequestException, ValueError):
+        result["error"] = "获取公钥失败，请检查平台地址、网络及登录入口"
         return result
 
     # 解析公钥
@@ -230,20 +231,9 @@ def login(base_url: str, username: str, password: str,
     except Exception:
         pk_data = {}
 
-    # 服务端错误响应识别（典型场景：accountId 不存在）
-    # 返回形如 {"errorCode": "xxx", "description": "..."} 或 {"success": false, ...}
-    if isinstance(pk_data, dict):
-        err_code = pk_data.get("errorCode") or pk_data.get("error")
-        if err_code:
-            desc = pk_data.get("description") or pk_data.get("message") or ""
-            result["error"] = (f"苍穹获取公钥失败，服务端返回错误: "
-                               f"errorCode={err_code}, description={desc}. "
-                               f"常见原因：数据中心 id 不对 / 账号类型不匹配")
-            return result
-        if pk_data.get("success") is False:
-            desc = pk_data.get("description") or pk_data.get("message") or str(pk_data)[:200]
-            result["error"] = f"苍穹获取公钥失败: {desc}"
-            return result
+    if isinstance(pk_data, dict) and _denied(pk_data):
+        result["error"] = "平台拒绝获取公钥，请核对数据中心和账号类型"
+        return result
 
     pem_raw = ""
     if isinstance(pk_data, dict):
@@ -259,22 +249,19 @@ def login(base_url: str, username: str, password: str,
         # 纯 base64 体场景：检查长度和字符集
         import re as _re
         if not _re.match(r"^[A-Za-z0-9+/=\s]{100,}$", pem_raw_str):
-            result["error"] = (
-                f"苍穹返回的公钥字段格式异常（不像有效 base64），可能是服务端错误响应被误解析。"
-                f"响应体前 200 字符: {pk_resp.text[:200]!r}"
-            )
+            result["error"] = "平台公钥格式异常"
             return result
 
     pem = _normalize_pem(pem_raw_str or pk_resp.text.strip())
     if not pem:
-        result["error"] = f"无法解析 RSA 公钥，响应: {pk_resp.text[:200]}"
+        result["error"] = "无法解析 RSA 公钥"
         return result
 
     # ── Step 2: RSA 加密密码 ──
     try:
         encrypted_pwd = _encrypt_password(password, pem)
-    except Exception as e:
-        result["error"] = f"密码加密失败: {e}"
+    except RuntimeError:
+        result["error"] = "RSA 加密库不可用" if _RSA_MODE is None else "密码加密失败，请核对平台公钥"
         return result
 
     # ── Step 3: 提交登录 ──
@@ -294,13 +281,13 @@ def login(base_url: str, username: str, password: str,
             timeout=timeout,
             allow_redirects=False,
         )
-    except Exception as e:
-        result["error"] = f"登录请求失败: {e}"
+    except requests.RequestException:
+        result["error"] = "登录请求结果未确认，请检查网络和服务状态"
         return result
 
     # ── Step 4: 解析结果 ──
     if login_resp.status_code not in (200, 302):
-        result["error"] = f"HTTP {login_resp.status_code}: {login_resp.text[:200]}"
+        result["error"] = f"登录失败，HTTP {login_resp.status_code}"
         return result
 
     login_json = {}
@@ -314,20 +301,8 @@ def login(base_url: str, username: str, password: str,
             result["challenge"] = str(login_json["errorcode"])
             result["error"] = "平台要求验证码" if result["challenge"] == "needVerification" else "账号已有其他设备会话"
             return result
-        code = login_json.get("errorcode")
-        if code is not None and str(code) != "0":
-            safe_code = str(code)
-            if not re.fullmatch(r"[A-Za-z0-9_.-]{1,64}", safe_code):
-                safe_code = "unknown"
-            result["error"] = f"平台拒绝登录（错误码 {safe_code}）"
-            return result
-        if login_json.get("errorCode") or login_json.get("error"):
-            result["error"] = login_json.get("message",
-                                login_json.get("errorMsg",
-                                login_json.get("error", "登录失败")))
-            return result
-        if login_json.get("loginStatus") is False:
-            result["error"] = login_json.get("message", "登录失败")
+        if _denied(login_json):
+            result["error"] = "平台拒绝登录，请核对账号、数据中心和认证方式"
             return result
 
     # 提取 Cookie
@@ -344,7 +319,9 @@ def login(base_url: str, username: str, password: str,
         csrf = login_resp.headers.get("kd-csrf-token", "")
     if not csrf:
         try:
-            idx_resp = session.get(f"{base_url}/index.html", timeout=timeout, allow_redirects=True)
+            idx_resp = session.get(f"{base_url}/index.html", timeout=timeout, allow_redirects=False)
+            if idx_resp.status_code != 200:
+                raise ValueError("未返回首页")
             for pat in [r'kd-csrf-token["\s:=]+["\']([^"\']+)',
                         r'csrf[-_]token["\s:=]+["\']([^"\']+)',
                         r'kdCsrfToken\s*=\s*["\']([^"\']+)']:
@@ -359,7 +336,7 @@ def login(base_url: str, username: str, password: str,
     result["csrf_token"] = csrf
     result["success"] = bool(cookie_str)
     if isinstance(login_json, dict):
-        result["user_id"] = str(login_json.get("userId", ""))
+        result["user_id"] = str(login_json.get("userId") or "")
 
     return result
 
@@ -371,15 +348,21 @@ def auto_login(base_url: str, username: str, password: str,
 
     返回: {"success", "cookie", "csrf_token", "error", "account_id", "datacenters"}
     """
+    if reuse_cli_session:
+        from platform_session import platform_base
+        try:
+            base_url = platform_base(base_url)
+        except ValueError:
+            return {"success": False, "cookie": "", "csrf_token": "", "error": "苍穹平台地址无效",
+                    "account_id": "", "datacenters": []}
     if not account_id:
         try:
             dcs = list_datacenters(base_url, timeout)
-        except Exception as e:
+        except (requests.RequestException, ValueError):
             return {"success": False, "cookie": "", "csrf_token": "",
-                    "error": f"获取数据中心失败: {e}", "account_id": "", "datacenters": []}
+                    "error": "获取数据中心失败，请核对地址、网络和响应格式", "account_id": "", "datacenters": []}
         if len(dcs) == 1:
-            dc = dcs[0]
-            account_id = str(dc.get("id", dc.get("accountId", dc.get("dcId", ""))))
+            account_id = _dc_id(dcs[0])
         elif len(dcs) > 1:
             return {"success": False, "cookie": "", "csrf_token": "",
                     "error": f"检测到 {len(dcs)} 个数据中心，请指定 account_id",
@@ -409,19 +392,31 @@ def _login_reusing_cli_session(base_url, username, password, account_id, timeout
         cached = reuse(base_url, account_id, username)
         if cached is not None:
             return status(cached, True)
+        if callable(password):
+            password = password()
         if not password:
             raise ValueError("没有可用 CLI 会话，请配置 KINGDEE_CLI_PASSWORD 或提供密码")
         with requests.Session() as session:
             result = login(base_url, username, password, account_id, timeout=timeout, session=session)
             if result.get("success"):
-                return status(cache_verified(base_url, account_id, username, session), False)
+                verified = cache_verified(base_url, account_id, username, session,
+                                          expected_user_id=result.get("user_id") or None)
+                return status(verified, False)
         if result.get("challenge") == "needVerification":
             session = login_with_captcha(base_url, account_id, username, password)
             return status(cache_verified(base_url, account_id, username, session), False)
         return result
-    except (OSError, ValueError, RuntimeError) as error:
-        message = "无法安全验证平台会话" if isinstance(error, requests.RequestException) else str(error)
-        return {"success": False, "cookie": "", "csrf_token": "", "account_id": account_id, "error": message}
+    except requests.RequestException:
+        message = "平台会话请求未确认，请核对网络、服务和访问权限"
+    except (OSError, json.JSONDecodeError):
+        message = "无法读取或保存私有会话，请检查缓存格式和访问权限"
+    except (ValueError, RuntimeError) as error:
+        message = str(error)
+    return {"success": False, "cookie": "", "csrf_token": "", "account_id": account_id, "error": message}
+
+
+def _has_identity(value) -> bool:
+    return type(value) in (str, int) and bool(value) and bool(str(value).strip())
 
 
 def check_session(base_url: str, cookie: str, csrf_token: str = "",
@@ -436,15 +431,29 @@ def check_session(base_url: str, cookie: str, csrf_token: str = "",
     try:
         resp = requests.post(
             f"{base_url}/api/login/getUserLanguage.do",
-            headers=headers, timeout=timeout,
+            headers=headers, timeout=timeout, allow_redirects=False,
         )
-        if resp.status_code == 200:
-            ct = resp.headers.get("content-type", "")
-            if ct.startswith("application/json"):
-                data = resp.json()
-                if isinstance(data, dict) and data.get("userId"):
-                    return True
-        return False
+        media = resp.headers.get("content-type", "").split(";", 1)[0].strip().lower()
+        if resp.status_code != 200 or media not in ("application/json", "text/json"):
+            return False
+        data = resp.json()
+        if (not isinstance(data, dict) or _denied(data) or data.get("status") is False
+                or not _has_identity(data.get("userId"))):
+            return False
+        if media == "application/json":
+            return True
+
+        # This deployment returns text/json with a nonempty userId even to guests.
+        # Verify the same cookie against the console without logging in or caching it.
+        from platform_session import FormSession
+        if not cookie.strip() or not _has_identity(data.get("accountId")):
+            return False
+        with requests.Session() as session:
+            session.headers.update(headers)
+            console = FormSession(session, base_url, data["accountId"])
+            console.timeout = timeout
+            config = console.open({"formId": "pc_main_console"})
+            return _has_identity(config.get("userId")) and config.get("status") is not False
     except Exception:
         return False
 
@@ -453,6 +462,17 @@ def check_session(base_url: str, cookie: str, csrf_token: str = "",
 # CLI 入口
 # ═══════════════════════════════════════════════════════════════
 
+def _field(value):
+    return " ".join(str(value).splitlines())
+
+
+def _dc_lines(datacenters):
+    yield f"DATACENTERS_COUNT={len(datacenters)}"
+    for dc in datacenters:
+        name = dc.get("name", dc.get("dcName", "?"))
+        yield f"  DC: id={_field(_dc_id(dc))}  name={_field(name)}"
+
+
 def _login_output_lines(result: dict) -> list[str]:
     """Build machine-readable CLI output while keeping session material private."""
     if result.get("success"):
@@ -460,10 +480,10 @@ def _login_output_lines(result: dict) -> list[str]:
             "LOGIN_SUCCESS",
             f"COOKIE_AVAILABLE={bool(result.get('cookie'))}",
             f"CSRF_TOKEN_AVAILABLE={bool(result.get('csrf_token'))}",
-            f"ACCOUNT_ID={result.get('account_id', '')}",
+            f"ACCOUNT_ID={_field(result.get('account_id', ''))}",
         ]
         if result.get("user_id"):
-            lines.append(f"USER_ID={result['user_id']}")
+            lines.append(f"USER_ID={_field(result['user_id'])}")
         if "session_reused" in result:
             lines.append(f"SESSION_REUSED={result['session_reused']}")
         return lines
@@ -471,72 +491,48 @@ def _login_output_lines(result: dict) -> list[str]:
     lines = [f"LOGIN_FAILED: {result.get('error', '登录失败')}"]
     datacenters = result.get("datacenters") or []
     if datacenters:
-        lines.append(f"DATACENTERS_COUNT={len(datacenters)}")
-        for dc in datacenters:
-            if isinstance(dc, dict):
-                dc_id = dc.get("id", dc.get("accountId", "?"))
-                dc_name = dc.get("name", dc.get("dcName", "?"))
-                line = f"  DC: id={dc_id}  name={dc_name}"
-            else:
-                line = f"  {dc}"
-            lines.append(line)
+        lines.extend(_dc_lines(datacenters))
     return lines
 
 
-def main():
-    if len(sys.argv) < 2:
-        print("苍穹平台自动登录工具 (自包含版)")
-        print()
-        print("用法:")
-        print("  python cosmic_login.py <url>                         # 列出数据中心")
-        print("  python cosmic_login.py <url> <user> <pwd>            # 自动登录")
-        print("  python cosmic_login.py <url> <user> <pwd> <dc_id>    # 指定数据中心")
-        print("  python cosmic_login.py --check <url> <cookie>        # 检查会话")
-        print()
-        print("示例:")
-        print("  python cosmic_login.py http://127.0.0.1:8080/ierp")
-        print("  python cosmic_login.py http://127.0.0.1:8080/ierp admin <password>")
-        print()
-        print("CLI 不输出 Cookie 或 CSRF 原值；下游请在同一 Python 进程中调用 auto_login()。")
-        sys.exit(1)
+_USAGE = """苍穹控制台页面会话
+  python cosmic_login.py <base_url>
+  python cosmic_login.py <base_url> <user> - [dc_id]
+  python cosmic_login.py --check <base_url> -
+用 - 时按需读取 KINGDEE_CLI_PASSWORD 或 KINGDEE_CLI_COOKIE。
+CLI 不输出 Cookie 或 CSRF 原值。需要原值时在同一进程调用 auto_login()。"""
 
-    # --check 模式
-    if sys.argv[1] == "--check":
-        if len(sys.argv) < 4:
-            print("用法: python cosmic_login.py --check <url> <cookie>")
+
+def main():
+    args = sys.argv[1:]
+    if not args or args in (["-h"], ["--help"]):
+        print(_USAGE)
+        sys.exit(0 if args else 1)
+    if args[0] == "--check":
+        if len(args) != 3:
+            print(_USAGE)
             sys.exit(1)
-        valid = check_session(sys.argv[2], sys.argv[3])
+        cookie = os.environ.get("KINGDEE_CLI_COOKIE") if args[2] == "-" else args[2]
+        valid = bool(cookie) and check_session(args[1], cookie)
         print(f"SESSION_VALID={valid}")
         sys.exit(0 if valid else 1)
 
-    url = sys.argv[1]
-
-    # 仅列出数据中心
-    if len(sys.argv) == 2:
+    if args[0].startswith("-") or len(args) not in (1, 3, 4):
+        print("LOGIN_FAILED: 请核对参数，使用 --help 查看用法")
+        sys.exit(1)
+    url = args[0]
+    if len(args) == 1:
         try:
-            dcs = list_datacenters(url)
-            print(f"DATACENTERS_COUNT={len(dcs)}")
-            for dc in dcs:
-                if isinstance(dc, dict):
-                    dc_id = dc.get("id", dc.get("accountId", "?"))
-                    dc_name = dc.get("name", dc.get("dcName", "?"))
-                    print(f"  DC: id={dc_id}  name={dc_name}")
-                else:
-                    print(f"  {dc}")
-        except Exception as e:
-            print(f"ERROR: {e}")
+            for line in _dc_lines(list_datacenters(url)):
+                print(line)
+        except (requests.RequestException, ValueError):
+            print("ERROR: 获取数据中心失败，请核对地址、网络和响应格式")
             sys.exit(1)
         sys.exit(0)
 
-    # 登录
-    username = sys.argv[2]
-    if len(sys.argv) < 4:
-        print("LOGIN_FAILED: 请提供密码，或用 - 优先复用已有 CLI 会话")
-        sys.exit(1)
-    password = (os.environ.get("KINGDEE_CLI_PASSWORD") or "") if sys.argv[3] == "-" else sys.argv[3]
-    dc_id = sys.argv[4] if len(sys.argv) >= 5 else ""
-
-    result = auto_login(url, username, password, dc_id, reuse_cli_session=True)
+    password = (lambda: os.environ.get("KINGDEE_CLI_PASSWORD")) if args[2] == "-" else args[2]
+    dc_id = args[3] if len(args) == 4 else ""
+    result = auto_login(url, args[1], password, dc_id, reuse_cli_session=True)
     for line in _login_output_lines(result):
         print(line)
     if not result.get("success"):

@@ -1,4 +1,4 @@
 interface:
   display_name: "Kingdee Metadata Changes"
-  short_description: "新增、修改、迁移或删除苍穹元数据节点，恢复继承并验证候选包"
+  short_description: "修订苍穹元数据、恢复继承、验证候选及回滚包，刷新标准模板知识"
   default_prompt: "使用 $kingdee-metadata-change 从同环境基线生成并校验元数据候选，说明如何回退。"

@@ -62,13 +62,13 @@
 | `Executors.*` | 直接使用 JDK 线程池，无法遵守平台线程治理约束 | 使用 `ThreadPools.new*` / `ThreadPools.executeOnce*` | `[B层]` |
 | `QueryServiceHelper.queryOne(...) != null` | 以"取一条"代替"判存在"，多做对象构造和字段读取 | 使用 `QueryServiceHelper.exists(...)` | `[B层]` |
 | `dynamicObject.get("a.b.c")` | 深链取值不安全 | 使用 `DynamicObjectUtils` 安全取值 | `[B层]` |
-| 循环中出现 `DB.*` | 典型 N+1 / 性能风险 | 先收集条件，再批量查询 | `[A层]` → `STYLE-014` |
-| 循环中出现 `BusinessDataServiceHelper.*` / `QueryServiceHelper.*` | 典型 N+1 / 缓存风暴 | 先参考 `assets/snippets/query/BatchQuerySample.java`，改成"分组 key -> 批量加载 -> 本地映射" | `[A层]` → `STYLE-015` |
-| 循环中出现 `ORM.create(...)` | 循环内频繁建包/持久化，容易造成性能问题 | 先批量组织数据，按批次处理 | `[A层]` → `STYLE-016` |
-| 循环中出现 `DispatchServiceHelper.invoke*` | 远程调用放进循环，容易放大时延和失败面 | 合并调用、批量调用或先聚合参数 | `[A层]` → `STYLE-016` |
-| 循环中出现 `view.updateView(...)` | 高频 UI 刷新，前端和服务端开销都高 | 循环结束后统一局部刷新 | `[A层]` → `STYLE-016` |
-| `QueryServiceHelper.query(...)` 结果直接 `set(...)` 或直接参与 `save/update` | `query` 返回的是扁平结果，不是可回写实体包 | 先 `query` 出 id，再 `load` 实体包后更新，参考 `assets/snippets/query/BatchQuerySample.java` | `[A层]` → `STYLE-011` |
-| 插件成员变量持有 `DataSet`、`InputStream`、`OutputStream`、`Connection`、`ResultSet` | 序列化问题或资源泄漏 | 只在方法内短持有，用完立即关闭 | `[A层]` → `RESOURCE-004` |
+| 直接用 `DB` 执行物理 SQL | 绕过实体和权限边界 | 按[平台查询和例外](../query-dataset.md#底层-db-的适用条件)核对 | `[A层]` → `DATA-001` |
+| 循环或逐行回调中查主键、按日期取数、加载权限数据、保存或删除 | N+1 调用 | 按[分批条件](../query-dataset.md#平台查询入口)归集，保留权限、日期和操作语义 | `[A层]` → `STYLE-015` |
+| 循环中出现 `ORM.create(...)` | 频繁创建 ORM | 先批量组织数据，按批次处理 | `[B层]` → `STYLE-022` |
+| 循环中出现 `DispatchServiceHelper.invoke*` | 远程调用放大时延和失败面 | 合并调用或先聚合参数 | `[B层]` → `STYLE-023` |
+| 循环中出现 `view.updateView(...)` | 高频 UI 刷新，前端和服务端开销都高 | 循环结束后统一局部刷新 | `[A层]` → `STYLE-014` |
+| `QueryServiceHelper.query(...)` 结果直接 `set(...)` 或参与 `save/update` | 扁平投影缺少可回写实体快照 | 按主键批量加载实体后更新，参考[批查示例](../../assets/snippets/query/BatchQuerySample.java) | `[B层]` → `STYLE-017` |
+| 插件成员变量持有 `DataSet`、`InputStream`、`OutputStream`、`Connection`、`ResultSet` | 序列化问题或资源泄漏 | 只在方法内短持有，用完立即关闭 | `[B层]` → `RESOURCE-001` |
 | `DataSet` 只创建不 `close()` | 资源泄漏 | 使用 try-with-resources 或在最近使用点关闭 | `[A层]` → `RESOURCE-004` |
 | 非 final 的 `static` 状态变量 | 多实例冲突 | 使用 `PageCache` 或实例变量 | `[B层]` |
 | 数据库方言 SQL（如 `limit` / `rownum` / `nvl` / `isnull`） | 跨库兼容性差 | 使用 KSQL 或平台查询接口 | `[A层]` → `STYLE-012` |

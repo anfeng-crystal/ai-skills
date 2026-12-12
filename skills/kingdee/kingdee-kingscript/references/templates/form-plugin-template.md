@@ -5,21 +5,17 @@
 - 普通表单页面、看板页面、查询页面
 - 需要处理页面生命周期、字段回传、关闭回调、定时器
 
-## 标准 import
-
-```typescript
-import { AbstractFormPlugin } from "@cosmic/bos-core/kd/bos/form/plugin";
-```
+模板按 `IFormPlugin` 的事件签名编写。覆盖前[查目标声明](../sdk/indexes/method-index.md)，区分同名的控件监听器。
 
 ## 模板代码
 
 ```typescript
 import { AbstractFormPlugin } from "@cosmic/bos-core/kd/bos/form/plugin";
-import { AfterBindDataEvent, ClosedCallBackEvent } from "@cosmic/bos-core/kd/bos/form/events";
+import { ClosedCallBackEvent } from "@cosmic/bos-core/kd/bos/form/events";
 
 class MyPlugin extends AbstractFormPlugin {
 
-  afterBindData(e: AfterBindDataEvent): void {
+  afterBindData(e: $.java.util.EventObject): void {
     super.afterBindData(e);
   }
 

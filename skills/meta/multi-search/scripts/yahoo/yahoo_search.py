@@ -11,7 +11,6 @@ import json
 import argparse
 import requests
 from typing import Optional, Dict, Any, List
-from secrets import token_urlsafe
 from urllib.parse import urlparse, parse_qs, unquote
 from lxml import html
 from dotenv import load_dotenv
@@ -71,12 +70,8 @@ class YahooSearch:
         Returns:
             搜索结果列表
         """
-        # 生成动态 token
-        ylt_token = token_urlsafe(24 * 3 // 4)
-        ylu_token = token_urlsafe(47 * 3 // 4)
-
-        search_url = f"https://search.yahoo.com/search;_ylt={ylt_token};_ylu={ylu_token}"
-
+        # 使用公开查询地址，不伪造页面跳转或跟踪参数。
+        search_url = "https://search.yahoo.com/search"
         params = {"p": query}
         if page > 1:
             params["b"] = str((page - 1) * 7 + 1)

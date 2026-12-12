@@ -1,4 +1,4 @@
 interface:
   display_name: "Kingdee Logs & Traces"
-  short_description: "只读分析苍穹与星瀚日志、Trace、异常、慢 SQL 和性能问题"
-  default_prompt: "使用 $kingdee-observability 关联指定时间窗的日志和 Trace，区分确认原因与待验证线索。"
+  short_description: "从日志文件、运行容器或 Monitor 只读诊断苍穹与星瀚问题"
+  default_prompt: "使用 $kingdee-observability 分析这份日志，按 Trace 和运行实例列出异常证据与缺口。"

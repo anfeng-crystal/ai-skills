@@ -26,7 +26,9 @@
         this._locked = props.lock;
         this._applyLock();
       }
-      this._setData(props && props.data);
+      if (props && Object.prototype.hasOwnProperty.call(props, 'data')) {
+        this._setData(props.data);
+      }
     },
 
     handleDirective: function (customProps, methodName, arg) {

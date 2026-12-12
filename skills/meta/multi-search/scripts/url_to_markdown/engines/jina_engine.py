@@ -9,7 +9,6 @@ import os
 import sys
 from typing import Optional, Dict, Any, List
 from urllib.parse import urlparse
-import requests
 
 # Jina Reader API 基础 URL
 JINA_READER_BASE_URL = "https://r.jina.ai"
@@ -118,7 +117,8 @@ class JinaEngine:
 
         headers = self._build_headers(extra_headers)
 
-        # 发送请求
+        import requests
+
         response = requests.get(
             f"{self.base_url}/{url}",
             headers=headers,

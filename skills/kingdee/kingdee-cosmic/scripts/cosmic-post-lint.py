@@ -17,12 +17,13 @@ cosmic-post-lint.py — 苍穹代码生成后自动校验脚本
 import argparse
 import json
 import os
+import re
 import sys
 from pathlib import Path
 from typing import List, Set
 
 from lint.base import Severity, LintIssue, LintReport
-from lint import hal_check, scene_check, style_check, resource_check, verify_check, api_check
+from lint import data_access, performance, hal_check, scene_check, style_check, resource_check, verify_check, api_check
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 
@@ -60,7 +61,7 @@ def get_rule_layer(rule_id: str) -> str:
     """根据规则 ID 推断当前问题属于 A/B/C 哪一层。"""
     if rule_id.startswith("VERIFY-"):
         return "C"
-    if rule_id.startswith("HAL-") or rule_id.startswith("API-") or rule_id in A_LAYER_RULE_IDS:
+    if rule_id.startswith(("HAL-", "API-", "PERF-")) or rule_id in A_LAYER_RULE_IDS:
         return "A"
     return "B"
 
@@ -69,24 +70,28 @@ def get_rule_layer(rule_id: str) -> str:
 # 文件扫描
 # ──────────────────────────────────────────────
 
-def collect_java_files(path: str) -> List[str]:
-    """递归收集所有 .java 文件"""
-    p = Path(path)
-    if p.is_file() and p.suffix == ".java":
-        return [str(p)]
-    elif p.is_dir():
-        return sorted(str(f) for f in p.rglob("*.java"))
-    else:
-        return []
-
-
-def read_file_lines(filepath: str) -> List[str]:
-    """读取文件内容，返回行列表"""
-    try:
-        with open(filepath, "r", encoding="utf-8") as f:
-            return [l.rstrip("\n") for l in f.readlines()]
-    except (UnicodeDecodeError, IOError):
-        return []
+def collect_source_files(path: str) -> List[str]:
+    target = Path(path)
+    extensions = {".java", ".ts", ".js"}
+    if target.is_file():
+        return [str(target)] if target.suffix in extensions and not target.name.endswith(".d.ts") else []
+    files = []
+    for directory, dirs, names in os.walk(target):
+        dirs[:] = [d for d in dirs if d not in {".git", ".gradle", "node_modules", "dist", "build", "target"}]
+        for name in names:
+            source = Path(directory) / name
+            if source.suffix not in extensions or name.endswith(".d.ts"):
+                continue
+            if source.suffix != ".java":
+                try:
+                    # A mixed project can also contain client-side scripts.
+                    content = source.read_bytes()
+                    if not re.search(rb"@cosmic/|kd\.bos\.|\b(?:QFilter|DBRoute|(?:Query|Save|Operation|BusinessData)ServiceHelper)\b|\bDB\s*\.\s*(?:query|update|execute)", content):
+                        continue
+                except OSError:
+                    pass  # check_file returns a located error.
+            files.append(str(source))
+    return sorted(files)
 
 
 # ──────────────────────────────────────────────
@@ -94,10 +99,13 @@ def read_file_lines(filepath: str) -> List[str]:
 # ──────────────────────────────────────────────
 
 def check_file(filepath: str, strict: bool = False) -> List[LintIssue]:
-    """对单个 Java 文件依次调用所有检查器"""
-    lines = read_file_lines(filepath)
-    if not lines:
-        return []
+    """Java 执行平台检查，服务端 KingScript 共用数据访问检查。"""
+    try:
+        lines = Path(filepath).read_text(encoding="utf-8-sig").splitlines()
+    except (OSError, UnicodeError) as error:
+        return [LintIssue(filepath, 1, Severity.ERROR, "DATA-PARSE", str(error), "检查文件编码及读取权限。")]
+    if Path(filepath).suffix in {".ts", ".js"}:
+        return data_access.check_script(filepath, lines)
 
     issues: List[LintIssue] = []
     for checker in CHECKERS:
@@ -230,7 +238,7 @@ def main():
   2. 在 cosmic-post-lint.py 的 CHECKERS 列表中注册
         """,
     )
-    parser.add_argument("path", help="要检查的 Java 文件或目录路径")
+    parser.add_argument("path", help="要检查的 Java、服务端 KingScript 文件或源码目录")
     parser.add_argument("--fix-hint", action="store_true", help="显示修复建议")
     parser.add_argument("--json", action="store_true", help="输出 JSON 格式（适合 CI）")
     parser.add_argument("--strict", action="store_true",
@@ -238,6 +246,8 @@ def main():
     parser.add_argument("--min-severity", choices=["error", "warning", "info"],
                         default="info", help="最低报告级别 (默认: info)")
 
+    parser.add_argument("--compare-performance", nargs=2, metavar=("BEFORE.json", "AFTER.json"),
+                        help="优化验收。比较两次实测的 context、scenarios、结果 CSV 和指标中位数")
     args = parser.parse_args()
 
     severity_filter = {
@@ -246,18 +256,26 @@ def main():
         "info": {Severity.ERROR, Severity.WARNING, Severity.INFO},
     }[args.min_severity]
 
-    files = collect_java_files(args.path)
-    if not files:
-        print(f"❌ 未找到 Java 文件: {args.path}", file=sys.stderr)
-        sys.exit(1)
-
+    files = collect_source_files(args.path)
     report = LintReport(total_files=len(files))
+    if not files:
+        report.add(LintIssue(args.path, 1, Severity.ERROR, "DATA-PARSE", "未找到 Java 或 KingScript 源文件"))
 
     for filepath in files:
-        issues = check_file(filepath, strict=args.strict)
+        try:
+            issues = check_file(filepath, strict=args.strict)
+        except ModuleNotFoundError as error:
+            report.add(LintIssue(filepath, 1, Severity.ERROR, "DATA-DEPENDENCY",
+                                 f"当前 Python 缺少 {error.name}，未完成检查",
+                                 f'在隔离环境执行 python -m pip install -r "{SCRIPT_DIR.parent / "requirements.txt"}" 后复跑。'))
+            break
         for issue in issues:
             if issue.severity in severity_filter:
                 report.add(issue)
+
+    if args.compare_performance:
+        for issue in performance.compare(*args.compare_performance):
+            report.add(issue)
 
     if args.json:
         print_json_report(report)

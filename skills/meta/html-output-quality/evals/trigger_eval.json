@@ -1,0 +1,16 @@
+[
+  {"query":"检查导出的单文件月报能否断网打开，顺便核对明细数。","should_trigger":true},
+  {"query":"这份本地看板为什么比 CSV 少两条记录？查一下生成结果。","should_trigger":true},
+  {"query":"核对 HTML 成果卡在手机和桌面的截图及标签切换。","should_trigger":true},
+  {"query":"扫描报告交付前检查外链、敏感字段和筛选功能。报告在本机。","should_trigger":true},
+  {"query":"给离线 HTML 检查接一个遇到告警也中止的流水线命令。","should_trigger":true},
+  {"query":"报告的 JSON 有几个数组，帮我确认离线页面的计数依据。","should_trigger":true},
+  {"query":"静态 HTML 日报没有按钮，验收结果是 warn，帮忙分析。","should_trigger":true},
+  {"query":"用已登录的线上系统提交审批，并查回执。","should_trigger":false},
+  {"query":"给这个展示站选两种全新的视觉方向。","should_trigger":false},
+  {"query":"对照已选稿检查网站首屏的还原偏差，不审代码。","should_trigger":false},
+  {"query":"在 Vue 项目里修复明细接口分页。","should_trigger":false},
+  {"query":"把三行数据整理成 Markdown 表格，别导出文件。","should_trigger":false},
+  {"query":"只解释 HTML 中的 main 标签。","should_trigger":false},
+  {"query":"为我的 Web 应用编写 Playwright 登录流程。","should_trigger":false}
+]

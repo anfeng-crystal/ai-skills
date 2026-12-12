@@ -20,29 +20,6 @@ def _ensure_scripts_on_path() -> None:
         sys.path.insert(0, scripts_path)
 
 
-def _extract_json_from_text(text: str) -> Any:
-    """Extract first JSON object/array from noisy text."""
-    if not text:
-        raise ValueError("Empty output")
-
-    try:
-        return json.loads(text)
-    except json.JSONDecodeError:
-        pass
-
-    decoder = json.JSONDecoder()
-    for idx, ch in enumerate(text):
-        if ch not in "[{":
-            continue
-        try:
-            obj, _ = decoder.raw_decode(text[idx:])
-            return obj
-        except json.JSONDecodeError:
-            continue
-
-    raise ValueError("No valid JSON found in output")
-
-
 def run_search(
     query: str,
     platforms: Optional[List[str]],
@@ -162,7 +139,7 @@ def run_image(
         str(delay),
         "--env-file",
         env_file,
-        "--pretty",
+        "--json",
     ]
     if no_metadata:
         cmd.append("--no-metadata")
@@ -175,8 +152,10 @@ def run_image(
         raise CliRuntimeError(f"Image command failed: {detail}")
 
     try:
-        parsed = _extract_json_from_text(proc.stdout)
-    except Exception as exc:
+        parsed = json.loads(proc.stdout)
+        if not isinstance(parsed, dict) or not isinstance(parsed.get("summary"), dict):
+            raise ValueError("expected an image summary")
+    except ValueError as exc:
         raise CliRuntimeError(f"Failed to parse image command output: {exc}") from exc
 
     # Keep stderr for diagnostics; scripts print progress there in some environments.
@@ -217,6 +196,7 @@ def run_defuddle(
             markdown=markdown,
             json_output=json_output,
             timeout=timeout,
+            debug=debug,
         )
     except Exception as exc:
         raise CliRuntimeError(f"Defuddle failed: {exc}") from exc

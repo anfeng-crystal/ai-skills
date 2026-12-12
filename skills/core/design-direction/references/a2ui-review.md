@@ -1,15 +1,34 @@
-# A2UI 接入
+# A2UI 接入与验证
 
-按目标 renderer 所支持的协议和 catalog 建立 surface。可编辑组件使用稳定 ID，将文本、颜色及布局属性绑定到数据模型。标准组件未提供所需属性时，在当前 catalog 注册对应组件。项目的阅读、导航、提交或媒体等行为接到组件自身的 action。[A2UI 协议](https://a2ui.org/specification/v1.0-a2ui/) · [数据绑定](https://a2ui.org/concepts/data-binding/) · [组件 catalog](https://a2ui.org/guides/defining-a-catalog/) · [组件动作](https://a2ui.org/concepts/actions-and-functions/)
+核对目标 renderer 的协议和 [catalog](https://a2ui.org/guides/defining-a-catalog/)。组件用稳定 ID，文字、颜色及布局绑定到数据模型。标准组件不支持所需属性时，在项目 catalog 注册对应组件。导航、提交或媒体等使用组件自身的 [action](https://a2ui.org/concepts/actions-and-functions/)。
 
-## 编辑与交接
+## 初始化和编辑
 
-复用 [a2ui-editor.mjs](../scripts/a2ui-editor.mjs) 管理编辑。每个方案独立持有草稿，多个视口订阅同一份值。项目适配层负责把组件和可编辑字段对应起来，并将编辑结果画到作品上。试调与用户确认的版本分开保存。
+[共用编辑器](../scripts/a2ui-editor.mjs)的发布函数面向[已创建的 v1.0 surface](https://a2ui.org/specification/v1.0-a2ui/)，接收同步批处理函数。每个方案一个历史实例，同版各视口订阅同一份值。以下示例相对 Skill 根目录，调用方提供 surfaceId 和 processMessages。
 
-交接可打开的入口、同版源稿和素材。独立交付时连同所需 renderer、catalog 和依赖一起打包。用所选快照复现用户确认的文本、颜色和位置。
+```js
+import { createDataModelPublisher, DraftHistory } from './scripts/a2ui-editor.mjs';
 
-项目通过 `createDataModelPublisher` 将编辑状态发布到 A2UI v1.0 surface。每个方案建立一个 `DraftHistory`，以 `setText`、`setColor` 修改字段，以 `move` 更新坐标或以 `reorder` 调整已绑定的顺序。字号、间距、透明度和时长等数值及枚举值通过 `edit` 更新。适配层按[设计参数规范](design-parameters.md)处理范围、单位和尺寸覆盖。撤销、还原与快照读取复用同一实例。
+export function connect(surfaceId, processMessages, baseline) {
+  const publish = createDataModelPublisher({ surfaceId, processMessages });
+  const draft = new DraftHistory(baseline, { publish });
+  if (publish(draft.value) === false) throw new Error('未载入初始稿');
+  return draft;
+}
+```
 
-## 验证
+- 构造历史不会发布。若创建 surface 时已给同版初值，可省去首次发布。同步接收方用 `false` 或异常表示拒绝。异步接收方先在项目侧适配，避免草稿和已显示版本分离。
+- 发布默认替换 `/draft`，传 `path` 可另选专用子树。`/` 会覆盖整份模型。按 [v1.0 数据绑定](https://a2ui.org/concepts/data-binding/)给组件属性设置如 `{"@path":"/draft/header/text"}`。键内的 `~`、`/` 按 [JSON Pointer](https://www.rfc-editor.org/rfc/rfc6901#section-3) 分别写成 `~0`、`~1`。编辑器路径用基准内的原始键或数字索引数组，如 `draft.setText(['header', 'text'], '展览')`。
+- 颜色用 `setColor(path, hex)`，位置用 `move(path, x, y)`，顺序用 `reorder(path, from, to)`，其他值用 `edit(path, value)`。适配层落实[范围、单位和尺寸覆盖](design-parameters.md)。同一次连续输入可传同一末尾分组标识，下一次换新标识。
 
-共用编辑函数变更时，在 Skill 目录运行 `node --test scripts/a2ui-editor.test.mjs`。新增组件、变更绑定或更换 renderer 时，复用参数化检查验证输入到数据模型和实际组件的变化，同时核对恢复值。沿用已验证的接入、只换内容或样式时，直接检查目标尺寸下的真实画面。涉及作品自身业务交互的变动，验证对应流程。
+## 选定与验收
+
+确认时连同版本保存 `draft.snapshot()` 的完整副本。后续试调、撤销和还原只操作草稿。用选定快照复现作品，交接可打开的入口、同版源稿和素材，独立交付时包含 renderer、catalog 和依赖。
+
+编辑函数有变更时，在 Skill 根目录运行以下命令。
+
+```sh
+node --test scripts/a2ui-editor.test.mjs
+```
+
+新增组件、改绑定或更换 renderer 时，检查初始显示、输入、模型消息、真实组件和恢复值。复用已验接入只换样式或内容时，直接看目标尺寸的实际画面。作品自身交互有改动时，走通对应流程。

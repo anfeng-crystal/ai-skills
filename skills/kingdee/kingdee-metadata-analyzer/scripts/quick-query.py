@@ -11,9 +11,8 @@
   python quick-query.py <entityNumber> --config ok-cosmic.json --all              # 查询所有信息
   python quick-query.py --search "关键词" --config ok-cosmic.json                 # 模糊搜索实体
   python quick-query.py --list --module <module> --config ok-cosmic.json          # 按模块列出实体
-  python quick-query.py --cache-dir <dir> --config ok-cosmic.json                 # 指定缓存目录
+  python quick-query.py <entityNumber> --fields --cache-dir <dir> --config ok-cosmic.json  # 保存字段缓存
 
-依赖：pip install psycopg2-binary
 """
 
 import sys
@@ -21,11 +20,12 @@ import json
 import argparse
 import io
 import xml.etree.ElementTree as ET
+from importlib import import_module
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 from datetime import datetime
 
-from db_connection import MetadataDbConnectionError, connect_with_retry
+from db_connection import MetadataDbConnectionError, connect_with_retry, require_driver, run_cli
 from field_evidence import collect_field_evidence, extract_fields
 
 # 确保 stdout/stderr 使用 UTF-8 编码
@@ -68,52 +68,14 @@ def load_config(config_path: Path) -> Dict[str, Any]:
 
 
 def resolve_database_password(config: Dict[str, Any], config_path: Path) -> Optional[str]:
-    """解析数据库密码（环境变量 → .env → JSON）"""
-    import os
-
-    metadata = config.get("metadataAnalyzer", {})
-    database = metadata.get("database", {})
-    password_env = database.get("passwordEnv", "").strip()
-
-    # 1. 环境变量
-    if password_env:
-        process_value = os.getenv(password_env)
-        if process_value:
-            return process_value
-
-        # 2. .env 文件
-        dotenv_paths = [
-            config_path.with_suffix(".env"),
-            config_path.parent / ".env",
-        ]
-        for dotenv_path in dotenv_paths:
-            if dotenv_path.exists():
-                for line in dotenv_path.read_text(encoding="utf-8").splitlines():
-                    line = line.strip()
-                    if line.startswith(f"{password_env}="):
-                        value = line.split("=", 1)[1].strip()
-                        if value.startswith('"') and value.endswith('"'):
-                            value = value[1:-1]
-                        elif value.startswith("'") and value.endswith("'"):
-                            value = value[1:-1]
-                        return value
-
-    # 3. JSON 兼容字段
-    json_password = database.get("password", "").strip()
-    if json_password:
-        return json_password
-
-    return None
+    """复用全量分析器的项目配置和凭据查找顺序。"""
+    analyzer = import_module("cosmic-metadata-analyzer")
+    password, _ = analyzer.resolve_database_password(config, config_path)
+    return password
 
 
 def get_conn(config: Dict[str, Any], config_path: Path):
     """建立数据库连接"""
-    try:
-        import psycopg2
-    except ImportError:
-        print("[ERROR] 缺少依赖，请执行：pip install psycopg2-binary", file=sys.stderr)
-        sys.exit(1)
-
     metadata = config.get("metadataAnalyzer", {})
     if not metadata.get("enabled", False):
         print("[ERROR] metadataAnalyzer.enabled 为 false，禁止连接数据库", file=sys.stderr)
@@ -125,6 +87,7 @@ def get_conn(config: Dict[str, Any], config_path: Path):
         print("[ERROR] 未找到数据库密码，请检查环境变量、.env 或 JSON 配置", file=sys.stderr)
         sys.exit(1)
 
+    psycopg2 = require_driver()
     try:
         return connect_with_retry(
             psycopg2.connect,
@@ -866,4 +829,4 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(run_cli(main))

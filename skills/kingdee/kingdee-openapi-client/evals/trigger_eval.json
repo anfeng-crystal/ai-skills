@@ -9,5 +9,16 @@
   {"query": "审计一下这个 OpenAPI 端点有没有越权", "should_trigger": false},
   {"query": "登录苍穹测试环境拿 Cookie", "should_trigger": false},
   {"query": "查一下这个实体有哪些字段", "should_trigger": false},
-  {"query": "帮我写一个苍穹报表取数插件", "should_trigger": false}
+  {"query": "帮我写一个苍穹报表取数插件", "should_trigger": false},
+  {"query": "登录苍穹测试站拿页面 Cookie。", "should_trigger": false},
+  {"query": "为星瀚批量查询写外部 Java 客户端。", "should_trigger": true},
+  {"query": "开发 AbstractApiPlugin。", "should_trigger": false},
+  {"query": "只排查 V9 苍穹 MCP 客户端发现工具为空。", "should_trigger": true},
+  {"query": "集成云节点里已有 queryOpenApi() 脚本的替换。", "should_trigger": false},
+  {"query": "苍穹外部调用防重窗口内收到 604。", "should_trigger": true},
+  {"query": "审核苍穹 MCP 服务注册范围。", "should_trigger": false},
+  {"query": "苍穹历史 YAML 和客户端 inputSchema 不一致。", "should_trigger": true},
+  {"query": "脱敏的苍穹 verifyToken 响应是 HTTP 200 但 active=false，可以继续复用吗？", "should_trigger": true},
+  {"query": "星瀚工具返回 MCP_CONFIRMATION_REQUIRED，已获操作授权，客户端参数如何补？", "should_trigger": true},
+  {"query": "请解析第三方音乐服务的 OAuth 响应。", "should_trigger": false}
 ]

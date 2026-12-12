@@ -16,5 +16,12 @@
   {"query": "执行 compileJava、test、jarZip 和 uploadZipRestartAndWait", "should_trigger": false},
   {"query": "重启 mservice 并检查 DEV 部署状态", "should_trigger": false},
   {"query": "部署完成后我来做页面测试", "should_trigger": false},
-  {"query": "用 Gradle 构建并发布苍穹业务插件", "should_trigger": false}
+  {"query": "用 Gradle 构建并发布苍穹业务插件", "should_trigger": false},
+  {"query": "KDDT 的 update-env 取消后需要恢复下载，只准备本机资源。", "should_trigger": true},
+  {"query": "同一个 COSMIC_HOME 有两次任务，帮我确认要回滚哪次。", "should_trigger": true},
+  {"query": "用苍穹 IDEA 模板给旧 Gradle 工程只加子模块，不动根配置。", "should_trigger": true},
+  {"query": "只部署已经构建好的业务插件，别动本机资源。", "should_trigger": false},
+  {"query": "KCS 上扩容并查看 Pod 状态。", "should_trigger": false},
+  {"query": "更新安卓应用的离线资源包，支持断点续传。", "should_trigger": false},
+  {"query": "先拉本地 COSMIC_HOME 资源，再核对苍穹控制台登录态。", "should_trigger": true}
 ]

@@ -18,7 +18,7 @@
 python union_search.py --list-platforms
 python union_search.py "人工智能" --json --pretty
 python union_search.py "人工智能" --group dev --json --pretty
-python union_search.py "人工智能" --platforms github reddit wikipedia -o result.json --json --pretty
+python union_search.py "人工智能" --platforms github so360_direct -o result.json --json --pretty
 ```
 
 ## 支持的平台
@@ -27,21 +27,20 @@ python union_search.py "人工智能" --platforms github reddit wikipedia -o res
 
 | 分组 | 包含平台 |
 |------|----------|
-| `dev` | GitHub、Reddit |
+| `dev` | GitHub |
 | `social` | 抖音、Bilibili、YouTube、Twitter、Weibo、知乎、小宇宙 |
-| `search` | Google、Tavily、Jina、DuckDuckGo、Brave、Yahoo、Yandex、Bing、Wikipedia、Metaso、Volcengine、百度千帆、Exa、Serper |
+| `search` | Google、Tavily、Jina、Yandex、Bing、Metaso、Volcengine、百度千帆、Exa、Serper，需按平台配置 |
 | `tools` | Defuddle URL 提取 |
-| `no_api_key_fast` | 默认组：百度、必应中国/国际、360、搜狗、DuckDuckGo HTML、Brave、Yahoo、Google、Ecosia、Startpage 的无 API 路线 |
-| `no_api_key` | 快速组 + 今日头条、集思录、Google 香港、Qwant、Wolfram Alpha、Mojeek、DuckDuckGo Instant |
-| `preferred` | 无 API 子集：百度、360、搜狗、DuckDuckGo HTML、Startpage、Brave |
-| `all` | 所有平台 |
+| `no_api_key_fast` | 默认组，含 `baidu_direct`、`bing_cn_direct`、`so360_direct` |
+| `no_api_key` | 默认组另加今日头条和 DuckDuckGo Instant。后者适合实体词，长句可能无结果 |
+| `preferred` | 百度和 360 |
+| `all` | 含收费和需凭据的平台，排除仅限显式选择的来源 |
 
-### 无 API 密钥平台
+### 仅限显式选择
 
-无需配置任何 API 密钥即可直接使用的搜索引擎：
+`--list-platforms` 列出各组及只可点名调用的来源。搜狗、DuckDuckGo HTML、Mojeek 可能返回验证页。Yahoo、Brave、Reddit、Ecosia 和 Wikipedia 曾返回 HTTP 错误。必应国际站跳转到中国站时会明确报告。Google 网页、Startpage、Qwant 等可能无法解析结果，集思录、Wolfram 适用于特定主题。
 
-- **中文搜索**: 百度、必应中国、必应国际、搜狗、360、今日头条、集思录
-- **国际搜索**: Google、Google香港、DuckDuckGo HTML/Instant、Startpage、Brave、Yahoo、Ecosia、Qwant、Wolfram Alpha、Mojeek
+对上述来源可用 `--platforms` 指定名称。失败时保留错误，不会自动改查付费服务。需要 Wikipedia 时先核对[客户端标识设置](../wikipedia/WIKIPEDIA_README.md)。
 
 ## 常用参数
 

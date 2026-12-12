@@ -27,6 +27,32 @@
 | `accountId` | 数据中心 id | `{account_id}` |
 | `language` | 语言(可选) | `zh_CN` |
 
+## 联机取令牌并验证
+
+已获授权核验增强型认证时，从本 Skill 目录执行。需要 Python 3.9 以上及可用的 IANA 时区数据。
+
+```bash
+python3 scripts/kingdee_openapi.py auth-check --config /path/to/private.json
+```
+
+使用本地私有 JSON 文件，以下五项均为非空字符串。POSIX 系统将文件权限设为 `0600` 或 `0400`。密钥只放在指定私有文件中，不要写入命令行、工作区或报告。
+
+```json
+{
+  "base_url": "https://example.invalid/ierp",
+  "client_id": "<第三方应用编码>",
+  "client_secret": "<该应用的认证密钥>",
+  "username": "<该应用已绑定的代理用户名>",
+  "accountId": "<该应用所属数据中心ID>"
+}
+```
+
+- `base_url` 保留部署上下文，末尾斜杠可省略。不要附加 `/kapi`、查询参数或登录凭据。命令直接访问指定站点，不跟随重定向。HTTPS 默认校验证书，只有明确获准的内网测试可用 `--insecure` 跳过校验。若指定 HTTP，密钥和令牌会在网络中以明文传输，仅限已确认允许该方式的目标。
+- `username` 取第三方应用所绑定代理用户的用户名字段。网页允许手机号登录时，先按已绑定的用户内码回读同一条用户记录。已核实的 7.0 实现按 `bos_user.username` 查找，手机号、用户编码和显示姓名各有独立含义。收到 `603` 且提示用户名无效时，先查这一字段和用户状态，不轮试其他账号。
+- `--timezone` 指定服务端时区，默认 `Asia/Shanghai`。`--timeout` 指定每次网络操作的超时秒数，默认 15。两次 POST 分别生成随机 `nonce` 和服务端时区的时间戳。首次响应校验通过后才把其中的 `access_token` 交给 `verifyToken`。验令牌时不重发密钥。
+- 两次都将真实 HTTP 状态和原始正文交给 [check_response.py](../scripts/check_response.py)。退出 0 表示两步均通过且 `active=true`，`remaining_ms` 为各响应收到时的剩余毫秒。只输出脱敏 JSON。退出 1 表示失败，按已完成步骤、HTTP 状态、已知错误码和 `reason` 排查。退出 2 表示用法错误。
+- 令牌仅驻留本次进程内存。命令不撤回令牌、不改配置、不重试或调用业务接口。认证通过不能证明业务权限。若目标使用旧认证或只需核对已有响应，请分别使用项目原入口或下方响应检查器。
+
 ## 持续调用时的令牌复用
 
 优先沿用项目已有鉴权入口。一次请求只需取用当前认证上下文的有效令牌；以下缓存、续取和并发合并仅在本次持续调用需要时补充，不要求新建缓存服务或配置项。
@@ -35,6 +61,20 @@
 - 官方列出 `getToken` / `verifyToken` 调用频率为每分钟 30 次，未说明限流计数维度；以目标实际限制为准。并发客户端合并同一认证上下文的取令牌请求，避免每个业务请求或失败重试都重新鉴权；缓存按环境、数据中心、应用、代理用户与令牌类型隔离，不跨身份复用。
 - 官方调用流程使用请求头 `access_token: {token}`；目标网关若已验证使用兼容头 `accesstoken`，按该目标合同生成。旧示例的 `accessToken` 与 `accesstoken` 仅大小写不同；不要据此认定它必然失效，也不要自动修改 Nginx 配置。
 - `token_type: Bearer` 不等于业务接口接受 `Authorization: Bearer`；以目标接口实际请求头合同为准。令牌不放 URL。
+
+## 离线核对增强型响应
+
+仅用于上述标准结构。将令牌换成非空占位符，移除账号、地址与敏感消息，保留字段类型。把一份脱敏 JSON 通过标准输入交给下列任一命令，HTTP 状态换成本次实际值。
+
+```bash
+python3 scripts/check_response.py getToken --http-status 200
+python3 scripts/check_response.py getToken --http-status 200 --token-kind id_token
+python3 scripts/check_response.py verifyToken --http-status 200 --token-kind access_token
+```
+
+- 按[增强型 Token 参数表](https://developer.kingdee.com/knowledge/489812471545485056)校验。脚本支持有正文的 2xx、布尔 `status=true` 和 `errorCode="0"`，也接受整数 0。重复键、状态冲突或字段不全时报错。其他网关的合同需单独核实。
+- 取令牌默认检查非空 `access_token`、`token_type` 及正整数 `expires_in`。选 JWT 时只检查 `id_token` 和 `id_token_expires_in`。校验令牌时按原 `token_type_hint` 选择类型，要求布尔 `active=true`，寿命仍取 `expires_in`。接受纯数字字符串，拒绝布尔、浮点、非正值和缺失值。
+- 退出 0 的 `remaining_ms` 是收到响应时的剩余毫秒。计算当前可用期限还须扣除经过的时间和提前量。退出 1 给出固定原因码，退出 2 表示参数用法错误。工具不请求服务、不验证签名、不读取配置或写缓存。脱敏样本通过无法证明当前有效、所属身份或业务权限。
 
 ## 按需验证令牌
 

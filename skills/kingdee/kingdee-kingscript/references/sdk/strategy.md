@@ -13,3 +13,23 @@
 - 已有具体卡片或目标声明路径时直接读取；位置不明时，类名用类索引、方法名用方法索引、业务场景用场景索引、报错用错误索引。
 - 只读取与目标类、包、方法直接相关的文件。
 - 仍不能确认时，明确缺口和推断，不编造 SDK 内容。
+
+## 项目类型检查
+
+从目标模块的脚本和 TypeScript 配置确认检查命令、包含范围及声明来源。已有检查能证明本次脚本和目标声明都参与了类型检查时直接复用。项目有历史报错时，用同一配置、编译器与依赖对照改动前后的诊断，保留原有改动。不要用 `@ts-ignore` 或 `as any` 消掉报错。
+
+需要确认实际覆盖时，从本 Skill 根目录运行以下命令。传入可信的本地 TypeScript 包目录、实际包含插件的配置和含 `@cosmic` 的 SDK 根目录。末尾逐项列出目标脚本及依赖的关键声明，例如模块总声明和全局桥接声明。按工程实际替换路径。
+
+```sh
+node scripts/check-project.mjs --typescript "<toolchain>/node_modules/typescript" --project "<project>/tsconfig.json" --sdk "<SDK>" "<project>/src/plugin.ts" "<SDK>/@cosmic/bos-core/index.d.ts" "<SDK>/@cosmic/bos-script/index.d.ts"
+```
+
+[检查器](../../scripts/check-project.mjs)用 Node.js 和指定的 TypeScript 编译器读取项目，不运行插件，不改配置，不写编译产物。只在本次内存检查中开启类型检查并禁止输出。仅在已信任的工具链上使用，缺项目配置或 SDK 时说明哪些脚本和签名未验证。
+
+- 退出码 0 表示项目诊断和所列输入检查均通过。1 表示存在诊断或覆盖缺口。2 表示参数、读取、配置或编译器错误。JSON 中 `diagnostics` 给出 TypeScript 编号和可用位置，正文与业务值不输出。
+- `NOT_INCLUDED` 表示文件未被实际加载，先查 `files`、`include`、`exclude` 与项目引用。`NO_CHECK` 表示目标脚本有整文件豁免。`NO_SDK` 表示未加载目标目录下的 SDK 声明。`SDK_MISMATCH` 表示所列声明或脚本直接静态导入、转出的 `@cosmic/`、`@constellation/` 未能定位到目标 SDK 声明。检查 `paths`、模块解析和 `files[].imports` 给出的实际落点。
+- 按业务核对需要的总声明。只加载导出别名时，`skipLibCheck` 可能掩盖缺失的全局类型。未列出的声明、动态导入、逐行豁免、`any`、平台版本和挂载效果仍需单独核实。工具不构建被引用项目，选用实际拥有脚本的配置。
+
+## 桥接与返回值
+
+对照[桥接类型](docs/java-kingscript-bridge.md)和本次声明区分内置全局、模块导出和 Java 对象。比如目标全局声明提供 `BigDecimal` 和字符串构造器时，`new BigDecimal("0.10")` 合法。金额应按业务精度直接做十进制运算，避免先转浮点再还原。跨端返回按已核实的调用方契约挑选业务字段，不回传原始请求、认证头或会话信息。

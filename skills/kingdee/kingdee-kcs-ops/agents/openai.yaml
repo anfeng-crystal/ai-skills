@@ -1,4 +1,4 @@
 interface:
   display_name: "Kingdee KCS Operations"
-  short_description: "查金蝶 KCS 服务状态，按批准计划执行重启、运维变更和回滚"
-  default_prompt: "使用 $kingdee-kcs-ops 核对 KCS 状态和操作范围，按已批准的计划变更并复核。"
+  short_description: "查看金蝶 KCS 服务与副本状态，按批准的计划执行变更并核验"
+  default_prompt: "使用 $kingdee-kcs-ops 只读核对指定服务的副本数与最近重启时间，列出仍缺的验证依据。"

@@ -448,6 +448,8 @@ def main():
         parser.error("生产菜单只允许定位和打开，禁止预填、挂载、移除或刷新")
     if args.preview and args.open:
         parser.error("--preview 需要保留待确认窗口，不能组合 --open")
+    if (args.preview or args.mount) and args.parent is None:
+        parser.error("--preview 和 --mount 需要 --parent，应用根目录请传 --parent ''")
     if args.name and args.parent is None:
         parser.error("--name 需要与 --parent 一起使用")
     if args.remove_sql and (not args.app or args.parent is None or not args.name or args.open):
@@ -480,4 +482,6 @@ def main():
 
 
 if __name__ == "__main__":
+    from cli_dependencies import enable_cli_dependencies
+    enable_cli_dependencies()
     sys.exit(main())

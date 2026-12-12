@@ -34,10 +34,13 @@ class WikipediaSearch:
         """
         self.lang = lang
         self.proxy = proxy or os.getenv("WIKIPEDIA_PROXY")
+        # Wikimedia 要求标明客户端身份。仅使用操作方主动提供的公开联系方式。
+        contact = os.getenv("WIKIPEDIA_CONTACT", "").strip()
+        if contact and (not contact.isascii() or not contact.isprintable()):
+            raise ValueError("WIKIPEDIA_CONTACT 必须是单行 ASCII 公开联系方式")
+        identity = "MultiSearchBot/0.2.0" + (f" ({contact})" if contact else "")
         self.session = requests.Session()
-        self.session.headers.update({
-            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
-        })
+        self.session.headers["User-Agent"] = f"{identity} {requests.utils.default_user_agent()}"
         if self.proxy:
             self.session.proxies = {'http': self.proxy, 'https': self.proxy}
 
@@ -70,19 +73,29 @@ class WikipediaSearch:
 
         try:
             response = self.session.get(search_url, params=params, timeout=15)
+            if response.status_code == 429:
+                retry_after = response.headers.get("Retry-After")
+                delay = f" (Retry-After: {retry_after})" if retry_after else ""
+                raise RuntimeError(f"HTTP 429 限流{delay}，请稍后再试并核对 WIKIPEDIA_CONTACT")
             response.raise_for_status()
 
             json_data = response.json()
+            if "error" in json_data:
+                raise RuntimeError(f"MediaWiki API 错误 {json_data['error'].get('code', 'unknown')}")
+            search_items = json_data.get("query", {}).get("search")
+            if not isinstance(search_items, list):
+                raise ValueError("响应缺少 query.search 列表")
             results = []
-            search_items = json_data.get("query", {}).get("search", [])
             for item in search_items:
                 title = item.get("title", "")
                 pageid = item.get("pageid")
+                if not title or not pageid:
+                    raise ValueError("搜索条目缺少 title 或 pageid")
                 snippet = item.get("snippet", "")
                 body = unescape(re.sub(r"<[^>]+>", "", snippet)).strip()
                 results.append({
                     'title': title,
-                    'href': f"https://{self.lang}.wikipedia.org/?curid={pageid}" if pageid else "",
+                    'href': f"https://{self.lang}.wikipedia.org/?curid={pageid}",
                     'body': body
                 })
 

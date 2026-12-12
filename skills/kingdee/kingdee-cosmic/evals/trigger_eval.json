@@ -1,4 +1,6 @@
 [
+  {"query": "只评审审批时金额校验方案，核对苍穹页面和接口是否都覆盖，先别实施", "should_trigger": true},
+  {"query": "消费外部苍穹 OpenAPI，取得报表下载结果，不开发插件", "should_trigger": false},
   {"query": "帮我写一个苍穹表单插件", "should_trigger": true},
   {"query": "开发一个苍穹列表插件", "should_trigger": true},
   {"query": "帮我配置苍穹工作流", "should_trigger": true},

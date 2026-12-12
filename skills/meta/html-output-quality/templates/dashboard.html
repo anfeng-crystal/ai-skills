@@ -24,7 +24,7 @@
     header, main { max-width: 1280px; margin: 0 auto; padding: 28px; }
     h1 { margin: 0 0 8px; font-size: 30px; line-height: 1.15; letter-spacing: 0; }
     .meta, .filters { display: flex; flex-wrap: wrap; gap: 10px; }
-    .meta { color: var(--muted); font-size: 13px; }
+    .meta { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
     .pill, button, input, select { border: 1px solid var(--line); border-radius: 6px; background: var(--panel); }
     .pill { padding: 4px 10px; }
     .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin: 20px 0; }
@@ -40,7 +40,8 @@
     button { cursor: pointer; transition: border-color 150ms ease, background-color 150ms ease, transform 150ms ease; }
     button:hover { border-color: var(--accent); }
     button:active { transform: translateY(1px); }
-    button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 42%, transparent); outline-offset: 2px; }
+    button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    th[data-sort]:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
     .count { align-self: center; color: var(--muted); font-size: 13px; }
     table { width: 100%; border-collapse: collapse; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; font-size: 13px; }
     th, td { border-bottom: 1px solid var(--line); padding: 10px; text-align: left; vertical-align: top; }
@@ -76,8 +77,8 @@
   <main data-generated-at="{{generatedAt}}" data-source="{{sourceLabel}}" data-source-count="{{recordCount}}">
     <section class="cards">{{cardsHtml}}</section>
     <section class="filters" aria-label="筛选">
-      <input id="q" type="search" placeholder="按规则、文件、描述搜索">
-      <select id="level">
+      <input id="q" type="search" aria-label="搜索记录" placeholder="按规则、文件、描述搜索">
+      <select id="level" aria-label="筛选等级">
         <option value="">全部等级</option>
         {{levelOptionsHtml}}
       </select>
@@ -106,7 +107,9 @@
       }
       visibleCount.textContent = `显示 ${visible} / ${rows.length}`;
       document.querySelectorAll('[data-filter-level]').forEach((button) => {
-        button.classList.toggle('active', Boolean(selected && button.dataset.filterLevel === selected));
+        const active = button.dataset.filterLevel === selected;
+        button.classList.toggle('active', active);
+        button.setAttribute('aria-pressed', String(active));
       });
     }
     q.addEventListener('input', applyFilters);
@@ -128,6 +131,14 @@
       });
     });
     document.querySelectorAll('th[data-sort]').forEach((th) => {
+      if (!th.querySelector('button, a[href]')) {
+        th.tabIndex = 0;
+        th.addEventListener('keydown', (event) => {
+          if (event.target !== th || !['Enter', ' '].includes(event.key)) return;
+          event.preventDefault();
+          if (!event.repeat) th.click();
+        });
+      }
       th.addEventListener('click', () => {
         const index = Array.from(th.parentElement.children).indexOf(th);
         const direction = th.getAttribute('aria-sort') === 'ascending' ? 'descending' : 'ascending';

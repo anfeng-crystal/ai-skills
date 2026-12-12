@@ -14,7 +14,6 @@ async function snapshot(page) {
       rows: [...document.querySelectorAll('tbody tr')].filter(visible).map((row) => row.innerText),
       panels: [...document.querySelectorAll('[data-panel]')].filter(visible).map((panel) => panel.getAttribute('data-panel')),
       text: document.body?.innerText || '',
-      sorts: [...document.querySelectorAll('th[data-sort]')].filter(visible).map((node) => node.getAttribute('aria-sort')),
       details: [...document.querySelectorAll('details')].filter(visible).map((node) => node.open),
     });
   });

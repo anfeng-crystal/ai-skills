@@ -29,13 +29,13 @@ union-search-skill/
             ├── __init__.py
             ├── jina_engine.py    # Jina AI 引擎
             ├── defuddle_engine.py # Defuddle 引擎
-            ├── defuckle/         # Defuddle Python 包装器
+            ├── defuddle_runtime.py # 按锁文件补齐并验证引擎
+            ├── defuddle/         # Defuddle Python 包装器
             │   ├── defuddle_cli.py
             │   └── README.md
-            └── defuddle-node/    # Defuddle Node.js 运行时
-                ├── dist/
-                ├── node_modules/
-                └── package.json
+            └── defuddle-node/    # npm 依赖声明和版本锁
+                ├── package.json
+                └── package-lock.json
 ```
 
 ## 核心改动

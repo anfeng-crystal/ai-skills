@@ -25,32 +25,7 @@ Error: TIKHUB_TOKEN not found
 
 **解决方案**:
 
-1. **检查 .env 文件是否存在**
-   ```bash
-   cd %USERPROFILE%\.claude\skills\union-search-skill
-   ls -la .env
-   ```
-
-2. **如果不存在，复制模板**
-   ```bash
-   cp ENV_TEMPLATE.txt .env
-   ```
-
-3. **编辑 .env 文件，填入有效凭据**
-   ```bash
-   # 使用文本编辑器打开
-   notepad .env
-   ```
-
-4. **验证凭据格式**
-   - GitHub Token: 以 `ghp_` 开头
-   - TikHub Token: 长字符串
-   - Google API Key: 以 `AIza` 开头
-
-5. **使用命令行参数（临时方案）**
-   ```bash
-   python scripts/github/github_search.py repo "test" --token YOUR_TOKEN
-   ```
+从本 Skill 的实际目录运行。统一 CLI 可通过 `--env-file` 读取任务指定的环境文件；缺少配置时参考 `ENV_TEMPLATE.txt` 中对应平台的一项。独立 GitHub CLI 从进程环境读取 `GITHUB_TOKEN`，也支持在 `repo`、`code` 或 `issue` 前传 `--token`。
 
 **参考文档**: `api_credentials.md`
 
@@ -72,10 +47,8 @@ Error: Token expired
    - 检查 token 是否过期
    - 重新生成新的 token
 
-2. **微博/知乎 Cookie**
-   - Cookie 有效期约 3 个月
-   - 重新登录获取新的 Cookie
-   - 参考 `api_credentials.md`
+2. **微博和知乎**
+   - 用 `python union_search_cli.py doctor --platforms weibo zhihu` 检查 `TIKHUB_TOKEN` 配置。收到 401 时检查该令牌是否有效。
 
 3. **其他 API Key**
    - 检查 API Key 是否被撤销
@@ -113,7 +86,7 @@ requests.exceptions.Timeout
    HTTPS_PROXY=http://127.0.0.1:7890
 
    # 或使用命令行参数
-   python scripts/reddit/reddit_search.py search "test" --proxy http://127.0.0.1:7890
+   python scripts/reddit/cli.py search "test" --proxy http://127.0.0.1:7890
    ```
 
 4. **检查防火墙设置**
@@ -137,28 +110,7 @@ Access denied
 
 **解决方案**:
 
-1. **Reddit 搜索**
-   ```bash
-   # 使用代理
-   python scripts/reddit/reddit_search.py search "test" --proxy http://127.0.0.1:7890
-   ```
-
-2. **微博搜索**
-   ```bash
-   # 检查 Cookie 是否有效
-   # 更新 .env 中的 WEIBO_COOKIE
-   ```
-
-3. **通用搜索引擎**
-   ```bash
-   # 使用代理避免 IP 限制
-   DUCKDUCKGO_PROXY=http://127.0.0.1:7890
-   BRAVE_PROXY=http://127.0.0.1:7890
-   ```
-
-4. **等待一段时间后重试**
-   - IP 封禁通常是临时的
-   - 建议等待 1-24 小时
+Reddit 等平台返回 403 时，记录受限来源并使用原任务允许的其他来源。微博关键词脚本使用 TikHub；核对目标平台的接口权限与配额。
 
 ---
 
@@ -258,7 +210,7 @@ Monthly quota exceeded
    - 或升级到付费套餐
 
 4. **替代方案**
-   - 使用无需 API 的平台（DuckDuckGo、Brave 等）
+   - 在授权范围内使用免密钥组 `no_api_key_fast`
    - 切换到其他搜索引擎
 
 ---
@@ -279,55 +231,28 @@ Error: Missing required argument
 1. **查看帮助信息**
    ```bash
    python scripts/github/github_search.py --help
-   python scripts/reddit/reddit_search.py --help
+   python scripts/reddit/cli.py --help
    ```
 
-2. **检查参数名称**
+2. **核对星数筛选**
+   GitHub 的仓库搜索使用 `--stars`。把含 `>` 的值放在引号内，shell 才会把它作为参数传入。
    ```bash
-   # ❌ 错误
-   python scripts/github/github_search.py repo "test" --star ">1000"
-
-   # ✅ 正确
    python scripts/github/github_search.py repo "test" --stars ">1000"
    ```
 
-3. **检查参数值格式**
-   ```bash
-   # ❌ 错误（缺少引号）
-   python scripts/github/github_search.py repo "test" --stars >1000
-
-   # ✅ 正确
-   python scripts/github/github_search.py repo "test" --stars ">1000"
-   ```
-
-4. **查看模块文档**
+3. **查看模块文档**
    - 每个模块都有对应的 README
    - 例如: `scripts/github/GITHUB_README.md`
 
 ---
 
-### 问题：参数冲突
+### 问题：GitHub 搜索输出格式不正确
 
-**错误信息**:
+`--format` 接受 `text`、`json` 或 `markdown`。例如：
+
+```bash
+python scripts/github/github_search.py repo "test" --format json
 ```
-Error: Conflicting arguments
-Error: Cannot use both --json and --markdown
-```
-
-**解决方案**:
-
-1. **检查互斥参数**
-   ```bash
-   # ❌ 错误（同时使用 --json 和 --markdown）
-   python scripts/github/github_search.py repo "test" --json --markdown
-
-   # ✅ 正确（只使用一个）
-   python scripts/github/github_search.py repo "test" --json
-   ```
-
-2. **查看参数说明**
-   - 阅读模块 README
-   - 使用 `--help` 查看参数说明
 
 ---
 
@@ -348,7 +273,7 @@ Error: Cannot use both --json and --markdown
 python scripts/github/github_search.py repo "test" --stars ">100"  # 而不是 ">10000"
 
 # 检查是否需要认证
-python scripts/github/github_search.py config --token YOUR_TOKEN
+python scripts/github/github_search.py --help
 ```
 
 ---
@@ -357,16 +282,7 @@ python scripts/github/github_search.py config --token YOUR_TOKEN
 
 **问题：403 Blocked**
 
-**原因**: Reddit 有反爬虫机制
-
-**解决方案**:
-```bash
-# 使用代理
-python scripts/reddit/reddit_search.py search "test" --proxy http://127.0.0.1:7890
-
-# 降低请求频率
-python scripts/reddit/reddit_search.py search "test" --limit 10  # 而不是 100
-```
+保留该来源的访问错误，复用已有结果或选择可访问的替代来源。
 
 ---
 
@@ -408,11 +324,7 @@ python scripts/douyin/tikhub_douyin_search.py --keyword "美食" --content-type 
 
 ### 微博搜索
 
-**问题：无法爬取自己的微博**
-
-**说明**: 这是微博平台的限制
-
-**解决方案**: 使用其他账号的 Cookie
+当前微博脚本按关键词检索。检查已选的关键词、时间范围及 TikHub 权限。
 
 ---
 
@@ -529,7 +441,7 @@ pip install --upgrade requests python-dotenv
 
 ```bash
 python scripts/github/github_search.py --help
-python scripts/reddit/reddit_search.py --help
+python scripts/reddit/cli.py --help
 ```
 
 ### 4. 检查日志文件

@@ -1,48 +1,19 @@
-# 报表代码生成规范与验证清单
+# 报表开发与验证
 
-## Java 表格取数生成顺序
+## 先定输入和输出
 
-以下包声明、注解和 Gradle 项适用于 Java。KingScript 报表使用 `kingdee-kingscript` 的报表查询模板与目标版本 `.d.ts`；共用后续字段、只读、精度和数据集检查，不照搬 Java 语法。
-生成前先复用已确认产品/目标版本，按 `SKILL.md` 核对本次使用的基类、import、事件和 Algo API；`algo-api.md` 与架构示例仅作候选。补丁未知但目标依赖/声明已能确认本次 API 时不机械阻断；未知签名只暂停依赖代码，继续独立工作。
-1. 包声明 + 标准 import 集(见 `algo-api.md`)。
-2. `extends AbstractReportListDataPlugin`。
-3. `private static final Log logger = LogFactory.getLog(...)`。
-4. 常量区 `private static final`(分组编码数组等)。
-5. `@Override query()`:解析 FilterInfo → 构建 `QFilter[]` → 各数据源方法 → JOIN/UNION → `groupBy().sum().finish()` → `addField()` → 返回。
-6. 按字段类型解析过滤项，按业务用途命名数据源查询。
-7. 按需提取公式或逐行计算。复用辅助方法前核对实现和调用点。
+[确认插件职责](mental-model.md)后只核对本次入口。复用已确认的产品和版本，以工程依赖、匹配版本的 SDK 或声明确认所用基类、import、事件及重载。[API 索引](algo-api.md)供定位。依赖能证明的签名可直接用，仍有疑问时只暂停对应实现。
 
-以上适用于表格取数，仅保留本次实际需要的步骤和方法。树节点查询按目标 `AbstractReportTreeDataPlugin` 声明核对入口与节点返回值，不继承表格基类或生成未使用的 DataSet 方法；职责划分见 `mental-model.md`。
+| 入口 | 开发前确认 | 验证结果 |
+| --- | --- | --- |
+| 表格取数 | 报表标识、数据来源、实际使用的实体编码与字段、筛选 key 和编码值、关联键、权限、每列映射和公式 | 数据行、列顺序及类型、重复键、未匹配行、空结果与合计。金额检查空值、单位、含税口径、精度与舍入 |
+| 树节点 | 节点标识、文本、层级、范围，实体取数时再查源字段 | 节点集合与父子关系。联动时核对选中对象到右表过滤的映射。固定节点无需构造表格数据集 |
+| 表头、过滤容器或列穿透 | 已有控件和监听、筛选生效时机、目标列与详情主键 | 从原报表核对初次加载和本次交互，包括无效行、重复注册及返回后状态 |
 
-## 强制规范自检
-| 规范 | 检查 | 修复 |
-|---|---|---|
-| 请求隔离 | 插件实例或静态字段是否保存请求数据 | 改用本次调用的局部变量或参数 |
-| BigDecimal | 搜 `double`/`float` 运算 | 改 BigDecimal 运算 |
-| AlgoKey 唯一 | 每个 queryDataSet 调用 | `getClass().getName()+"_suffix"` |
-| 空值安全 | 用缺值样例核对取数结果 | [金额空值兜零](mental-model.md#4-bigdecimal-财务计算)，展示按列口径处理 |
-| NULL 比较 | 表达式中 `= null` | 改 `IS NULL` |
-| 日志 | catch 块 | `logger.error("...", e)` |
-| 只读 | 搜 `SaveServiceHelper`/`OperationServiceHelper` | 报表禁写库,移除 |
+元数据按环境核实字段和挂载，基础资料核对编码。复用计算逻辑时检查受影响调用方。按[计算约定](mental-model.md)隔离请求数据，查询链不写库。签名或元数据缺口不能用相似字段、默认零或取消权限过滤填补。
 
-## 生成前完整性清单
+## 实现和验收
 
-以下为表格取数合同：
-- 报表标识(编码)、至少一个数据源实体编码 —— 必须。
-- 过滤项字段 key + 编码值(非中文名)—— 必须。
-- 所有输出列字段 key 映射 —— 必须。
-- 计算列 BigDecimal 表达式 —— 必须(如有计算)。
-- 关联路径(JOIN 字段映射)—— 有关联则必须。
-- 有数据权限要求时，核对取数入口的可查范围。
-
-树节点查询分别确认节点标识、显示文本、层级来源和查询范围；实际从实体取数时再确认对应实体/字段。固定节点树不要求虚构数据源实体、表格列或金额表达式。
-
-## 生成后验证清单(交 kingdee-testing / kingdee-metadata-analyzer)
-- 字段 key 与报表元数据一致(metadata-analyzer 复核)。
-- 实体编码在目标环境可用。
-- 过滤编码值在基础资料中存在。
-- Java 编译无语法错误、适用的模块级 Gradle 测试通过；KingScript 按目标声明和脚本验证路径检查，不要求 TS 通过 Java 编译。
-- 涉及金额时验证 BigDecimal 精度；性能按本次实际数据规模验证。
-- 无实例字段导致的并发串数据。
-- 树节点查询验证本次涉及的节点结果、层级与范围；涉及树表联动时，再核对选中对象与右表过滤的对应关系，不用表格 DataSet 验证代替节点结果验证。
-- 使用 AlgoX 时，分别检查 `JobSession` 输入构造、输出与提交、结果读取；仅生成 `DataSetX` 不等于已有可返回的报表 `DataSet`，按 `architecture-patterns.md` 核对各阶段。
+- Java 表格查询覆盖 `AbstractReportListDataPlugin.query`，按类型读取 `FilterInfo`，将适用条件和必要列传到各来源。按[架构选型](architecture-patterns.md)决定聚合、关联和派生顺序。只引入实际使用的包、常量和辅助方法，异常按项目规范记录并保留原因。
+- 使用项目构建及模块测试。单测组装时可隔离远端查询，按实际投影和别名供值，断言最终行列、类型、遍历和关闭。改 Algo 运算须在项目支持的受管线程与上下文实跑，见[离线执行](../../kingdee-testing/references/unit-test-generation.md#查询与数据集)。AlgoX 分别验证输入、输出、提交及结果读取。
+- [KingScript](../../kingdee-kingscript/references/official-report-support.md)复用报表字段和数据检查，按目标 `.d.ts` 与脚本验证入口执行。取数、过滤和性能改动按[交付要求](../SKILL.md)核验。

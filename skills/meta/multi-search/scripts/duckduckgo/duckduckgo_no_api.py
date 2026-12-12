@@ -29,6 +29,8 @@ class DuckDuckGoHtmlSearchNoAPI(BaseNoApiKeySearchEngine):
 
     def parse_results(self, tree: html.HtmlElement) -> List[Dict[str, Any]]:
         """解析 HTML 搜索结果"""
+        if tree.xpath("//*[contains(@class, 'anomaly-modal')] | //form[@id='challenge-form']"):
+            raise ValueError("DuckDuckGo 返回访问验证页，已停止请求")
         results = []
 
         items = tree.xpath("//div[contains(@class, 'result')]")

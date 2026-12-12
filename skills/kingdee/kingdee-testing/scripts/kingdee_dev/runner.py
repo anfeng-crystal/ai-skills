@@ -12,7 +12,7 @@ from environment import PROJECT_ROOT
 from database import SKILL_ROOT, dev_settings, production_platform_settings, metadata_state
 import environment
 from operation_routes import read_operation_routes
-from platform_auth import BROWSER_SESSION_SCRIPT, browser_session_cache, known_browser_user
+from platform_auth import BROWSER_SESSION_SCRIPT, browser_session_cache, isolated_browser_session, known_browser_user
 from packages import canonical
 from contextlib import closing
 from time import monotonic, sleep
@@ -24,7 +24,8 @@ NATIVE_PARTS = (BROWSER_SESSION_SCRIPT, NATIVE.with_name("operation_routes.mjs")
                 NATIVE.with_name("integrationobjects.mjs"), NATIVE.with_name("dataintegration.mjs"),
                 NATIVE.with_name("webapi.mjs"), NATIVE.with_name("webapi_category.mjs"), NATIVE.with_name("metadata_export.mjs"),
                 NATIVE.with_name("filetransfer.mjs"), NATIVE.with_name("custom_api.mjs"), NATIVE.with_name("mservice_api.mjs"),
-                NATIVE.with_name("external_api.mjs"), NATIVE.with_name("flow_api.mjs"), NATIVE.with_name("integration_tools.mjs"))
+                NATIVE.with_name("external_api.mjs"), NATIVE.with_name("flow_api.mjs"), NATIVE.with_name("integration_tools.mjs"),
+                NATIVE.with_name("api_app.mjs"))
 
 
 def browser_executable():
@@ -43,6 +44,10 @@ def browser_executable():
 
 
 def invoke(mode, timeout, **data):
+    isolated = data.get("isolatedBrowser", False)
+    if isolated and (environment.selected != "dev" or mode != "service-flow-check"
+                     or data.get("context", {}).get("operation") != "show"):
+        raise ValueError("隔离浏览器仅支持 DEV 服务流程详情核对")
     if environment.selected == "prod":
         context = data.get("context", {})
         allowed = mode in {"service-flow-check", "metadata-export"} or (
@@ -53,7 +58,12 @@ def invoke(mode, timeout, **data):
         _, origin, account = production_platform_settings()
     else:
         _, origin, account = dev_settings()
-    executable = browser_executable()
+    if isolated:
+        executable = shutil.which("node")
+        if not executable:
+            raise ValueError("隔离浏览器需要 Node.js 和 Playwright Chromium")
+    else:
+        executable = browser_executable()
     routes = read_operation_routes(data.get("context", {}))
     payload = {"environment": environment.selected, "expectedUser": known_browser_user(origin, account),
                "origin": origin, "account": account, "mode": mode, "timeout": timeout,
@@ -61,8 +71,15 @@ def invoke(mode, timeout, **data):
     native_script = "\n".join(part.read_text(encoding="utf-8") for part in NATIVE_PARTS)
     status, events = run_native_process(executable, payload, native_script)
     if status and [event.get("step") for event in events] == ["platform-session-required"]:
-        payload["browserSession"] = browser_session_cache(origin, account)
-        status, events = run_native_process(executable, payload, native_script)
+        if isolated:
+            with isolated_browser_session(origin, account, payload["expectedUser"]) as private:
+                payload["browserSession"] = private
+                status, events = run_native_process(executable, payload, native_script)
+        else:
+            payload["browserSession"] = browser_session_cache(origin, account)
+            status, events = run_native_process(executable, payload, native_script)
+    if status and isolated and any(event.get("step") == "isolated-browser-unavailable" for event in events):
+        raise ValueError("隔离浏览器启动失败，请检查 Playwright 依赖和 Chromium 无头组件")
     if status:
         raise ValueError(f"{environment.selected.upper()} 平台动作未确认完成。请按已输出的步骤和 TraceId 核对状态，再决定是否重试")
     if not events:
@@ -73,8 +90,12 @@ def invoke(mode, timeout, **data):
 def run_native_process(executable, payload, native_script):
     script = "const input = " + json.dumps(payload, ensure_ascii=True) + ";\n" + native_script
     events = []
-    with subprocess.Popen([executable, "nodejs"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                          stderr=subprocess.STDOUT, text=True, encoding="utf-8") as process:
+    isolated = payload.get("isolatedBrowser")
+    command = [executable, "--input-type=module"] if isolated else [executable, "nodejs"]
+    options = {} if not isolated else {"cwd": NATIVE.parent, "env": {
+        k: v for k, v in os.environ.items() if not k.startswith(("KINGDEE_", "COSMIC_"))}}
+    with subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                          stderr=subprocess.STDOUT, text=True, encoding="utf-8", **options) as process:
         with closing(process.stdin) as stdin:
             stdin.write(script)
         with closing(process.stdout) as stdout:

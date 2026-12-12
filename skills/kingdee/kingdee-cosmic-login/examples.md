@@ -1,74 +1,49 @@
-# Cosmic Login 使用示例
+# 苍穹控制台会话示例
 
-以下示例仅演示随附页面会话模块；Cookie/CSRF 只用于目标已确认接受此认证方式的接口。外部 OpenAPI 令牌流程及版本边界见 `reference.md`，不能由登录成功推断任意 kapi 可调用。Shell/slash command 是可选宿主示例；通用入口是当前 Python 解释器与此 Skill 真实目录中的模块。
+以下为本地示例地址。替换为目标部署完整路径。密码或现有 Cookie 由任务的私有配置注入当前进程，避免写入命令行、对话或日志。
 
-## 示例 1: Claude Code 中使用 slash command
+## CLI 与宿主
 
-```
-/kingdee-cosmic-login http://127.0.0.1:8080/ierp <username> <password>
-```
-
-## 示例 2: 命令行直接调用
+从 Skill 根目录运行。按所需模式选一条。支持显式调用 Skill 的宿主可用 `$kingdee-cosmic-login` 指定环境、账号别名和模式，无需在提示中粘贴凭据。
 
 ```bash
-# 列出数据中心
 python cosmic_login.py http://127.0.0.1:8080/ierp
-
-# 自动登录（单数据中心自动选择）
-python cosmic_login.py http://127.0.0.1:8080/ierp admin <password>
-
-# 指定数据中心
-python cosmic_login.py http://127.0.0.1:8080/ierp admin <password> 1565321489509515264
-
-# 探测 Cookie 会话（结果含义见 reference.md）
-python cosmic_login.py --check http://127.0.0.1:8080/ierp "KERPSESSIONID=xxx; other=yyy"
+python cosmic_login.py --check http://127.0.0.1:8080/ierp -
+python cosmic_login.py http://127.0.0.1:8080/ierp demo -
+python cosmic_login.py http://127.0.0.1:8080/ierp demo - 100002
 ```
 
-## 示例 3: Python 代码中导入使用
+若列出 100001 和 100002，只在任务指定第二个中心时使用最后一条。上面的登录命令在缓存缺失或明确失效时读取 `KINGDEE_CLI_PASSWORD`。探测命令只读取 `KINGDEE_CLI_COOKIE`。查看[字段和退出码](reference.md)。
+
+## Python 同进程调用
+
+将本 Skill 目录加入项目的模块搜索路径。仅在目标声明接受页面会话时，把需要的值交给已授权的调用方。示例把密码读取推迟到无法复用时。
 
 ```python
-# 将 cosmic_login.py 复制到你的项目中，直接 import
+import os
 from cosmic_login import auto_login, check_session
 
-# 一步登录
-result = auto_login("http://127.0.0.1:8080/ierp", "admin", "<password>")
-if result["success"]:
-    cookie = result["cookie"]
-    csrf = result["csrf_token"]
-    # 仅传给已授权且明确接受页面会话的目标接口
+def with_console(url, username, dc_id, consume):
+    result = auto_login(url, username, lambda: os.environ.get("KINGDEE_CLI_PASSWORD"),
+                        dc_id, reuse_cli_session=True)
+    if not result["success"]:
+        raise RuntimeError(result["error"])
+    return consume(result["cookie"], result["csrf_token"])
 
-# 探测已有 Cookie 会话；True 的认证含义仍需目标部署证据
-session_ok = check_session("http://127.0.0.1:8080/ierp", old_cookie)
-# False 不能单独证明过期；先结合端点合同、网络状态和脱敏错误核对原因。
+def probe_only(url, cookie, csrf=""):
+    return check_session(url, cookie, csrf_token=csrf)
 ```
 
-`session_ok` 为 False 时先诊断；证据确认会话失效后，在原有授权范围内继续 `auto_login()`，不重复索要授权。网络或端点不兼容时处理对应原因，不反复登录。
+`probe_only` 返回 False 时核对网络、响应类型和端点合同。返回 True 也不能据此推断业务操作权限。
 
-## 示例 4: 在 shell 脚本中解析状态
+## Shell 状态分支
 
-```bash
-#!/bin/bash
-if python cosmic_login.py http://127.0.0.1:8080/ierp admin <password>; then
-    echo "登录成功；下游需要 Cookie/CSRF 时使用同进程 Python API"
+```sh
+if python cosmic_login.py http://127.0.0.1:8080/ierp demo - 100002; then
+    echo "控制台会话已验证"
 else
-    echo "登录失败" >&2
+    echo "未确认控制台会话" >&2
 fi
 ```
 
-## 示例 5: 多数据中心环境
-
-```bash
-# 先列出数据中心
-$ python cosmic_login.py https://cosmic.example.com/ierp
-DATACENTERS_COUNT=3
-  DC: id=100001  name=开发中心
-  DC: id=100002  name=测试中心
-  DC: id=100003  name=生产中心
-
-# 指定数据中心 ID 登录
-$ python cosmic_login.py https://cosmic.example.com/ierp admin pwd 100002
-LOGIN_SUCCESS
-COOKIE_AVAILABLE=True
-CSRF_TOKEN_AVAILABLE=True
-ACCOUNT_ID=100002
-```
+在 CI 中按退出码分支，保留脱敏状态即可。不要归档会话目录或用调试回显输出环境变量。

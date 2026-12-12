@@ -42,10 +42,10 @@ public class ReportListDataPluginTemplate extends AbstractReportListDataPlugin {
     @Override
     public DataSet query(ReportQueryParam queryParam, Object selectedObj) {
         FilterInfo filter = queryParam.getFilter();
-        int top = 1000;
         QFilter[] filters = filter == null ? null : filter.getQFilters().toArray(new QFilter[0]);
         this.setProgress(20);
-        return QueryServiceHelper.queryDataSet(QUERY_KEY, ENTITY_NAME, SELECT_FIELDS, filters, ORDER_BY, top);
+        // 只在业务明确要求 Top N 时限制行数，避免列表与完整导出丢行。
+        return QueryServiceHelper.queryDataSet(QUERY_KEY, ENTITY_NAME, SELECT_FIELDS, filters, ORDER_BY, -1);
     }
 
     /**

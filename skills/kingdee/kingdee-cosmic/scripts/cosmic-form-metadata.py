@@ -589,7 +589,7 @@ def _normalize_fuzzy_patterns(raw_patterns: List[str]) -> List[str]:
     return [x for x in result if x]
 
 
-def main():
+def build_parser():
     parser = argparse.ArgumentParser(description="Cosmic Form Metadata CLI (View Filter Mode)")
     parser.add_argument("--config", help="Path to ok-cosmic.json")
     parser.add_argument("--debug", action="store_true")
@@ -607,7 +607,11 @@ def main():
     get_parser.add_argument("--debug", action="store_true")
     get_parser.add_argument("--refresh", action="store_true")
 
-    args = parser.parse_args()
+    return parser
+
+
+def main():
+    args = build_parser().parse_args()
     config = load_project_config(args.config)
     fm = FormMetadata(config, debug=(args.debug or getattr(args, 'debug', False)))
 

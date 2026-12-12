@@ -1,9 +1,5 @@
 # Preset Data KSQL Script Generation
 
-本资料来自下载素材 `ksql-script-generator/SKILL.md`，保留为详细参考；`SKILL.md` 只放入口和边界。
-
-## Capability
-
 生成器从关系型数据库查询苍穹预置数据，并输出逐行交替的 `DELETE` + `INSERT` KSQL 脚本。支持 PostgreSQL、MySQL、Oracle、SQL Server。
 
 新建一条编码规则或基础资料走[新增取号与写入](insert-with-platform-id.md)。本生成器用于导出已有配置，输出保留源记录主键。
@@ -47,16 +43,9 @@ python3 scripts/ksql_generate/cli.py serve --config "$CONFIG"
 - 字符串单引号转义为两个单引号。
 - `NULL` 直接输出，不加引号。
 
-## Dependencies
+## 运行环境
 
-Python 3.10+。按数据库类型安装对应 DB-API 驱动：
-
-```bash
-pip install psycopg2-binary  # PostgreSQL
-pip install pymysql          # MySQL
-pip install oracledb         # Oracle
-pip install pymssql          # SQL Server
-```
+Python 3.10 以上。首次连接时只加载目标数据库的驱动，缺包自动安装到用户缓存。离线包源或缓存位置见[只读查询](db-query.md#postgresql-回读)。
 
 ## Review Notes
 

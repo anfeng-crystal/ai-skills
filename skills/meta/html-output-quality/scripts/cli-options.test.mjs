@@ -106,3 +106,81 @@ test('standalone help remains available without HTML or report writes', (t) => {
     assert.equal(fs.existsSync(path.join(f.dir, 'quality-report.json')), false);
   }
 });
+
+for (const option of ['--html', '--source', '--out', '--browser-channel', '--browser-path']) {
+  test(`${option} rejects whitespace and short help before writes`, (t) => {
+    const f = fixture(t);
+    for (const value of ['   ', '-h']) {
+      const result = run(f, ['--html', f.html, '--out', f.out, option, value]);
+      assert.equal(result.status, 2);
+      assert.equal(result.stderr, `check-html failed: ${option} 缺少参数值\n`);
+      assert.equal(fs.existsSync(f.out), false);
+      assert.equal(fs.existsSync(f.visualMarker), false);
+    }
+  });
+}
+
+test('strict only changes the warning exit, retaining JSON, Markdown and standalone help', (t) => {
+  const f = fixture(t);
+  for (const [source, status, code] of [[null, 'warn', 1], [f.source, 'pass', 0], ['absent.json', 'fail', 1]]) {
+    const result = run(f, ['--strict', '--html', f.html, '--out', f.out, ...(source ? ['--source', source] : [])]);
+    assert.equal(result.status, code, result.stderr);
+    assert.equal(JSON.parse(result.stdout).status, status);
+    assert.equal(JSON.parse(fs.readFileSync(path.join(f.out, 'quality-report.json'))).status, status);
+    assert.ok(fs.readFileSync(path.join(f.out, 'quality-report.md'), 'utf8').includes(`**状态**：${status}`));
+  }
+  assert.match(run(f, ['--help']).stdout, /--strict/);
+});
+
+test('output cannot overwrite a source or an input alias, even when screenshots share the destination', (t) => {
+  const f = fixture(t);
+  fs.mkdirSync(f.out);
+  const source = path.join(f.out, 'quality-report.json');
+  fs.writeFileSync(source, '[{}]');
+  for (const args of [['--source', source], ['--html', source]]) {
+    assert.equal(run(f, ['--html', f.html, '--out', f.out, ...args]).status, 2);
+    assert.equal(fs.readFileSync(source, 'utf8'), '[{}]');
+  }
+  fs.linkSync(f.html, path.join(f.out, 'mobile.png'));
+  assert.equal(run(f, ['--html', f.html, '--out', f.out]).status, 2);
+  assert.equal(fs.existsSync(f.visualMarker), false);
+});
+
+test('count, script examples, comments, blank markers and quoted attributes cannot supply report metadata', (t) => {
+  const f = fixture(t);
+  const original = fs.readFileSync(f.html, 'utf8');
+  const page = original.replace('data-source="synthetic" data-generated-at="2026-10-05"', 'title="data-source=sample" data-generated-at=" "');
+  const injected = '<!-- 来源：数据 生成时间：今天 --><script>const resource = "<div data-source=example data-generated-at=now>";</script>';
+  for (const [body, status] of [[injected, 1], ['<p>来源：登记表</p><p>生成时间：2026-12-12</p>', 0],
+    ['<p>Source: registry</p><p>Generated at 12:00</p>', 0], ['<aside DATA-SOURCE = registry data-generated-at=now></aside>', 0]]) {
+    fs.writeFileSync(f.html, page.replace('</main>', body + '</main>'));
+    const r = run(f, ['--html', f.html, '--source', f.source, '--out', f.out]);
+    assert.equal(r.status, status, body);
+    const report = JSON.parse(fs.readFileSync(path.join(f.out, 'quality-report.json')));
+    assert.deepEqual(report.findings.map(finding => finding.code), status ? ['generated_at_missing', 'source_label_missing'] : []);
+  }
+});
+
+test('JSON credential keys are detected without echoing payloads or matching longer fields', (t) => {
+  const f = fixture(t);
+  const original = fs.readFileSync(f.html, 'utf8');
+  for (const [keys, codes] of [[['password', 'cookie', 'apiKey', 'Authorization'], ['secret_password', 'secret_cookie', 'secret_token', 'secret_authorization']],
+    [['tokenCount','monkey','passwordHint'], []]]) {
+    const data = JSON.stringify(Object.fromEntries(keys.map(key => [key, 'not-for-output'])));
+    fs.writeFileSync(f.html, original + `<script type="application/json">${data}</script>`);
+    const r = run(f, ['--html', f.html, '--source', f.source, '--out', f.out]);
+    assert.equal(r.status, codes.length ? 1 : 0);
+    const json = fs.readFileSync(path.join(f.out, 'quality-report.json'), 'utf8');
+    assert.deepEqual(JSON.parse(json).findings.map(finding => finding.code), codes);
+    assert.ok(!json.includes('not-for-output'));
+  }
+});
+
+test('the help command resolves from both the current skill directory and repository root', () => {
+  for (const cwd of [path.resolve(path.dirname(script), '..'), path.resolve(path.dirname(script), '../../../..')]) {
+    const result = spawnSync(process.execPath, [script, '--help'], { cwd, encoding: 'utf8' });
+    assert.equal(result.status, 0);
+    const entry = result.stdout.match(/node (.+?) --html/)[1];
+    assert.equal(path.resolve(cwd, entry), script);
+  }
+});

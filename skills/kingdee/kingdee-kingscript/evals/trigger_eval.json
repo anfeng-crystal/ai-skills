@@ -3,7 +3,7 @@
   {"query": "苍穹脚本插件开发", "should_trigger": true},
   {"query": "脚本 SDK 声明怎么写", "should_trigger": true},
   {"query": "KingScript 运行报错了", "should_trigger": true},
-  {"query": "脚本风险审查", "should_trigger": true},
+  {"query": "苍穹 KingScript 脚本风险审查", "should_trigger": true},
   {"query": "苍穹脚本 SDK 用法", "should_trigger": true},
   {"query": "KingScript confirmCallBack 里的 MessageBoxClosedEvent 参数怎么写", "should_trigger": true},
   {"query": "写一个苍穹 Java 表单插件", "should_trigger": false},
@@ -15,5 +15,17 @@
   {"query": "写一个 ISCB DSL 条件脚本", "should_trigger": false},
   {"query": "写一个苍穹 Java 操作插件", "should_trigger": false},
   {"query": "修改前端 index.js 的表单事件", "should_trigger": false},
-  {"query": "从零开发并打包一个 KDApi 自定义控件", "should_trigger": false}
+  {"query": "从零开发并打包一个 KDApi 自定义控件", "should_trigger": false},
+  {"query": "检查一下这个 shell 脚本有没有风险，负责每天归档日志。", "should_trigger": false},
+  {"query": "现在只有一句“脚本风险审查”，没有产品、扩展名或执行端。", "should_trigger": false},
+  {"query": "苍穹 7.0 的报表指定用 KingScript，给 AbstractReportListDataPlugin 写 query。", "should_trigger": true},
+  {"query": "单据 this.getView().showConfirm 的回调写在苍穹服务端 TS 脚本插件里，为什么不触发？", "should_trigger": true},
+  {"query": "只检查苍穹前端 index.js 用 this.$ 调现有控件的 invoke 和 onCustomMsgEvent。", "should_trigger": false},
+  {"query": "修复苍穹 KDApi 控件包的 setData 和 destoryed 生命周期，重新构建。", "should_trigger": false},
+  {"query": "这是普通 React 前端仓库的 index.js，帮我调整导航按钮。", "should_trigger": false},
+  {"query": "ISCB 数据集成脚本在处理单据时取值报错，帮我改。", "should_trigger": false},
+  {"query": "我只调苍穹设计器的控件宽度属性，不写 JS 或自定义样式。", "should_trigger": false},
+  {"query": "苍穹 PC 和移动扩展页面的按钮有两个点击响应，请查挂载和退出。", "should_trigger": false},
+  {"query": "查清苍穹脚本 SDK 声明里同名的 afterBindData 在 IFormPlugin 和 AfterBindDataListener 的参数差异。", "should_trigger": true},
+  {"query": "苍穹页面 fetchData 和对接的服务端 KingScript 插件都要改。", "should_trigger": true}
 ]

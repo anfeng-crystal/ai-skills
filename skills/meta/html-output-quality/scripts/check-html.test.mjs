@@ -130,3 +130,48 @@ test('a real blocked button action keeps both screenshots and records interactio
   assert.equal(failures.length, 2);
   assert.ok(failures.every((entry) => entry.detail.phase === 'interaction' && entry.detail.error === 'TimeoutError'));
 });
+
+test('opening and action errors are scoped to the affected viewport without any raw error text', async (t) => {
+  if (!await chromiumOrSkip(t)) return;
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'html-script-errors-'));
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  for (const body of [
+    "if (innerWidth<500) throw new Error('hidden-payload');",
+    "document.querySelector('input').addEventListener('input', () => { if(innerWidth<500) throw new Error('hidden-payload'); });",
+  ]) {
+    const { report } = await runChecker(dir, reportHtml(body));
+    assert.equal(report.status, 'fail');
+    assert.deepEqual(report.findings.map(finding => finding.code), ['mobile_page_error']);
+    assert.deepEqual(Object.keys(report.screenshots), ['desktop','mobile']);
+    assert.doesNotMatch(JSON.stringify(report), /hidden-payload/);
+  }
+});
+
+test('a transparent ancestor hides main even when the page still has text and layout', async (t) => {
+  if (!await chromiumOrSkip(t)) return;
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'html-hidden-'));
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  const { report } = await runChecker(dir, reportHtml().replace('<main ', '<div style="opacity:0"><main ').replace('</main>', '</main></div>'));
+  assert.equal(report.status, 'fail');
+  assert.ok(report.findings.some(item => item.code === 'mobile_main_invisible'));
+  assert.ok(report.findings.some(item => item.code === 'desktop_main_invisible'));
+});
+
+test('browser configuration errors precede output, a launch failure is a redacted warning', async (t) => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'html-launch-'));
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  const html = path.join(dir, 'report.html');
+  const out = path.join(dir, 'out');
+  await fs.writeFile(html, reportHtml());
+  const env = { ...process.env, HTML_QUALITY_BROWSER_PATH: path.join(dir, 'private-launch-path'), HTML_QUALITY_BROWSER_CHANNEL: 'chrome' };
+  const args = [script, '--html', html, '--out', out];
+  await assert.rejects(runFile(process.execPath, args, {env}), {code: 2});
+  await assert.rejects(fs.stat(out), {code: 'ENOENT'});
+  const result = await runFile(process.execPath, [...args, '--browser-path', env.HTML_QUALITY_BROWSER_PATH], {env});
+  assert.equal(JSON.parse(result.stdout).status, 'warn');
+  for (const extension of ['json', 'md']) {
+    const text = await fs.readFile(path.join(out, 'quality-report.' + extension), 'utf8');
+    assert.match(text, /playwright_check_failed/);
+    assert.doesNotMatch(text, /private-launch-path/);
+  }
+});

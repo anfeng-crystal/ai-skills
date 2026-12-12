@@ -23,11 +23,12 @@ ALIASES = {
     "span_id": ("spanId", "span_id", "spanID"),
     "parent_span_id": ("parentSpanId", "parent_span_id", "parentId"),
     "service": ("service", "serviceName", "app", "application", "mservice"),
+    "instance": ("instance", "instanceId"),
     "logger": ("logger", "loggerName", "class", "source"),
     "thread": ("thread", "threadName", "thread_name"),
     "level": ("level", "logLevel", "severity"),
     "duration": ("durationMs", "elapsedMs", "costMs", "duration", "elapsed", "cost"),
-    "message": ("message", "msg", "content", "log", "text"),
+    "message": ("message", "msg", "content", "log", "text", "detail"),
     "exception": ("exception", "throwable", "stackTrace", "error"),
     "sql": ("sql", "statement", "query", "ksql"),
     "params": ("params", "parameters", "bindings", "binds", "args"),
@@ -47,7 +48,9 @@ JAVA_EXCEPTION_STACK = re.compile(
     r"\((?:[\w$]+\.java:\d+|Native Method|Unknown Source)\)[ \t]*\r?$"
 )
 SQL_MARKER = re.compile(r"(?is)\b(select|insert|update|delete|merge)\b.+")
-DURATION_MARKER = re.compile(r"(?i)\b(?:duration|elapsed|cost|took)\s*[:=]?\s*(\d+(?:\.\d+)?)\s*(ms|s)\b")
+DURATION_MARKER = re.compile(r"\b(?:duration|elapsed|cost|took)\s*[:=]?\s*(\d+(?:\.\d+)?)\s*(ms|s)\b", re.IGNORECASE)
+SQL_QUOTED = re.compile(r"'(?:''|\\.|[^'\\])*'" r'|"(?:""|\\.|[^"\\])*"')
+SQL_TIMING_SUFFIX = re.compile(r"\s+" + DURATION_MARKER.pattern + r"\s*$", re.IGNORECASE)
 SLOW_SQL_MARKER = re.compile(r"(?i)\b(slow\s*sql|sql\s*slow|slowquery)\b")
 THREAD_MARKER = re.compile(
     r"(?i)\b(deadlock|blocked|thread[- ]?pool|rejectedexecution|queue\s+full|pool\s+exhausted|thread\s+dump)\b"
@@ -82,6 +85,8 @@ def parse_duration(value: Any, message: str) -> float | None:
             duration = finite_duration_ms(match.group(1), match.group(2) or "ms")
     if duration is not None:
         return duration
+    if SQL_MARKER.search(message):
+        message = SQL_QUOTED.sub("?", message)
     match = DURATION_MARKER.search(message)
     if match:
         return finite_duration_ms(match.group(1), match.group(2))
@@ -135,7 +140,7 @@ def normalize_event(event: dict[str, Any], sequence: int) -> dict[str, Any]:
     raw_sql = pick(event, "sql")
     if raw_sql is None:
         match = SQL_MARKER.search(raw_message)
-        raw_sql = match.group(0) if match else None
+        raw_sql = SQL_TIMING_SUFFIX.sub("", match.group(0)) if match else None
     duration_ms = parse_duration(pick(event, "duration"), raw_message)
     message = redact_text(raw_message)
     level = str(pick(event, "level", "")).upper()
@@ -146,6 +151,7 @@ def normalize_event(event: dict[str, Any], sequence: int) -> dict[str, Any]:
         "spanId": redact_text(str(pick(event, "span_id", ""))),
         "parentSpanId": redact_text(str(pick(event, "parent_span_id", ""))),
         "service": redact_text(str(pick(event, "service", ""))),
+        "instance": redact_text(str(pick(event, "instance", ""))),
         "operation": redact_text(str(pick(event, "operation", ""))),
         "logger": redact_text(str(pick(event, "logger", ""))),
         "thread": redact_text(str(pick(event, "thread", ""))),
@@ -174,6 +180,8 @@ def evidence_item(event: dict[str, Any], include_sql: bool = False) -> dict[str,
         "durationMs": event["durationMs"],
         "message": event["message"],
     }
+    if event["instance"]:
+        item["instance"] = event["instance"]
     if event["exception"]:
         item["exception"] = event["exception"]
     if include_sql:
@@ -206,14 +214,17 @@ def would_cycle(node_id: str, parent_id: str, parent_by_id: dict[str, str]) -> b
     return False
 
 
-def build_trace_trees(events: list[dict[str, Any]], warnings: list[str]) -> list[dict[str, Any]]:
+def build_trace_trees(events: list[dict[str, Any]], warnings: list[str], *,
+                      identities: list[str] | None = None) -> list[dict[str, Any]]:
     grouped: dict[str, list[dict[str, Any]]] = defaultdict(list)
-    for event in events:
-        if event["traceId"]:
-            grouped[event["traceId"]].append(event)
+    for index, event in enumerate(events):
+        identity = identities[index] if identities is not None else event["traceId"]
+        if identity.strip():
+            grouped[identity].append(event)
     traces: list[dict[str, Any]] = []
-    for trace_id in sorted(grouped):
-        trace_events = sorted(grouped[trace_id], key=lambda item: item["sequence"])
+    for group in sorted(grouped.values(), key=lambda rows: rows[0]["traceId"]):
+        trace_events = sorted(group, key=lambda item: item["sequence"])
+        trace_id = trace_events[0]["traceId"]
         nodes: dict[str, dict[str, Any]] = {}
         original_to_first: dict[str, str] = {}
         for event in trace_events:
@@ -236,6 +247,8 @@ def build_trace_trees(events: list[dict[str, Any]], warnings: list[str]) -> list
                 "sequence": event["sequence"],
                 "children": [],
             }
+            if event["instance"]:
+                nodes[node_id]["instance"] = event["instance"]
         parent_by_id: dict[str, str] = {}
         roots: list[str] = []
         for node_id, node in nodes.items():
@@ -260,29 +273,59 @@ def build_trace_trees(events: list[dict[str, Any]], warnings: list[str]) -> list
     return traces
 
 
+def sql_group_summary(signature: str, members: list[dict[str, Any]], warnings: list[str]) -> dict[str, Any]:
+    timed = [e for e in members if e["durationMs"] is not None]
+    longest = max(timed, key=lambda e: e["durationMs"], default=None)
+    total = None
+    if timed:
+        try:
+            total = math.fsum(e["durationMs"] for e in timed)
+        except OverflowError:
+            warnings.append(f"sqlBreakdown: duration sum overflow at sequence {members[0]['sequence']}")
+    return {
+        "traceId": members[0]["traceId"],
+        "sqlFingerprint": hashlib.sha256(signature.encode("utf-8")).hexdigest()[:16],
+        "firstSequence": members[0]["sequence"],
+        "count": len(members),
+        "timedCount": len(timed),
+        "knownDurationSumMs": total,
+        "longestMs": longest["durationMs"] if longest else None,
+        "longestSequence": longest["sequence"] if longest else None,
+    }
+
+
 def analyze(
     events: list[dict[str, Any]],
     *,
     slow_sql_ms: float,
     n_plus_one_threshold: int,
     warnings: list[str] | None = None,
+    sql_breakdown: bool = False,
 ) -> dict[str, Any]:
     warnings = list(warnings or [])
-    normalized = [normalize_event(event, index) for index, event in enumerate(events, start=1)]
+    normalized = []
+    identities = []
+    for index, source in enumerate(events, start=1):
+        normalized.append(normalize_event(source, index))
+        identities.append(str(pick(source, "trace_id", "")))
     exceptions: list[dict[str, Any]] = []
     slow_sql: list[dict[str, Any]] = []
     thread_evidence: list[dict[str, Any]] = []
     gc_evidence: list[dict[str, Any]] = []
     sql_groups: dict[tuple[str, str], list[dict[str, Any]]] = defaultdict(list)
+    unattributed_sql = 0
 
-    for event in normalized:
+    # Separate requests can have identical redacted labels. Never emit the private keys.
+    for identity, event in zip(identities, normalized):
         searchable = " ".join((event["message"], str(event["exception"] or "")))
         reasons = exception_reasons(event, searchable)
         if reasons:
             exceptions.append({**evidence_item(event), "classificationReasons": reasons})
         if event["sqlSignature"]:
-            if event["traceId"]:
-                sql_groups[(event["traceId"], event["sqlSignature"])].append(event)
+            if identity.strip():
+                sql_groups[(identity, event["sqlSignature"])].append(event)
+            else:
+                unattributed_sql += 1
             if (event["durationMs"] is not None and event["durationMs"] >= slow_sql_ms) or SLOW_SQL_MARKER.search(event["message"]):
                 slow_sql.append(evidence_item(event, include_sql=True))
         if THREAD_MARKER.search(searchable):
@@ -291,11 +334,14 @@ def analyze(
             gc_evidence.append(evidence_item(event))
 
     n_plus_one = []
-    for (trace_id, signature), members in sorted(sql_groups.items()):
+    breakdown = []
+    for (_, signature), members in sorted(sql_groups.items(), key=lambda pair: (pair[1][0]["traceId"], pair[0][1])):
+        if sql_breakdown:
+            breakdown.append(sql_group_summary(signature, members, warnings))
         if len(members) >= n_plus_one_threshold:
             n_plus_one.append(
                 {
-                    "traceId": trace_id,
+                    "traceId": members[0]["traceId"],
                     "sqlSignature": signature,
                     "count": len(members),
                     "firstSequence": members[0]["sequence"],
@@ -304,7 +350,7 @@ def analyze(
                 }
             )
 
-    traces = build_trace_trees(normalized, warnings)
+    traces = build_trace_trees(normalized, warnings, identities=identities)
     result = {
         "summary": {
             "eventCount": len(normalized),
@@ -316,15 +362,24 @@ def analyze(
             "gcEvidenceCount": len(gc_evidence),
         },
         "thresholds": {"slowSqlMs": slow_sql_ms, "nPlusOneRepeats": n_plus_one_threshold},
-        "exceptions": exceptions[:100],
-        "slowSql": slow_sql[:100],
-        "possibleNPlusOne": n_plus_one[:100],
-        "threadEvidence": thread_evidence[:100],
-        "gcEvidence": gc_evidence[:100],
-        "traceTrees": traces[:100],
         "warnings": warnings,
         "redactionApplied": True,
     }
+    if sql_breakdown:
+        breakdown.sort(key=lambda row: (
+            row["knownDurationSumMs"] is None, -(row["knownDurationSumMs"] or 0), row["firstSequence"]
+        ))
+        result["summary"]["sqlGroupCount"] = len(breakdown)
+        result["summary"]["sqlWithoutTraceCount"] = unattributed_sql
+    for key, rows in (("exceptions", exceptions), ("slowSql", slow_sql),
+                      ("possibleNPlusOne", n_plus_one), ("threadEvidence", thread_evidence),
+                      ("gcEvidence", gc_evidence), ("traceTrees", traces),
+                      ("sqlBreakdown", breakdown if sql_breakdown else None)):
+        if rows is None:
+            continue
+        result[key] = rows[:100]
+        if len(rows) > 100:
+            warnings.append(f"{key}: showing first 100 of {len(rows)}")
     return redact_value(result)
 
 
@@ -336,9 +391,11 @@ def main() -> int:
     parser.add_argument("--approval-ref")
     parser.add_argument("--slow-sql-ms", type=float, default=1000.0)
     parser.add_argument("--n-plus-one-threshold", type=int, default=3)
+    parser.add_argument("--sql-breakdown", action="store_true",
+                        help="Rank per-trace SQL fingerprints by sum of measured durations")
     args = parser.parse_args()
 
-    if args.source_mode == "prod-readonly" and not args.approval_ref:
+    if args.source_mode == "prod-readonly" and not (args.approval_ref or "").strip():
         print("prod-readonly source mode requires --approval-ref", file=sys.stderr)
         return 2
     if not math.isfinite(args.slow_sql_ms) or args.slow_sql_ms < 0 or args.n_plus_one_threshold < 2:
@@ -353,6 +410,7 @@ def main() -> int:
             slow_sql_ms=args.slow_sql_ms,
             n_plus_one_threshold=args.n_plus_one_threshold,
             warnings=warnings,
+            sql_breakdown=args.sql_breakdown,
         )
         result["source"] = {
             "mode": args.source_mode,

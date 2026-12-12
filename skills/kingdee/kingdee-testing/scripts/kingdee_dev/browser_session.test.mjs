@@ -86,3 +86,45 @@ test("console evidence requires user, form, page and CSRF without falling back t
         await assert.rejects(load({ origin, account: "101" })(page, target, 25), /未明确回显/);
     }
 });
+
+const nativeSource = await readFile(new URL("./native.mjs", import.meta.url), "utf8");
+const features = await readFile(new URL("./features.mjs", import.meta.url), "utf8");
+const findSource = nativeSource.slice(nativeSource.indexOf("function findObject("), nativeSource.indexOf("function collectTrace("));
+const show = Function("isolated", "context", "origin", "page", "navigateNativePage", "rememberNativePage",
+    "action", "remaining", "step", findSource + features + "\nreturn loadServiceFlow();");
+
+async function checkFlowResponse(result, isolated = true) {
+    const steps = [];
+    const page = {
+        waitForFunction: async (_, code) => assert.equal(code, "flow-test"),
+        evaluate: async () => "form-page",
+    };
+    // Keep the real response check independent of the page and HTTP transport.
+    await show(isolated, { id: "12", code: "flow-test" }, origin, page,
+        async url => assert.equal(url, origin + "/ierp/?formId=isc_service_flow&pkId=12"),
+        pageId => pageId, async (...args) => {
+            assert.deepEqual(args, ["form-page", "", "loadData"]);
+            return result;
+        }, () => 10, (step, values) => steps.push({ step, ...values }));
+    return steps.at(-1);
+}
+
+test("isolated show reads the target number from the returned form values", async () => {
+    const result = [{ data: [{ k: "number", v: "flow-test" }] }, { event: "loaded" }];
+    assert.deepEqual(await checkFlowResponse(result), {
+        step: "service-flow-loaded", code: "flow-test", numberMatch: true, items: 2,
+    });
+});
+
+test("an empty, unrelated or ambiguous result cannot confirm isolated flow details", async () => {
+    const value = { k: "number", v: "flow-test" };
+    for (const result of [[], [{ title: "flow-test" }], [{ k: "number", v: "other" }], [value, value]]) {
+        await assert.rejects(checkFlowResponse(result), /唯一目标编码/);
+    }
+});
+
+test("the default browser preserves its existing detail event", async () => {
+    assert.deepEqual(await checkFlowResponse([{ event: "loaded" }], false), {
+        step: "service-flow-loaded", code: "flow-test",
+    });
+});

@@ -80,7 +80,8 @@ function hex(value) {
 /** Bind an existing A2UI 1.0 surface to a synchronous MessageProcessor. */
 export function createDataModelPublisher({ surfaceId, path = '/draft', processMessages }) {
   if (typeof surfaceId !== 'string' || !surfaceId.trim() || typeof path !== 'string' ||
-      !path.startsWith('/') || typeof processMessages !== 'function') throw new TypeError('Invalid A2UI publisher configuration');
+      !path.startsWith('/') || /~(?![01])/.test(path) ||
+      typeof processMessages !== 'function') throw new TypeError('Invalid A2UI publisher configuration');
   return value => {
     const model = copyJson(value, false);
     if (model === missing) throw new TypeError('Expected JSON data for the A2UI model');
@@ -93,6 +94,7 @@ export class DraftHistory {
   #value;
   #past = [];
   #future = [];
+  #displaced;
   #publish;
   #publishing = false;
   #limit;
@@ -141,10 +143,14 @@ export class DraftHistory {
     if (!this.#accept(next)) return false;
     if (group === null || group !== this.group || this.#past.length === 0) {
       this.#past.push(this.#value);
-      if (this.#past.length > this.#limit) this.#past.shift();
+      // Only an open edit group can still cancel its eviction.
+      const oldest = this.#past.length > this.#limit ? this.#past.shift() : undefined;
+      this.#displaced = group === null ? undefined : oldest;
     } else if (equal(next, this.#past.at(-1))) {
       // Reverting a color picker or text field before blur cancels its undo step.
       this.#past.pop();
+      if (this.#displaced) this.#past.unshift(this.#displaced);
+      this.#displaced = undefined;
       group = null;
     }
     this.#future = [];
@@ -175,8 +181,14 @@ export class DraftHistory {
   setColor(path, color, group = null) {
     const next = hex(color);
     const previous = read(this.#value, path);
-    return next !== null && (previous === null || typeof previous === 'string') &&
-      hex(previous) !== next && this.edit(path, next, group);
+    if (next === null || (previous !== null && typeof previous !== 'string') || hex(previous) === next) return false;
+    // A picker emits expanded lowercase hex even for an unchanged shorthand token.
+    if (group !== null && group === this.group) {
+      const start = read(this.#past.at(-1), path);
+      if (hex(start) === next) return this.edit(path, start, group);
+    }
+    const token = read(this.#baseline, path);
+    return this.edit(path, hex(token) === next ? token : next, group);
   }
 
   // Supply absolute coordinates in the units used by the bound component.
@@ -202,6 +214,7 @@ export class DraftHistory {
     if (!next || !this.#accept(next)) return false;
     destination.push(this.#value);
     this.#value = source.pop();
+    this.#displaced = undefined;
     this.group = null;
     return true;
   }
@@ -216,6 +229,7 @@ export class DraftHistory {
     if (next === missing || !fits(this.#baseline, next) || !this.#accept(next)) return false;
     this.#past = [];
     this.#future = [];
+    this.#displaced = undefined;
     this.group = null;
     this.#value = next;
     return true;

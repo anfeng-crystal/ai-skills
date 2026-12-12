@@ -1,4 +1,4 @@
 interface:
   display_name: "Kingdee ISCB Scripts & DTS"
-  short_description: "编写和校验集成云 ISCB 脚本、SQL 映射与 DTS 服务流程"
+  short_description: "校验集成云 ISCB 脚本与字段映射，解析服务流程 DTS 和评审副本"
   default_prompt: "使用 $kingdee-iscb-script 核对脚本和数据映射，区分本地校验、平台解析与实际执行。"

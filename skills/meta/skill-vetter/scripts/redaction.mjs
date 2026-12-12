@@ -1,6 +1,6 @@
 // Findings preserve type and file:line. Source values belong in the local file,
 // never in the report, including frontmatter and errors containing user input.
-const CREDENTIAL_CONTEXT = /\b(?:[\w-]*(?:token|secret|password|passwd|api[_-]?key)|authorization|cookie|set-cookie|session[_-]?id|basic\s+auth|bearer)\b/i;
+export const CREDENTIAL_CONTEXT = /\b(?:[\w-]*(?:token|secret|password|passwd|api[_-]?key)|credential|authorization|cookie|set-cookie|session[_-]?id|basic\s+auth|bearer)\b/i;
 const URL = /(?:\b[a-z][a-z\d+.-]*:)?\/\/[^\s<>"'`]+/gi;
 export const CURL_USER_AUTH = /\bcurl\b[^\n]*\s(?:--user(?:\s+|=)|-u(?=\S|\s+\S))/i;
 
@@ -23,7 +23,7 @@ function redactLocation(value) {
   return location ? `${redactPath(location[1])}:${location[2]}` : redactPath(value);
 }
 
-export function redactReportPaths(report) {
+export function redactReportPaths(report, locationsOnly = false) {
   // Keep raw paths for analysis and apply the output boundary equally to JSON/text.
   const result = { ...report };
   for (const key of ["inputPath", "inspectedRoot", "skillRoot"]) result[key] = redactPath(report[key]);
@@ -36,6 +36,16 @@ export function redactReportPaths(report) {
   result.findings = report.findings.map((finding) => ({ ...finding, file: redactPath(finding.file) }));
   for (const key of ["networkDbAccess", "filesystemWrites", "destructiveOps", "secretHits", "absolutePathHits", "autoActionHits"]) {
     result[key] = report[key].map(redactLocation);
+  }
+  if (locationsOnly) {
+    for (const key of ["inputPath", "inspectedRoot", "skillRoot", "skillRoots", "frontmatter"]) delete result[key];
+    result.skills = report.skills.map(({ root, relativeRoot }) => ({
+      relativeRoot: root === report.inspectedRoot ? "." : redactPath(relativeRoot),
+    }));
+    for (const finding of result.findings) {
+      if (finding.category === "unscanned_content") finding.coverageReason = finding.match.split(":")[0];
+      delete finding.match;
+    }
   }
   return result;
 }

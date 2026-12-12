@@ -1,4 +1,23 @@
 {
+  "exa-search": {
+    "repo": "https://github.com/exa-labs/exa-mcp-server",
+    "commit": "54b04a646d08d8b4d9ec7a480ff5333621ff9958",
+    "package": "exa-mcp-server@3.5.1",
+    "relevant_path": "skills/search/SKILL.md",
+    "blob": "d387c8f9bbbb3a4563dc0c6f8c37fc77b5fc0db1",
+    "license": "MIT",
+    "sha256": {
+      "skills/automation/web-access/references/exa/exa-search.md": "386e94c1d1a85210b7869ae437321c6627cecf321403741596806daadef3e2a8",
+      "skills/automation/web-access/references/exa/LICENSE": "24be95467fdae5332e37b48b7479ff09920c3cc4202fdd02bee8d4e20944220e"
+    },
+    "consumers": [
+      "skills/automation/web-access/SKILL.md",
+      "skills/automation/web-access/scripts/search-aggregator.mjs"
+    ],
+    "client": "@modelcontextprotocol/client@2.5.0",
+    "endpoint": "https://mcp.exa.ai/mcp",
+    "tools": ["web_search_exa", "web_fetch_exa"]
+  },
   "openai-plugin-eval": {
     "repo": "https://github.com/openai/plugins",
     "commit": "bd2122cb92f2ade874d8c2b1d00383976ab9415b",

@@ -12,7 +12,7 @@ assert.equal(compiled.split(typeImport).length, 2, "Typebox stub must replace ex
 const stubbed = compiled.replace(typeImport, "const Type = { Object: (value) => value, String: (value) => value };");
 const { default: install } = await import(`data:text/javascript;base64,${Buffer.from(stubbed).toString("base64")}`);
 
-async function fixture({ name, entries = [] } = {}) {
+async function fixture({ name, entries = [], reason = "startup", parentSession, timestamp = "2026-10-04T16:01:00Z", failWrite = false, ignoreWrite = false } = {}) {
 	const events = new Map();
 	const tools = new Map();
 	const names = [];
@@ -20,13 +20,21 @@ async function fixture({ name, entries = [] } = {}) {
 		on: (event, handler) => events.set(event, handler),
 		registerTool: (tool) => tools.set(tool.name, tool),
 		getSessionName: () => name,
-		setSessionName: (title) => { name = title; names.push(title); },
+		setSessionName: (title) => {
+			names.push(title);
+			if (failWrite) throw new Error("private host error");
+			if (!ignoreWrite) name = title;
+		},
 	});
-	await events.get("session_start")({}, { sessionManager: { getEntries: () => entries } });
+	await events.get("session_start")({ reason }, { sessionManager: {
+		getHeader: () => ({ timestamp, parentSession }),
+		getEntries: () => entries,
+	} });
 	return {
 		names,
 		setExistingName: (title) => { name = title; },
-		before: (prompt) => events.get("before_agent_start")({ prompt, systemPrompt: "original instructions" }),
+		before: (prompt) => events.get("before_agent_start")({ messageType: "user", prompt, systemPrompt: "original instructions" }),
+		custom: () => events.get("before_agent_start")({ messageType: "custom", message: { content: "notification" } }),
 		setTitle: (title) => tools.get("set_conversation_title").execute("fixture-call", { title }),
 	};
 }
@@ -110,4 +118,66 @@ test("invalid title can be corrected but valid title is applied only once", asyn
 	assert.equal(await host.before("增加支持格式"), undefined);
 	assert.deepEqual((await host.setTitle("1005 | 功能 | 支持格式")).details, {});
 	assert.deepEqual(host.names, [title]);
+});
+
+test("Pi startup metadata is not a prior conversation, and the Shanghai date comes from the header", async () => {
+	for (const reason of ["new", "startup"]) {
+		const host = await fixture({ reason, entries: [{ type: "model_change" }, { type: "thinking_level_change" }] });
+		const result = await host.before("请修复采购回写异常");
+		assert.match(result?.systemPrompt, /1005/u);
+		assert.equal((await host.setTitle("1004 | 修复 | 采购回写异常")).isError, true);
+		await host.setTitle("1005 | 修复 | 采购回写异常");
+		assert.deepEqual(host.names, ["1005 | 修复 | 采购回写异常"]);
+	}
+});
+
+for (const settings of [{ reason: "fork" }, { reason: "resume" }, { reason: "reload" },
+	{ parentSession: "parent.jsonl" }, { timestamp: "bad-time" }]) {
+	test(`Pi skips ineligible lifecycle ${JSON.stringify(settings)} even with no entries`, async () => {
+		const host = await fixture(settings);
+		assert.equal(await host.before("请修复采购回写异常"), undefined);
+		await host.setTitle("1005 | 修复 | 采购回写异常");
+		assert.deepEqual(host.names, []);
+	});
+}
+
+test("an unsolicited tool call or a custom Pi message cannot consume the first real request", async () => {
+	const host = await fixture();
+	await host.setTitle("1005 | 研究 | 随意命名");
+	assert.deepEqual(host.names, []);
+	assert.equal(await host.custom(), undefined);
+	assert.equal(await host.before("/name 手动指定"), undefined);
+	assert.match((await host.before("请修复上传错误")).systemPrompt, /1005/u);
+	await host.setTitle("1005 | 修复 | 上传错误");
+	assert.deepEqual(host.names, ["1005 | 修复 | 上传错误"]);
+});
+
+test("custom events, invalid dates and malformed topics do not write a title", async () => {
+	const host = await fixture();
+	assert.equal(await host.custom(), undefined);
+	await host.before("请修复上传错误");
+	for (const title of ["0000 | 修复 | 上传错误", "1005 | 修复 | 上传错误。", "1005 | 修复 | 上传｜错误", "1005 | 修复 | 修复", "1005 | 修复 | 上传🚀"]) {
+		assert.equal((await host.setTitle(title)).isError, true, title);
+	}
+	assert.deepEqual(host.names, []);
+});
+
+test("a Pi host failure is contained and cannot cause an automatic replay", async () => {
+	const host = await fixture({ failWrite: true });
+	await host.before("请修复上传错误");
+	const result = await host.setTitle("1005 | 修复 | 上传错误");
+	assert.doesNotMatch(JSON.stringify(result), /private host error|Session named/u);
+	assert.deepEqual(result.details, {});
+	await host.setTitle("1005 | 修复 | 上传错误");
+	assert.equal(host.names.length, 1);
+});
+
+test("a Pi write that does not change the native name remains unconfirmed", async () => {
+	const host = await fixture({ ignoreWrite: true });
+	await host.before("请修复上传错误");
+	const result = await host.setTitle("1005 | 修复 | 上传错误");
+	assert.deepEqual(result.details, {});
+	assert.doesNotMatch(JSON.stringify(result.content), /Session named/u);
+	await host.setTitle("1005 | 修复 | 上传错误");
+	assert.equal(host.names.length, 1);
 });

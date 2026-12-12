@@ -27,6 +27,12 @@ from control_metadata import build_control_catalog, control_catalog_markdown, fi
 from metadata_schema import build_knowledge_bundle, validate_knowledge_bundle
 
 SNAPSHOT_VERSION = 3
+STANDARD_RECORD_SOURCES = {
+    "standard-entity.jsonl.gz": "entitydesign.jsonl.gz",
+    "standard-form.jsonl.gz": "formdesign.jsonl.gz",
+    "standard-mainentity.jsonl.gz": "mainentityinfo.jsonl.gz",
+    "standard-reference-registry.jsonl.gz": "reference-registry.jsonl.gz",
+}
 SNAPSHOT_SOURCE_FILES = (
     "discovery.json",
     "catalog.json",
@@ -155,14 +161,39 @@ def resolve_password(config: dict[str, Any], config_path: Path) -> tuple[str, st
     raise ContractError("未找到数据库密码；已检查进程环境、项目 .env 和兼容配置字段")
 
 
-def connect(config: dict[str, Any], config_path: Path):
+class DriverRequired(ImportError):
+    """The database command reached its first use of psycopg2."""
+
+
+def require_driver():
     try:
         import psycopg2
     except ImportError as exc:
-        raise ContractError("缺少 psycopg2，请先运行 bootstrap-python-env.py") from exc
+        raise DriverRequired("当前解释器无法导入 psycopg2") from exc
+    return psycopg2
+
+
+def run_cli(command):
+    try:
+        return command()
+    except DriverRequired as exc:
+        script = os.path.abspath(sys.argv[0])
+        marker = "_KINGDEE_METADATA_PREPARED_SCRIPT"
+        if os.environ.get(marker) == script:
+            print(f"[ERROR] {exc}: {sys.executable}", file=sys.stderr)
+            return 1
+        # The command requests the driver before connecting or writing results.
+        return subprocess.run(
+            [sys.executable, str(Path(__file__).with_name("bootstrap-python-env.py")), "--", script, *sys.argv[1:]],
+            env={**os.environ, marker: script}, check=False,
+        ).returncode
+
+
+def connect(config: dict[str, Any], config_path: Path):
     database = config["metadataAnalyzer"]["database"]
     password, source = resolve_password(config, config_path)
     schema = str(database.get("schema", "public"))
+    psycopg2 = require_driver()
     connection = psycopg2.connect(
         host=database["host"],
         port=int(database.get("port", 5432)),
@@ -462,12 +493,17 @@ def load_knowledge_bundle(path: Path) -> tuple[dict[str, Any], dict[str, Any]]:
     manifest_path = path / "manifest.json"
     if not manifest_path.is_file():
         raise ContractError(f"缺少知识库 manifest.json: {path}")
-    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    payloads = {}
-    for name in (manifest.get("payload_sha256") or {}):
-        payload_path = path / name
-        if payload_path.is_file():
-            payloads[name] = json.loads(payload_path.read_text(encoding="utf-8"))
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        if not isinstance(manifest, dict) or not isinstance(manifest.get("payload_sha256"), dict):
+            raise ContractError("知识库 manifest 缺少有效的 payload_sha256 清单")
+        payloads = {}
+        for name in manifest["payload_sha256"]:
+            payload_path = path / name
+            if payload_path.is_file():
+                payloads[name] = json.loads(payload_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise ContractError(f"知识库不可读: {exc}") from exc
     return manifest, payloads
 
 
@@ -542,6 +578,7 @@ def snapshot_counts(entities, forms, main_entities, apps, registry, controls, kn
 def snapshot(args: argparse.Namespace) -> int:
     config_path = Path(args.config).expanduser().resolve()
     config = load_config(config_path)
+    require_driver()
     schema = str(config["metadataAnalyzer"]["database"].get("schema", "public"))
     output = prepare_output(Path(args.output) if args.output else default_snapshot_dir(args.environment), args.allow_git_output)
     connection, credential_source = connect(config, config_path)
@@ -2158,12 +2195,7 @@ def materialize_knowledge(args: argparse.Namespace) -> int:
             "template_filter": "fistemplate='1'",
         },
     )
-    standard_files = {
-        "standard-entity.jsonl.gz": snapshot_root / "entitydesign.jsonl.gz",
-        "standard-form.jsonl.gz": snapshot_root / "formdesign.jsonl.gz",
-        "standard-mainentity.jsonl.gz": snapshot_root / "mainentityinfo.jsonl.gz",
-        "standard-reference-registry.jsonl.gz": snapshot_root / "reference-registry.jsonl.gz",
-    }
+    standard_files = {name: snapshot_root / source for name, source in STANDARD_RECORD_SOURCES.items()}
     bundle["manifest"]["standard_record_files"] = {
         name: {"sha256": sha256_file(source), "bytes": source.stat().st_size}
         for name, source in standard_files.items()
@@ -2189,16 +2221,27 @@ def materialize_knowledge(args: argparse.Namespace) -> int:
     return 0
 
 
-def verify_knowledge(args: argparse.Namespace) -> int:
-    root = Path(args.knowledge).expanduser().resolve()
-    manifest, payloads = load_knowledge_bundle(root)
+def authoring_knowledge_errors(root: Path, manifest: dict[str, Any], payloads: dict[str, Any]) -> list[str]:
+    """The materialized authoring catalog also needs the complete set of standard records."""
     errors = validate_knowledge_bundle(manifest, payloads)
-    for name, expected in (manifest.get("standard_record_files") or {}).items():
+    records = manifest.get("standard_record_files") or {}
+    if not isinstance(records, dict):
+        return [*errors, "标准记录文件清单格式错误"]
+    for name in sorted(STANDARD_RECORD_SOURCES.keys() - records.keys()):
+        errors.append(f"标准记录文件缺少哈希登记: {name}")
+    for name, expected in records.items():
         path = root / name
         if not path.is_file():
             errors.append(f"缺少标准记录文件: {name}")
-        elif sha256_file(path) != expected.get("sha256"):
+        elif not isinstance(expected, dict) or sha256_file(path) != expected.get("sha256"):
             errors.append(f"标准记录文件哈希不匹配: {name}")
+    return errors
+
+
+def verify_knowledge(args: argparse.Namespace) -> int:
+    root = Path(args.knowledge).expanduser().resolve()
+    manifest, payloads = load_knowledge_bundle(root)
+    errors = authoring_knowledge_errors(root, manifest, payloads)
     if errors:
         for error in errors:
             print(f"[ERROR] {error}", file=sys.stderr)
@@ -2516,4 +2559,4 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(run_cli(main))

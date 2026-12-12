@@ -5,6 +5,8 @@ from typing import Any, Dict, Iterable, List, Optional
 
 from errors import CliUsageError
 
+SEARCH_PRESETS = {"small": 3, "medium": 5, "large": 10, "extra": 20}
+
 
 def resolve_query(query_positional: Optional[str], query_option: Optional[str]) -> str:
     """Resolve query from positional and optional inputs."""
@@ -22,17 +24,11 @@ def resolve_limit(limit_opt: Optional[int], preset_opt: Optional[str]) -> Option
     if not preset_opt:
         return None
 
-    presets = {
-        "small": 3,
-        "medium": 5,
-        "large": 10,
-        "extra": 20,
-    }
     preset = preset_opt.lower()
-    if preset not in presets:
-        raise CliUsageError(f"Unknown preset '{preset_opt}'. Available: {', '.join(presets.keys())}")
+    if preset not in SEARCH_PRESETS:
+        raise CliUsageError(f"Unknown preset '{preset_opt}'. Available: {', '.join(SEARCH_PRESETS)}")
 
-    return presets[preset]
+    return SEARCH_PRESETS[preset]
 
 
 def validate_search_limit(limit: Optional[int]) -> Optional[int]:

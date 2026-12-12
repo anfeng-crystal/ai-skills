@@ -13,8 +13,6 @@ import kd.bos.algo.RowMetaFactory;
 import kd.bos.dataentity.entity.DynamicObject;
 import kd.bos.dataentity.entity.DynamicObjectCollection;
 import kd.bos.dataentity.entity.LocaleString;
-import kd.bos.db.DB;
-import kd.bos.db.DBRoute;
 import kd.bos.entity.report.AbstractReportColumn;
 import kd.bos.entity.report.AbstractReportListDataPlugin;
 import kd.bos.entity.report.FilterInfo;
@@ -27,7 +25,6 @@ import kd.cd.core.util.BigDecimalUtils;
 import kd.cd.core.util.CollectionUtils;
 import kd.cd.common.util.AlgoUtils;
 import kd.cd.common.util.DynamicObjectUtils;
-import kd.cd.common.util.SelectFieldBuilder;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
@@ -40,15 +37,15 @@ import java.util.stream.Collectors;
  * 报表取数插件示例 + DataSet Cookbook。
  * <p>
  * 适用插件：报表取数插件
- * 优先封装：AlgoUtils、SelectFieldBuilder、DynamicObjectUtils
- * 原生兜底：AbstractReportListDataPlugin、DataSet、QueryServiceHelper、DB
+ * 平台 API 包括 AbstractReportListDataPlugin、DataSet 和 QueryServiceHelper。
+ * 项目已有 AlgoUtils、DynamicObjectUtils 时可复用相应示例。
  * 相关 lint 规则：RESOURCE-004、STYLE-015
  * <p>
  * 使用场景：
  * 1. query() 入口：FilterInfo 获取条件 → QFilter 构建 → 多数据源查询 → DataSet 处理；
  * 2. getColumns() 动态定义报表列；
  * 3. DataSet 全场景 Cookbook：select / filter / groupBy / join / union /
- *    addField / orderBy / map / copy / 互转 / SQL / RowMeta。
+ *    addField / orderBy / map / copy / 互转 / RowMeta。
  * <p>
  * <b>注意：DataSet 被迭代器访问或 for 循环遍历后会自动关闭，关闭后无法再做任何数据集操作。</b>
  * 如果迭代后还需要继续操作该 DataSet，必须在迭代前先调用 {@code copy()}。
@@ -144,22 +141,14 @@ public class SampleReportListDataPlugin extends AbstractReportListDataPlugin {
         // ---------- Step 3: 查询数据源 ----------
         // 方式一：通过 QueryServiceHelper.queryDataSet 查询实体（推荐）
         // 参数：(调用者标识, 实体标识, 查询字段, QFilter数组, 排序)
-        // 使用 SelectFieldBuilder 构建查询字段（支持表达式别名，比字符串拼接更清晰）
-        String selectFieldsA = new SelectFieldBuilder()
-                .appendAll("id", "billno", "kdcd_project", "billstatus")
-                .append("kdcd_project.name", "project_name")
-                .append("kdcd_amount", "budget_amt")
-                .toString();
+        String selectFieldsA = "kdcd_project,kdcd_project.name project_name,kdcd_amount budget_amt";
         DataSet dataSetA = QueryServiceHelper.queryDataSet(
-                getClass().getName(), ENTITY_BILL_A, selectFieldsA,
+                getClass().getName() + "_budget", ENTITY_BILL_A, selectFieldsA,
                 new QFilter[]{filterA}, null);
 
-        String selectFieldsB = new SelectFieldBuilder()
-                .appendAll("id", "kdcd_project")
-                .append("entryentity.amount", "actual_amt")
-                .toString();
+        String selectFieldsB = "kdcd_project,entryentity.amount actual_amt";
         DataSet dataSetB = QueryServiceHelper.queryDataSet(
-                getClass().getName(), ENTITY_BILL_B, selectFieldsB,
+                getClass().getName() + "_actual", ENTITY_BILL_B, selectFieldsB,
                 new QFilter[]{filterB}, null);
 
         // ---------- Step 4: DataSet 数据处理（详见下方 DataSet Cookbook） ----------
@@ -560,27 +549,13 @@ public class SampleReportListDataPlugin extends AbstractReportListDataPlugin {
         }
     }
 
-    // -------------------- 11. 原生 SQL 查询 --------------------
-    private void rawSqlExamples() {
-        try (AlgoContext ignored = Algo.newContext()) {
-            // 11.1 通过 DB.queryDataSet 执行原生SQL（复杂跨表场景）
-            String sql = "/*dialect*/ SELECT fnumber, fname FROM t_meta_formdesign_l WHERE flocaleid = 'zh_CN'";
-            DataSet ds1 = DB.queryDataSet(getClass().getName(), DBRoute.of("sys.meta"), sql);
-
-            // 11.2 带参数的SQL（使用 SqlBuilder）
-            // SqlBuilder sqlBuilder = new SqlBuilder();
-            // sqlBuilder.append("select fentryid, frealcardid from t_fa_depredetailentry where forgid = ?", orgId);
-            // DataSet ds2 = DB.queryDataSet(getClass().getName(), DBRoute.of("fa"), sqlBuilder);
-        }
-    }
-
-    // -------------------- 12. getRowMeta 元数据操作 --------------------
+    // -------------------- 11. getRowMeta 元数据操作 --------------------
     private void rowMetaExamples(DataSet ds) {
         try (AlgoContext ignored = Algo.newContext()) {
-            // 12.1 获取 DataSet 的所有字段名（使用 AlgoUtils.fieldsOf 封装）
+            // 11.1 获取 DataSet 的所有字段名（使用 AlgoUtils.fieldsOf 封装）
             String[] fieldNames = AlgoUtils.fieldsOf(ds);
 
-            // 12.2 获取字段详细信息
+            // 11.2 获取字段详细信息
             RowMeta rowMeta = ds.getRowMeta();
             Field[] fields = rowMeta.getFields();
             for (Field field : fields) {
@@ -589,7 +564,7 @@ public class SampleReportListDataPlugin extends AbstractReportListDataPlugin {
                 DataType type = field.getDataType(); // 数据类型
             }
 
-            // 12.3 基于现有 DataSet 的 RowMeta 动态添加空字段
+            // 11.3 基于现有 DataSet 的 RowMeta 动态添加空字段
             DataSet sumDs = ds.copy().groupBy().sum("monthdepre").finish();
             Set<String> allFields = new java.util.LinkedHashSet<>();
             for (Field field : ds.getRowMeta().getFields()) {

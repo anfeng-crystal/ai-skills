@@ -50,10 +50,10 @@ python scripts/bilibili/tikhub_search.py "Python教程" --json
 python scripts/bilibili/tikhub_search.py "Python教程" --json --pretty
 
 # 保存到文件
-python scripts/bilibili/tikhub_search.py "Python教程" -o results.json
+python scripts/bilibili/tikhub_search.py "Python教程" --output results.json
 
 # 组合使用
-python scripts/bilibili/tikhub_search.py "Python教程" -l 10 --json --pretty -o results.json
+python scripts/bilibili/tikhub_search.py "Python教程" -l 10 --json --pretty --output results.json
 ```
 
 ### 参数说明

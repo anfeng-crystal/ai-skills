@@ -97,7 +97,7 @@ python scripts/kddt_devtools.py update-env start \
 - `apply`：校验完成后备份并应用到 `COSMIC_HOME`。
 - `rollback`：按备份恢复。
 
-下载阶段不会直接写入正式资源目录。应用阶段会先备份目标目录，再短时间替换资源。网络中断后，已校验成功的文件不会重新下载。
+后续动作指定 `--job-id`，按[更新协议](references/env-update.md)处理失败、取消与备份恢复。下载阶段不会直接写入正式资源目录。应用阶段会先备份目标目录，再短时间替换资源。网络中断后，已校验成功的文件不会重新下载。
 
 ### 工程检查
 
@@ -105,12 +105,12 @@ python scripts/kddt_devtools.py update-env start \
 python scripts/kddt_devtools.py inspect --project /path/to/project
 ```
 
-该命令输出工程根目录、模板类型、开发商标识、项目标识、云标识、应用标识、`COSMIC_HOME`、资源 URL 和静态资源状态。
+该命令输出工程根目录、模板类型、开发商标识、项目标识、云标识、应用标识、`COSMIC_HOME`、资源 URL 是否已配置和静态资源状态。
 
 ### 字段口径
 
 - `developer_flag`：必填，小写字母开头，2-4 位小写字母或数字。
-- `project_flag`：可空；老项目没有项目标识时保持空。
+- `project_flag`：可空，非空时为小写字母开头的 5 位小写字母或数字。老项目没有项目标识时保持空。
 - `cloud_flag`：必填，小写字母开头，2-17 位小写字母或数字。
 - `app_flag`：必填，小写字母开头，2-22 位小写字母或数字。
 - `template_type`：只能是 `app`、`cloud`、`multi`。
@@ -118,7 +118,7 @@ python scripts/kddt_devtools.py inspect --project /path/to/project
 ### 注意事项
 
 - 新增模块不会迁移旧工程结构，也不会强行补项目标识。
-- 资源更新优先使用 `update.json` 做文件级差异；只有 `update.md5` 时退化为包级恢复。
+- 资源更新优先使用 `update.json` 做文件级差异；确认前者不可用且有非空 `update.md5` 时才退化为包级恢复。
 - `apply` 阶段会占用 `COSMIC_HOME` 目标目录；下载和校验阶段不占用正式目录。
 - 内置模板资产来自金蝶云苍穹开发助手 IDEA 插件。对外发布前需要确认模板资产授权。
 
@@ -221,7 +221,7 @@ Common actions:
 - `apply`: verify, back up current targets, and apply staged files to `COSMIC_HOME`.
 - `rollback`: restore from a backup.
 
-The download phase does not write into the live resource directories. The apply phase creates a backup and then replaces the target resources with a short lock window. Verified files are not downloaded again after a network interruption.
+Select the reviewed job with `--job-id`. See [job recovery](references/env-update.md) before retrying. The download phase does not write into the live resource directories. The apply phase creates a backup and then replaces the target resources with a short lock window. Verified files are not downloaded again after a network interruption.
 
 ### Inspect A Project
 
@@ -229,12 +229,12 @@ The download phase does not write into the live resource directories. The apply 
 python scripts/kddt_devtools.py inspect --project /path/to/project
 ```
 
-This command prints the project root, template type, developer flag, project flag, cloud flag, app flag, `COSMIC_HOME`, resource URL, and static resource status.
+This command prints the project root, template type, developer flag, project flag, cloud flag, app flag, `COSMIC_HOME`, resource URL presence, and static resource status.
 
 ### Field Rules
 
 - `developer_flag`: required, starts with a lowercase letter, 2-4 lowercase letters or digits.
-- `project_flag`: optional; keep it empty for legacy projects without a project identifier.
+- `project_flag`: optional, 5 lowercase letters or digits starting with a letter when set. Keep it empty for legacy projects without an identifier.
 - `cloud_flag`: required, starts with a lowercase letter, 2-17 lowercase letters or digits.
 - `app_flag`: required, starts with a lowercase letter, 2-22 lowercase letters or digits.
 - `template_type`: one of `app`, `cloud`, `multi`.

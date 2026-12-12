@@ -19,6 +19,7 @@ from templates import FORMS, configure_context, template_details, template_match
 from resources import (PLATFORM_FORMS, SOURCES, conversion_rule, junit_result, read_resource, schedule_program,
                        service_flow, workflow_model)
 from openapi import check_api_configuration, get_meta_fields
+from api_app import add_api_app_command
 from integration import GROUPS, add_integration_management_commands, list_integration_menu
 from fixtures import add_fixture_command
 from serviceflows import add_service_flow_command
@@ -73,6 +74,8 @@ def metadata(args):
 
 
 def bill(args):
+    if args.mode == "import" and (args.data_row <= args.header_row or args.header_row < 1):
+        raise ValueError("数据起始行必须位于技术表头下方")
     context = bill_context(args.form)
     if args.mode == "check":
         rows = bill_rows(context, args.number)
@@ -104,8 +107,6 @@ def bill(args):
         context.update(number=args.number, filters=filters)
         invoke("bill-export", args.timeout, context=context, output=download_path(args.output))
         return 0
-    if args.data_row <= args.header_row or args.header_row < 1:
-        raise ValueError("数据起始行必须位于技术表头下方")
     expected, digest, columns = workbook_keys(
         args.xlsx, args.form, context["numberField"], args.header_row, args.data_row)
     if args.expect_count is not None and len(expected) != args.expect_count:
@@ -448,6 +449,7 @@ def main():
         menu_parser.add_argument("--contracts", action="store_true", help="列出每个功能表单的设计字段和按钮")
         menu_parser.add_argument("--check-platform", action="store_true", help="加载指定功能的 DEV 原生入口")
         menu_parser.add_argument("--timeout", type=int, default=timeout)
+    add_api_app_command(commands)
     add_fixture_command(commands)
     add_service_flow_command(commands)
     add_junit_case_command(commands)
@@ -485,6 +487,9 @@ def main():
         check_operation(args)
         if args.timeout < 1 or args.verify_timeout < 0:
             parser.error("超时参数必须是有效秒数")
+        if args.command == "bill" and args.mode == "import" and (
+                not args.xlsx.is_file() or args.xlsx.suffix.lower() != ".xlsx"):
+            parser.error("请传入已存在的 XLSX 文件")
         if hasattr(args, "handler"):
             return args.handler(args)
         return {"metadata": metadata, "bill": bill, "template": template,
@@ -498,4 +503,6 @@ def main():
 
 
 if __name__ == "__main__":
+    from cli_dependencies import enable_cli_dependencies
+    enable_cli_dependencies()
     sys.exit(main())

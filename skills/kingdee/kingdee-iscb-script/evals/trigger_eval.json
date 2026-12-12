@@ -28,5 +28,13 @@
   {"query": "登录苍穹测试环境", "should_trigger": false},
   {"query": "用 KDDT 创建一个苍穹工程", "should_trigger": false},
   {"query": "集成服务云值转换报错怎么排查", "should_trigger": false},
-  {"query": "从苍穹实体元数据生成 PostgreSQL CREATE TABLE", "should_trigger": false}
+  {"query": "从苍穹实体元数据生成 PostgreSQL CREATE TABLE", "should_trigger": false},
+  {"query": "集成云 SQL 型值转换规则需要读目标库，如何选连接？", "should_trigger": true},
+  {"query": "从已有的服务流程 Trace 统计慢节点，不改脚本。", "should_trigger": false},
+  {"query": "只读分析多记录 DTS 的节点和连线。", "should_trigger": true},
+  {"query": "苍穹报表的服务端 KingScript 插件补查询事件。", "should_trigger": false},
+  {"query": "调整脚本 API 里的 ISCB 参数处理逻辑。", "should_trigger": true},
+  {"query": "外部 Python 客户端申请星瀚 OpenAPI 应用令牌。", "should_trigger": false},
+  {"query": "在审批流程 .scheme 里查 UserTask 连线。", "should_trigger": false},
+  {"query": "数据集成字段映射按分录取最后一条再 join。", "should_trigger": true}
 ]

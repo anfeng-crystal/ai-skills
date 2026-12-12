@@ -23,6 +23,7 @@ from typing import Any, Iterable, Sequence
 SKILL_ROOT = Path(__file__).resolve().parent.parent
 TEMPLATE_ROOT = SKILL_ROOT / "assets" / "classic-control"
 CONFIG_NAME = "cosmic-control.json"
+SENSITIVE_KEYS = {"password", "passwd", "token", "secret", "cookie", "authorization"}
 TEXT_SUFFIXES = {".css", ".html", ".js", ".json", ".md", ".mjs", ".txt", ".xml", ".yml", ".yaml"}
 IDENTIFIER_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_-]*$")
 VERSION_RE = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+(?:[-+][0-9A-Za-z.-]+)?$")
@@ -119,7 +120,14 @@ def relative_contract_path(raw_path: str, label: str) -> PurePosixPath:
 
 def project_path(project: Path, raw_path: str, label: str) -> Path:
     relative = relative_contract_path(raw_path, label)
-    candidate = (project / Path(*relative.parts)).resolve()
+    # Check the lexical path first. Resolving a linked build root would make
+    # the cleanup step operate on an unrelated directory inside the project.
+    candidate = project
+    for part in relative.parts:
+        candidate = candidate / part
+        if candidate.is_symlink() or (hasattr(candidate, "is_junction") and candidate.is_junction()):
+            raise ControlError(f"{label} contains a directory or file link: {raw_path!r}")
+    candidate = candidate.resolve()
     try:
         candidate.relative_to(project.resolve())
     except ValueError as error:
@@ -134,7 +142,11 @@ def is_within(path: Path, root: Path) -> bool:
         path.resolve().relative_to(root.resolve())
         return True
     except ValueError:
-        return False
+        # Case and Unicode aliases can have different resolved spellings on
+        # the same volume. Check existing ancestors even for a new output.
+        return root.exists() and any(
+            parent.exists() and root.samefile(parent) for parent in (path, *path.parents)
+        )
 
 
 def line_number(text: str, offset: int) -> int:
@@ -315,17 +327,20 @@ def validate_config(config: dict[str, Any], config_path: Path) -> list[Finding]:
         if not isinstance(value, str) or not IDENTIFIER_RE.fullmatch(value):
             add_finding(findings, "error", "CC007", f"platform.{key} is missing or path-unsafe", config_path)
     evidence = config.get("platformEvidence")
-    if not isinstance(evidence, dict) or not str(evidence.get("version", "")).strip():
+    raw_version = evidence.get("version") if isinstance(evidence, dict) else None
+    if not isinstance(raw_version, str) or not raw_version.strip():
         add_finding(findings, "error", "CC008", "target platform version is required", config_path)
     elif evidence.get("profileStatus") not in {"candidate", "verified"}:
         add_finding(findings, "error", "CC009", "profileStatus must be candidate or verified", config_path)
     elif evidence.get("profileStatus") == "verified":
-        if not evidence.get("source") or not evidence.get("verifiedAt"):
+        if raw_version.strip().casefold() in {"unknown", "latest"} or not all(
+            isinstance(evidence.get(key), str) and evidence[key].strip() for key in ("source", "verifiedAt")
+        ):
             add_finding(
                 findings,
                 "error",
                 "CC010",
-                "verified profile requires source and verifiedAt evidence",
+                "verified profile requires a known version and nonblank source and verifiedAt evidence",
                 config_path,
             )
     else:
@@ -337,7 +352,6 @@ def validate_config(config: dict[str, Any], config_path: Path) -> list[Finding]:
             config_path,
         )
     if config.get("runtimeContract") == MODERN_RUNTIME_CONTRACT:
-        raw_version = evidence.get("version") if isinstance(evidence, dict) else None
         match = re.fullmatch(r"[vV]?(\d+)\.(\d+)(?:\.(\d+))?", raw_version.strip()) if isinstance(raw_version, str) else None
         version_tuple = tuple(int(part or "0") for part in match.groups()) if match else None
         if version_tuple is None or version_tuple < (7, 0, 4):
@@ -357,7 +371,6 @@ def validate_config(config: dict[str, Any], config_path: Path) -> list[Finding]:
             relative_contract_path(raw_path, label)
         except ControlError as error:
             add_finding(findings, "error", "CC013", str(error), config_path)
-    sensitive_keys = {"password", "passwd", "token", "secret", "cookie", "authorization"}
 
     def inspect_sensitive(value: Any, prefix: str = "") -> None:
         if isinstance(value, dict):
@@ -366,7 +379,7 @@ def validate_config(config: dict[str, Any], config_path: Path) -> list[Finding]:
                 is_empty_or_placeholder = nested is None or (
                     isinstance(nested, str) and nested in {"", "<redacted>", "${ENV}"}
                 )
-                if str(key).lower() in sensitive_keys and not is_empty_or_placeholder:
+                if str(key).lower() in SENSITIVE_KEYS and not is_empty_or_placeholder:
                     add_finding(
                         findings,
                         "error",
@@ -381,6 +394,15 @@ def validate_config(config: dict[str, Any], config_path: Path) -> list[Finding]:
 
     inspect_sensitive(config)
     return findings
+
+
+def redacted_config(value: Any) -> Any:
+    if isinstance(value, dict):
+        return {key: "<redacted>" if key.lower() in SENSITIVE_KEYS else redacted_config(item)
+                for key, item in value.items()}
+    if isinstance(value, list):
+        return [redacted_config(item) for item in value]
+    return value
 
 
 def apply_deterministic_fixes(project: Path, config: dict[str, Any]) -> list[dict[str, str]]:
@@ -783,9 +805,10 @@ def build_project(project: Path, *, allow_external_command: bool) -> dict[str, A
     elif mode == "external":
         if not allow_external_command:
             raise ControlError("external build command requires --run-command after command review")
+        argv = command_array(build_config.get("command"), "build.command")
         remove_precise_build_dir(project, build_dir)
         build_dir.parent.mkdir(parents=True, exist_ok=True)
-        command_result = run_command(command_array(build_config.get("command"), "build.command"), project)
+        command_result = run_command(argv, project)
         if command_result["exitCode"] != 0:
             raise ControlError("external build command failed")
     else:
@@ -1019,6 +1042,9 @@ def release_project(
     if source_validation["errors"]:
         raise ControlError("source validation failed; release was not started")
     config = source_validation["config"]
+    for key in ("displayName", "runtimeContract"):
+        if not isinstance(config.get(key), str) or not config[key].strip():
+            raise ControlError(f"{key} is required for the delivery manifest")
     build_dir = project_path(project, str((config.get("build") or {}).get("outputDir", "")), "build.outputDir")
     source_dir = project_path(project, str(config.get("sourceDir", "")), "sourceDir")
     if is_within(output_dir, build_dir) or is_within(output_dir, source_dir):
@@ -1181,6 +1207,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                 raise ControlError(f"project directory does not exist: {project}")
             if args.command == "validate":
                 payload = validate_project(project, stage=args.stage, fix=args.fix)
+                if args.output_json:
+                    payload["config"] = redacted_config(payload["config"])
                 failed = payload["errors"] > 0 or (args.strict and payload["warnings"] > 0)
                 emit(payload, output_json=args.output_json)
                 return 1 if failed else 0

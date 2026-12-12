@@ -10,9 +10,12 @@ import hashlib
 import io
 import json
 import posixpath
+import shutil
 import sys
+import tempfile
 import zipfile
 from collections import Counter
+from contextlib import ExitStack
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Iterable
@@ -27,13 +30,15 @@ if str(SCRIPT_DIR) not in sys.path:
 
 from metadata_knowledge import (  # noqa: E402
     ContractError,
+    authoring_knowledge_errors,
     direct_properties,
     element_action,
     element_oid,
+    load_knowledge_bundle,
     local_tag,
     metadata_value,
 )
-from metadata_schema import SCHEMA_VERSION, value_shape  # noqa: E402
+from metadata_schema import value_shape  # noqa: E402
 from metadata_references import external_references  # noqa: E402
 
 
@@ -116,6 +121,8 @@ class Artifact:
             with zipfile.ZipFile(io.BytesIO(raw), "r") as archive:
                 documents = {}
                 infos = archive.infolist()
+                if len({info.filename for info in infos}) != len(infos):
+                    raise ContractError("ZIP 包含重名成员，无法唯一确定修改范围")
                 for info in infos:
                     if not safe_member(info.filename):
                         raise ContractError(f"ZIP 包含不安全成员: {info.filename}")
@@ -256,10 +263,21 @@ def find_tag_end(raw: bytes, start: int) -> int:
 
 
 def span_tree(raw: bytes) -> tuple[SpanNode, dict[str, SpanNode]]:
+    # The patcher locates ASCII delimiters and inserts UTF-8 bytes. A valid
+    # parse alone would still allow mojibake under a different declaration.
+    if b"\x00" in raw[:4]:
+        raise ContractError("原始 XML 字节补丁只支持 UTF-8")
     parser = expat.ParserCreate()
     stack: list[tuple[SpanNode, Counter[str]]] = []
     paths: dict[str, SpanNode] = {}
     root_node: SpanNode | None = None
+
+    def declaration(_version: str, encoding: str | None, _standalone: int) -> None:
+        if encoding and encoding.lower().replace("-", "") != "utf8":
+            raise ContractError("原始 XML 字节补丁只支持 UTF-8")
+
+    def doctype(*_args: Any) -> None:
+        raise ContractError("含 DTD 的 XML 无法逐节点定位原始字节")
 
     def start(name: str, attrs: dict[str, str]) -> None:
         nonlocal root_node
@@ -292,6 +310,8 @@ def span_tree(raw: bytes) -> tuple[SpanNode, dict[str, SpanNode]]:
         node.end_start = current
         node.end = find_tag_end(raw, current) + 1
 
+    parser.XmlDeclHandler = declaration
+    parser.StartDoctypeDeclHandler = doctype
     parser.StartElementHandler = start
     parser.EndElementHandler = end
     try:
@@ -329,31 +349,36 @@ def effective_properties(node: ET.Element, standard_node: ET.Element | None) -> 
     return result
 
 
+def scalar_scope_issues(node: ET.Element, requested: set[str], kind: str) -> list[str]:
+    # direct_properties is a projection. It can hide duplicate identities and
+    # omit a nested section whose name also occurs as a scalar on other forms.
+    protected = IDENTITY_PROPERTIES | {"ParentId"}
+    if kind not in {"form", "entity"}:
+        protected |= {"Number", "LocaleId"}
+    counts = Counter(local_tag(child.tag) for child in node)
+    issues = [f"目标属性不唯一: {name}" for name in sorted(requested | protected) if counts[name] > 1]
+    for child in node:
+        name = local_tag(child.tag)
+        if name in requested and len(child):
+            issues.append(f"标量补丁不能覆盖嵌套结构: {name}")
+    return issues
+
+
 class Knowledge:
     def __init__(self, root: Path):
         self.root = root.expanduser().resolve()
-        self.manifest = read_json(self.root / "manifest.json")
-        if self.manifest.get("knowledge_version") != SCHEMA_VERSION:
-            raise ContractError(
-                f"知识库版本不是当前执行器要求的 {SCHEMA_VERSION}，必须从已验证快照重新固化"
-            )
-        self.entity_types = read_json(self.root / "entity-types.json")
-        self.form_types = read_json(self.root / "form-types.json")
-        self.control_types = read_json(self.root / "control-types.json")
-        self.model_matrix = read_json(self.root / "model-matrix.json")
-        self.binding_matrix = read_json(self.root / "binding-matrix.json")
-        self.identity_contracts = read_json(self.root / "identity-contracts.json")
-        self.localization_term_contracts = read_json(self.root / "localization-term-contracts.json")
-        self.mainentity_contract = read_json(self.root / "mainentity-contract.json")
-        expected = self.manifest.get("payload_sha256") or {}
-        for name, digest in expected.items():
-            data = read_json(self.root / name)
-            if sha256_bytes(canonical_json(data).encode("utf-8")) != digest:
-                raise ContractError(f"知识库哈希不匹配: {name}")
-        for name, contract in (self.manifest.get("standard_record_files") or {}).items():
-            path = self.root / name
-            if not path.is_file() or sha256_bytes(path.read_bytes()) != contract.get("sha256"):
-                raise ContractError(f"标准记录文件哈希不匹配: {name}")
+        self.manifest, payloads = load_knowledge_bundle(self.root)
+        errors = authoring_knowledge_errors(self.root, self.manifest, payloads)
+        if errors:
+            raise ContractError("知识库无效，请从已验证快照重新固化。" + "、".join(errors))
+        self.entity_types = payloads["entity-types.json"]
+        self.form_types = payloads["form-types.json"]
+        self.control_types = payloads["control-types.json"]
+        self.model_matrix = payloads["model-matrix.json"]
+        self.binding_matrix = payloads["binding-matrix.json"]
+        self.identity_contracts = payloads["identity-contracts.json"]
+        self.localization_term_contracts = payloads["localization-term-contracts.json"]
+        self.mainentity_contract = payloads["mainentity-contract.json"]
         self.standard = {
             "entity": read_jsonl_gz(self.root / "standard-entity.jsonl.gz"),
             "form": read_jsonl_gz(self.root / "standard-form.jsonl.gz"),
@@ -1076,6 +1101,10 @@ def resolve_change(
             ):
                 issues.append("移动会形成 ParentId 循环")
     requested = set((normalized_change.get("set") or {})) | set(normalized_change.get("unset") or [])
+    issues.extend(scalar_scope_issues(node, requested, unit["kind"]))
+    overlap = set(normalized_change.get("set") or {}) & set(normalized_change.get("unset") or [])
+    if overlap:
+        issues.append("同一属性不能同时 set 和 unset: " + ", ".join(sorted(overlap)))
     unknown = sorted(requested - allowed_property_names)
     if unknown:
         issues.append("属性未出现在目标节点或精确实际合同: " + ", ".join(unknown))
@@ -1083,6 +1112,10 @@ def resolve_change(
         issues.append("modify 没有属性变化")
     if action == "modify" and requested & (IDENTITY_PROPERTIES | {"ParentId"}):
         issues.append("身份属性不能按普通修改处理；ParentId 必须使用 move，其他身份变更需完整迁移与引用检查")
+    if unit["kind"] not in {"form", "entity"}:
+        side_identity = requested & {"Number", "LocaleId"}
+        if side_identity:
+            issues.append("多语言/术语关联不能按普通修改处理: " + ", ".join(sorted(side_identity)))
     if action in {"delete", "restore"} and requested:
         issues.append(f"{action} 不能同时携带属性修改")
     for name in normalized_change.get("unset") or []:
@@ -1225,6 +1258,16 @@ def resolve_contract(knowledge: Knowledge, artifact: Artifact, contract: dict[st
     validate_contract(contract, artifact, knowledge)
     units = all_document_units(artifact)
     resolved = [resolve_change(knowledge, artifact, units, change) for change in contract["changes"]]
+    # Different locators can still address the same element. Empty scalar
+    # values produce zero-width patches, so byte-overlap checks alone miss this.
+    seen = set()
+    for item in resolved:
+        for name in item.get("requested_properties", []):
+            key = (id(item["node"]), name)
+            if key in seen:
+                item["status"] = "invalid"
+                item["issues"].append(f"多次修改同一节点属性: {name}")
+            seen.add(key)
     public = [public_resolution(item) for item in resolved]
     return resolved, public
 
@@ -1266,6 +1309,11 @@ def set_scalar_patch(
     encoded = escape(str(value), {'"': "&quot;"}).encode("utf-8")
     if matches:
         child = matches[0]
+        if child.children:
+            raise ContractError(f"标量补丁不能覆盖嵌套结构: {property_name}")
+        if child.end_start < child.start_tag_end:
+            qualified_name = raw[child.start + 1 : child.end_start].split(None, 1)[0]
+            return child.end_start, child.end, b">" + encoded + b"</" + qualified_name + b">"
         return child.start_tag_end + 1, child.end_start, encoded
     anchor = target.end_start
     if property_name in observed_order:
@@ -1295,6 +1343,8 @@ def unset_scalar_patch(raw: bytes, target: SpanNode, property_name: str) -> tupl
     matches = [child for child in target.children if child.tag == property_name]
     if len(matches) != 1:
         raise ContractError(f"待删除属性必须存在且唯一: {property_name}")
+    if matches[0].children:
+        raise ContractError(f"标量补丁不能删除嵌套结构: {property_name}")
     return remove_span(raw, matches[0])
 
 
@@ -1302,6 +1352,8 @@ def apply_patches(raw: bytes, patches: list[tuple[int, int, bytes]]) -> bytes:
     result = raw
     last_start = len(raw) + 1
     for start, end, replacement in sorted(patches, key=lambda item: (item[0], item[1]), reverse=True):
+        if not 0 <= start <= end <= len(raw):
+            raise ContractError("XML 修改区间越界或倒置")
         if end > last_start:
             raise ContractError("XML 修改区间重叠")
         result = result[:start] + replacement + result[end:]
@@ -1359,12 +1411,15 @@ def apply_resolved(artifact: Artifact, resolved: list[dict[str, Any]]) -> tuple[
 
 
 def structural_signature(element: ET.Element) -> tuple[Any, ...]:
-    text = (element.text or "").strip() if len(element) == 0 else ""
+    # Formatting between nodes may change on export. Preserve qualified names,
+    # literal scalar whitespace, and non-whitespace text around child elements.
+    text = element.text or ""
     return (
-        local_tag(element.tag),
-        tuple(sorted((local_tag(name), str(value)) for name, value in element.attrib.items())),
-        text,
-        tuple(structural_signature(child) for child in list(element)),
+        element.tag,
+        tuple(sorted(element.attrib.items())),
+        text if not len(element) or text.strip() else "",
+        tuple((structural_signature(child), child.tail if (child.tail or "").strip() else "")
+              for child in element),
     )
 
 
@@ -1405,7 +1460,9 @@ def validate_added_node(
     node_type = local_tag(node.tag)
     parent_type = local_tag(parent.tag)
     props = direct_properties(node)
-    issues = []
+    issues = scalar_scope_issues(node, set(), unit["kind"])
+    if (node.tail or "").strip():
+        issues.append("新增节点后包含未声明的文本")
     plugin_issue = plugin_evidence_issue(change, node_type, parent_type)
     if plugin_issue:
         issues.append(plugin_issue)
@@ -1662,12 +1719,41 @@ def verify_platform_candidate(
     return verify_candidate(knowledge, baseline, candidate, contract, platform_only=True)
 
 
-def write_file(path: Path, data: bytes, overwrite: bool) -> None:
-    path = path.expanduser().resolve()
-    if path.exists() and not overwrite:
-        raise ContractError(f"输出已存在；使用 --overwrite 才能覆盖: {path}")
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(data)
+def write_outputs(outputs: list[tuple[Path, bytes]], overwrite: bool, protected: Iterable[Path]) -> None:
+    """Stage both files before publishing. Restore earlier writes if a later one fails."""
+    reserved = [path.expanduser().resolve() for path in protected]
+    files = [(path.expanduser().resolve(), data) for path, data in outputs]
+    for path, _ in files:
+        if any(path == other or (path.exists() and other.exists() and path.samefile(other)) for other in reserved):
+            raise ContractError(f"输出与输入或其他输出冲突: {path}")
+        if path.exists() and not path.is_file():
+            raise ContractError(f"输出应为普通文件: {path}")
+        if path.exists() and not overwrite:
+            raise ContractError(f"输出已存在，使用 --overwrite 才能覆盖: {path}")
+        if any(path in other.parents for other, _ in files):
+            raise ContractError(f"输出文件不能同时作为目录: {path}")
+        reserved.append(path)
+
+    with ExitStack() as staging, ExitStack() as undo:
+        pending = []
+        for path, data in files:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            work = Path(staging.enter_context(tempfile.TemporaryDirectory(dir=path.parent)))
+            staged = work / "new"
+            staged.write_bytes(data)
+            pending.append((path, staged))
+        for path, staged in pending:
+            if overwrite and path.exists():
+                backup = staged.with_name("old")
+                shutil.copy2(path, backup)
+                shutil.copymode(path, staged)
+                undo.callback(backup.replace, path)
+            else:
+                # Reserve the name exclusively even if the earlier check raced another writer.
+                path.touch(exist_ok=False)
+                undo.callback(path.unlink, missing_ok=True)
+            staged.replace(path)
+        undo.pop_all()
 
 
 def rollback_bundle(baseline: Artifact, candidate: bytes, contract: dict[str, Any], applied: list[dict[str, Any]]) -> bytes:
@@ -1746,8 +1832,12 @@ def apply_command(args: argparse.Namespace) -> int:
     candidate, applied = apply_resolved(artifact, resolved)
     output = Path(args.output)
     rollback_path = Path(args.rollback_output) if args.rollback_output else Path(str(output) + ".rollback.zip")
-    write_file(output, candidate, args.overwrite)
-    write_file(rollback_path, rollback_bundle(artifact, candidate, contract, applied), args.overwrite)
+    bundle = rollback_bundle(artifact, candidate, contract, applied)
+    knowledge_inputs = ["manifest.json", *knowledge.manifest["payload_sha256"], *knowledge.manifest["standard_record_files"]]
+    write_outputs(
+        [(output, candidate), (rollback_path, bundle)], args.overwrite,
+        [artifact.path, Path(args.contract), *(knowledge.root / name for name in knowledge_inputs)],
+    )
     result = {
         "status": "static-candidate",
         "output": str(output.expanduser().resolve()),
@@ -1832,7 +1922,7 @@ def rollback_command(args: argparse.Namespace) -> int:
     if sha256_bytes(baseline) != manifest.get("baseline_sha256"):
         raise ContractError("回滚包内基线哈希不匹配")
     output = Path(args.output)
-    write_file(output, baseline, args.overwrite)
+    write_outputs([(output, baseline)], args.overwrite, [bundle_path])
     print(
         json.dumps(
             {

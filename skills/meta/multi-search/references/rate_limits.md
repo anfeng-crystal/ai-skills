@@ -67,7 +67,7 @@ python scripts/github/github_search.py rate-limit
 - 使用精确的搜索关键词
 - 利用高级搜索运算符（参考 `google_search_guide.md`）
 - 避免重复查询
-- 考虑使用无需 API 的替代方案（DuckDuckGo、Brave 等）
+- 在授权范围内使用默认免密钥组 `no_api_key_fast`
 
 ---
 
@@ -103,32 +103,13 @@ python scripts/github/github_search.py rate-limit
 - 抖音（Douyin）
 - Bilibili
 - Twitter
+- 微博和知乎
 
 ### 最佳实践
 - 查看 TikHub 官方文档了解最新定价
 - 监控积分使用情况
 - 合理设置 `--limit` 参数
 - 避免过度请求
-
----
-
-## 微博 API（Cookie 方式）
-
-### 限制说明
-- 无官方 API 速率限制文档
-- 基于 Cookie 的爬虫方式
-- 建议控制请求频率
-
-### 最佳实践
-- 请求间隔至少 1-2 秒
-- 避免短时间大量请求
-- 使用 `--limit` 控制结果数量
-- Cookie 过期（约 3 个月）后及时更新
-
-### 注意事项
-- 过于频繁的请求可能导致账号被限制
-- 无法爬取自己的微博
-- 建议使用小号进行测试
 
 ---
 
@@ -164,7 +145,7 @@ python scripts/github/github_search.py rate-limit
 ### Brave Search
 - 无官方速率限制
 - 建议请求间隔 1-2 秒
-- 使用代理避免 IP 限制
+- 遇到限流时停止请求，遵守来源给出的等待时间
 
 ### Yahoo Search
 - 无官方速率限制
@@ -177,9 +158,8 @@ python scripts/github/github_search.py rate-limit
 - 支持多语言和地区
 
 ### Wikipedia
-- 无官方速率限制
-- 建议请求间隔 1 秒
-- 遵守 robots.txt 规则
+- 依照 [Wikimedia API 使用规范](https://foundation.wikimedia.org/wiki/Policy:Wikimedia_Foundation_API_Usage_Guidelines)标识客户端并遵守限流要求。
+- HTTP 429 时停止请求，按 `Retry-After` 等待后再按需发起。
 
 ### Anna's Archive
 - 无官方速率限制
@@ -188,10 +168,10 @@ python scripts/github/github_search.py rate-limit
 
 ---
 
-## 图片搜索（17 个平台）
+## 图片搜索
 
 ### 限制说明
-- 完全独立，无需 API 密钥
+- 默认图片来源无需 API 密钥。显式选择火山引擎时使用 `VOLCENGINE_API_KEY` 及其配额。
 - 基于 `pyimagedl` 库
 - 各平台有不同的反爬虫机制
 
@@ -324,12 +304,11 @@ python scripts/github/github_search.py rate-limit
 | Google Search | 100 次/天 | 每日限制 | - |
 | Tavily | 1,000 积分/月 | 积分制 | - |
 | TikHub | 试用额度 | 积分制 | - |
-| 微博 | 无限制 | Cookie | 1-2 秒 |
 | Reddit | 无限制 | 反爬虫 | 2-3 秒 |
 | DuckDuckGo | 无限制 | 隐性限制 | 1-2 秒 |
 | Brave | 无限制 | 隐性限制 | 1-2 秒 |
 | Yahoo | 无限制 | 隐性限制 | 1-2 秒 |
 | Bing | 无限制 | 隐性限制 | 1-2 秒 |
-| Wikipedia | 无限制 | 隐性限制 | 1 秒 |
+| Wikipedia | 依服务端要求 | HTTP 429 | 遵守 Retry-After |
 | Anna's Archive | 无限制 | 隐性限制 | 2-3 秒 |
-| 图片搜索 | 无限制 | 反爬虫 | 1-2 秒 |
+| 图片搜索 | 依平台 | 火山引擎使用 API 配额 | 按平台响应调整 |

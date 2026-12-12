@@ -11,4 +11,4 @@ if [[ -n "${METADATA_SKILL_ROOT:-}" ]]; then
 fi
 project_dir="${KINGDEE_PROJECT_ROOT:-$PWD}"
 config_file="${OK_COSMIC_CONFIG:-$project_dir/ok-cosmic.dev.json}"
-exec python3 "$script_dir/bootstrap-python-env.py" -- "$script_dir/cosmic-metadata-analyzer.py" analyze "$1" --config "$config_file"
+exec python3 "$script_dir/cosmic-metadata-analyzer.py" analyze "$1" --config "$config_file"

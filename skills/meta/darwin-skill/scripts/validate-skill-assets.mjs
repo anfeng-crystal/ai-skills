@@ -135,7 +135,7 @@ Options:
                          Defaults to AI_SKILLS_HOME or this script's bundled skills/ directory.
   --json                 Emit JSON.
   --results-header       Print the canonical TSV header without scanning files.
-  --strict-results       Treat legacy results.tsv headers as errors.
+  --strict-results       Reject legacy headers, mismatched skill names and invalid result statuses.
   --include-incoming     Include incoming/ skills in the scan.
   --require-eval-assets  Require every skill to have local test-prompts.json and results.tsv.
   --help                 Show this help.
@@ -286,7 +286,7 @@ function checkPromptAsset(skill, file, exists, required, errors, warnings) {
 
     if (typeof prompt.id === "string") {
       if (seenIds.has(prompt.id)) {
-        errors.push(issue(skill, "duplicate_prompt_id", `Duplicate prompt id: ${prompt.id}`));
+        errors.push(issue(skill, "duplicate_prompt_id", `Prompt #${index + 1} repeats an earlier id`));
       }
       seenIds.add(prompt.id);
     }
@@ -321,7 +321,7 @@ function checkResultAsset(skill, file, exists, options, promptIds, errors, warni
   }
   const resultMode = classifyResultHeader(headers);
   if (resultMode === "unknown") {
-    errors.push(issue(skill, "unsupported_results_header", `Unsupported results.tsv header: ${lines[0]}`));
+    errors.push(issue(skill, "unsupported_results_header", "Unsupported results.tsv header"));
     return;
   }
 
@@ -348,6 +348,16 @@ function checkResultAsset(skill, file, exists, options, promptIds, errors, warni
       const promptId = values[headers.indexOf("prompt_id")];
       if (promptId.trim() && promptIds && !promptIds.has(promptId)) {
         errors.push(issue(skill, "unknown_result_prompt", `Row ${index + 1} prompt_id is not declared in test-prompts.json`));
+      }
+      // A per-skill prompt id can also exist in another skill's results.
+      const target = options.strictResults ? errors : warnings;
+      const name = values[headers.indexOf("skill")];
+      const status = values[headers.indexOf("status")];
+      if (name.trim() && name !== skill.name) {
+        target.push(issue(skill, "unexpected_result_skill", `Row ${index + 1} skill does not match its directory`));
+      }
+      if (status.trim() && !["baseline", "keep", "revert"].includes(status)) {
+        target.push(issue(skill, "invalid_result_status", `Row ${index + 1} status must be baseline, keep or revert`));
       }
     }
 

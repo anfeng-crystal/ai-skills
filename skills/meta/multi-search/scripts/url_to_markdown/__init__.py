@@ -28,12 +28,7 @@ Usage:
     client_defuddle = UrlToMarkdown(prefer_engine="defuddle")  # 仅 Defuddle
 """
 
-from .url_to_markdown import (
-    UrlToMarkdown,
-    fetch_url_as_markdown,
-    __version__,
-    __author__,
-)
+from importlib import import_module
 
 __all__ = [
     "UrlToMarkdown",
@@ -41,3 +36,10 @@ __all__ = [
     "__version__",
     "__author__",
 ]
+
+
+def __getattr__(name):
+    # Importing the local engine or doctor must not initialize Jina or load .env.
+    if name in __all__:
+        return getattr(import_module(".url_to_markdown", __name__), name)
+    raise AttributeError(name)

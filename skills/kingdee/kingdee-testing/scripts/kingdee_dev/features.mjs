@@ -222,6 +222,15 @@ async function loadServiceFlow() {
     const pageId = await page.evaluate(() =>
         document.querySelector('[data-form-id="isc_service_flow"]')?.getAttribute("data-page-id"));
     if (!pageId) throw new Error("DEV 服务流程表单没有加载");
-    await action(rememberNativePage(pageId, "isc_service_flow"), "", "loadData");
-    step("service-flow-loaded", { code });
+    if (isolated) step("service-flow-form-matched");
+    const result = await action(rememberNativePage(pageId, "isc_service_flow"), "", "loadData");
+    if (isolated) {
+        const numbers = [];
+        findObject(result, item => {
+            if (item.k === "number" && Object.hasOwn(item, "v")) numbers.push(item.v);
+            return false;
+        });
+        if (numbers.length !== 1 || numbers[0] !== code) throw new Error("服务流程详情未回显唯一目标编码");
+        step("service-flow-loaded", { code, numberMatch: true, items: result.length });
+    } else step("service-flow-loaded", { code });
 }

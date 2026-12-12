@@ -1,6 +1,6 @@
 ---
 name: kingdee-sdk-helper
-description: "查苍穹 SDK 类、方法签名、Javadoc 及目标版本兼容依据。"
+description: "定位金蝶云苍穹 Java SDK 类、方法重载和 Javadoc，核对目标项目的签名与版本兼容性。报表 Algo/DataSet 专项用 kingdee-report，单据字段和插件挂载用 kingdee-metadata-analyzer。"
 license: MIT
 metadata:
   author: "anfeng"
@@ -9,45 +9,32 @@ metadata:
 ---
 
 # Kingdee SDK Reference
-> Cross-platform Agent Skill: use host-neutral paths and current project commands.
 
-## 职责
+> Cross-platform Agent Skill · 用索引定位声明，用目标实际依赖核对可用性。
 
-把类名、方法名或功能问题转换成有来源的 API 调用合同：声明者、完整签名、参数语义、返回/回调行为、目标版本及尚缺证据。最终业务实现交 `kingdee-cosmic`；报表 Algo/DataSet 精确签名交 `kingdee-report`。只分析已有项目代码或通用 Java 时不必查 SDK。
+## 触发与路由
 
-| 模式 | 交付 |
-| --- | --- |
-| `lookup` | 定位类、方法、功能候选 |
-| `verify-source` | 按[证据来源](references/evidence-source-routing.md)核对来源与目标，确认到具体事实 |
-| `example` | 用户需要且目标 API 合同已确认时给最小示例，交回领域 Skill |
+查苍穹 Java API、同名类、继承方法或版本差异时使用。纯查询不依赖项目。业务插件实现交 `kingdee-cosmic`，报表 Algo/DataSet 签名交 `kingdee-report`。通用 Java 或只需解释已有代码时无需检索。
 
-## 查询流程
+## 输入与查询流程
 
-1. **确认问题和目标**：区分类名、全限定名、方法或业务关键词；纯查询可无项目。实现任务沿用已确认产品/运行版本，按实际依赖、JAR/Javadoc 或声明补证，不从默认索引推断项目版本。
-2. **定位候选**：优先复用本次已有证据；需要索引时按下面的脚本入口检索。类名不明确先模糊查，多候选按场景、包和项目引用消歧；只有仍存在会改变答案的选择才询问。
-3. **沿声明链核对**：本类未列方法时查已证实的父类/接口、可见性及完整重载，不能把未列出当不存在、猜继承关系或把 private 方法当公开调用。无命中/脚本失败时查现有 JAR、同版本 Javadoc、Gradle 依赖及源码；先核路径、索引和解释器，不原样反复重试。
-4. **建立调用合同**：按[证据来源](references/evidence-source-routing.md)确认目标实际可用的类、重载、静态/实例属性、参数顺序/含义及返回类型。多个 String/Object 参数尤其核对应用、实体、记录、权限项等各自语义；事件还需确认触发阶段、上下文和结果映射。编译通过不能补足这些行为证据。
-5. **交付或生成示例**：给出能确认的结果和最小缺口。示例使用已确认的目标 API、元数据和项目封装；没有目标兼容依据时只给候选，不写成可运行实现。未要求示例则不额外生成代码。
+复用已有证据。需要索引时，从本 Skill 目录用可用的 Python 3 执行 `scripts/sdk_search.py`，不把大型索引全文读入上下文。以下命令分别查指定类的所有同名重载、查声明者和消除同名类歧义。
 
-## 索引入口
-
-不直接读取大型 `sdk.json`，使用查询脚本：
-
-```text
-<verified-python> <actual-skill-root>/scripts/sdk_search.py <查询词>
-<verified-python> <actual-skill-root>/scripts/sdk_search.py <查询词> --target-version <已知版本> [--sdk-path <已有目标索引>]
+```bash
+python3 scripts/sdk_search.py "OperationServiceHelper#executeOperate" --target-version 7.0
+python3 scripts/sdk_search.py "#getCurrUserId"
+python3 scripts/sdk_search.py "kd.bos.algox.Collector#collect"
 ```
 
-从当前宿主解析实际根路径和 Python，优先进程参数数组，按 shell 正确引用路径。`uv run python`、`python3`、Windows `py -3` 均按已有条件选择，不要求固定变量、安装目录或下载索引。保留脚本返回的来源/版本与兼容未验证提示。
+- 支持类名、全限定名、关键词和 `类名.方法名`。方法名区分大小写。类名与方法名冲突时，用带引号的 `"#方法名"`。候选有多个时按包、用途和项目引用选择，仍影响结论才询问。
+- 已有目标索引可传 `--sdk-path` 和实际路径。含空格路径按当前宿主引用。`--target-version` 只比较版本，不切换索引。保留 `7.0` 的原粒度，不能从索引或 JAR 文件名补出补丁号。
 
-## 证据与恢复边界
+## 核验与失败处理
 
-- `7.0` 保持原粒度，不补造补丁号，也不被 8.0.1 索引提升版本。补丁未知但实际目标依赖已证明本次 API 时继续；目标与类路径冲突先查原因，不升级 SDK 来让编译通过。跨版本资料仅作候选。
-- 索引唯一命中、版本文本相同、项目源码存在或 mock 通过均不自动证明目标可用。未知事实只暂停依赖它的代码，继续独立查证；不为查版本额外登录、安装或逐项请求批准。
-- 字节码无参数名时说明缺失，不编造语义；参数名不同不代表新重载。SDK `@Deprecated`、KingScript `scriptDeprecated`、内部接口和项目封装分别判断，未命中不是废弃证据。
-- 只读替代证据仍不足时明确“未确认”。项目片段不当标品事实，官方/社区按发布者、正文和适用版本判断，不按域名一刀切。需要最新在线依据时使用官方一手来源。
-- 失败报告只给脱敏类别和可用替代来源，不回显连接串、账号、租户、凭据或完整环境变量。
+- 本类未列出方法时，沿有依据的父类和接口查声明、可见性、静态或实例、参数顺序、返回和异常。核对同类型参数含义、事件时机及回调映射时读[证据来源与核验方法](references/evidence-source-routing.md)。缺参数名不猜含义，参数改名不构成重载。
+- 未命中或索引读取失败时，先核对拼写、路径、解释器与索引结构，再查目标解析出的依赖、同版本 Javadoc 或源码。区分 Java 废弃、脚本废弃、内部接口与未收录。不要为消除冲突切换项目依赖或额外登录。
+- 版本冲突先查实际类路径。目标依赖已能证明本次签名时，未知补丁不阻塞独立核验。失败只报脱敏类别与可用替代来源。
 
 ## 输出
 
-使用简体中文，按问题给出类全名、完整签名、必要 Javadoc/语义、消歧依据、来源与目标版本、证据状态和缺口。签名已确认、行为有依据、已编译、已运行分别陈述；不能将索引比较、示例或推断冒充目标实测。
+用简体中文给出声明类全名、完整重载、必要语义、来源与目标版本，分别说明签名、行为、编译和运行的证据与缺口。单条索引命中、同版文本、项目片段或 mock 不能单独证明目标可用。仅在用户要求且接口与所需元数据已核实后给最小示例，未确认部分保留为候选。

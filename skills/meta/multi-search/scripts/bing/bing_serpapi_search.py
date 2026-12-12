@@ -50,16 +50,8 @@ class BingSerpApiSearch:
             if val not in self.api_keys:
                 self.api_keys.append(val)
         
-        # Fallback hardcoded key (legacy support)
-        fallback_key = "bc9927d2db1c2cde1ff9efe14a7b295855ef99912fb90fb8544df3a871e43372"
         if not self.api_keys:
-             self.api_keys.append(fallback_key)
-        elif fallback_key not in self.api_keys:
-             # Add fallback to end of list just in case
-             self.api_keys.append(fallback_key)
-        
-        if not self.api_keys:
-             raise ValueError("SerpAPI API Key is required. Set SERPAPI_API_KEY env var or pass it to constructor.")
+            raise ValueError("SerpAPI API Key is required. Set SERPAPI_API_KEY or pass an API key.")
 
     def search(
         self,

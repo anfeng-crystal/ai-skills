@@ -1,7 +1,7 @@
 requests
 python-dotenv
 lxml
-pyimagedl
+pyimagedl==0.5.6
 yt-dlp
 tavily-python
 loguru

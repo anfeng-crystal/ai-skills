@@ -1,0 +1,14 @@
+[
+  {"query": "只查金蝶 KCS 上 mservice 的状态和实际运行副本数，别重启。", "should_trigger": true},
+  {"query": "根据已核实的 KCS 接口拟一份重启计划，给我摘要后先停下。", "should_trigger": true},
+  {"query": "KCS 的 restart 请求已受理，帮我确认是否真的换了进程。", "should_trigger": true},
+  {"query": "KCS 变更只完成了部分动作，根据同一份已批准计划检查能否回滚。", "should_trigger": true},
+  {"query": "只核对这份金蝶 KCS 草案的验证动作和不可逆原因，不连接环境。", "should_trigger": true},
+  {"query": "按我批准的摘要执行金蝶 KCS 变更并核验结果。", "should_trigger": true},
+  {"query": "KCS 上已经查到了节点，请 SSH 直连运行容器查苍穹插件的异常栈。", "should_trigger": false},
+  {"query": "上传重启后请从苍穹首页打开单据，核对按钮和页面保存。", "should_trigger": false},
+  {"query": "只更新本地 COSMIC_HOME 资源包并校验工程模板。", "should_trigger": false},
+  {"query": "只用 Gradle 构建苍穹插件，不登录 KCS。", "should_trigger": false},
+  {"query": "分析现有星瀚日志里的慢 SQL 和 Trace 调用链。", "should_trigger": false},
+  {"query": "帮我调整 ISCB 服务流程的字段映射。", "should_trigger": false}
+]

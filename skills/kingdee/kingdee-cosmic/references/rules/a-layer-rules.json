@@ -8,6 +8,9 @@
     "STYLE-014",
     "STYLE-015",
     "STYLE-016",
-    "RESOURCE-004"
+    "RESOURCE-004",
+    "DATA-001",
+    "DATA-002",
+    "DATA-PARSE"
   ]
 }

@@ -1,2 +1,7 @@
+interface:
+  display_name: "复述需求"
+  short_description: "仅在手动调用时复述你的目标和想解决的问题，便于核对理解"
+  default_prompt: "请用 $in-your-own-words 说说你理解的目标和我想解决的问题，先不提方案，也不执行。"
+
 policy:
   allow_implicit_invocation: false

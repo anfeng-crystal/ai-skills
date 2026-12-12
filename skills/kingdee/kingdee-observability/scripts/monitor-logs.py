@@ -11,6 +11,7 @@ import re
 import sys
 import time
 import urllib.parse
+from copy import copy
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -78,14 +79,32 @@ def normalized_event(row, descriptions):
     return redact_value({k: v for k, v in result.items() if v})
 
 def validate(args, start, end):
-    filters = {'start': iso(start), 'end': iso(end)}
+    filters = {'start': iso(start), 'end': iso(end), 'source': args.source}
+    if args.slow_query:
+        filters['slowQuery'] = True
     filters.update({key: getattr(args, attr) for key, attr in LOG_FIELDS if getattr(args, attr)})
     filters.update({key: value for key, value in (('eventType', args.event_type),
                                                   ('eventName', args.event_name)) if value})
+    records = record_limit(args) or args.limit
+    if args.mode == 'watch' and args.env == 'dev':
+        # A continuous DEV watch has a bounded poll and an optional overall stop.
+        records = min(records, args.limit)
     validate_plan({'mode': 'dev-query' if args.env == 'dev' else 'prod-readonly',
                    'scopeId': args.scope, 'targetRef': f'{args.env}-monitor',
                    'queryType': 'trace' if args.trace_id else 'time-window', 'filters': filters,
-                   'maxRecords': args.limit, 'approvalRef': args.approval_ref, 'redaction': True})
+                   'maxRecords': records, 'approvalRef': args.approval_ref, 'redaction': True})
+
+def record_limit(args):
+    if args.mode == 'query':
+        return min(args.limit, args.max_total or args.limit)
+    return args.max_total
+
+def request_options(args, remaining):
+    # Client.query and Client.events both use limit as the server-side size.
+    options = copy(args)
+    if remaining:
+        options.limit = min(args.limit, remaining)
+    return options
 
 def emit(text, output):
     print(text, flush=True)
@@ -142,7 +161,7 @@ def build_parser():
                  '--form-id', '--form-name', '--keyword', '--event-type', '--event-name'):
         parser.add_argument(flag)
     parser.add_argument('--limit', type=int, default=100, help='单次查询最多返回条数，1–1000')
-    parser.add_argument('--max-total', type=int, default=0, help='监听期间最多输出条数，0 为不限')
+    parser.add_argument('--max-total', type=int, default=0, help='累计读取上限，含重复行。0 沿用查询或生产监听的 limit，DEV 监听不设总上限')
     parser.add_argument('--duration', type=int, default=120, help='监听秒数，0 表示直到 Ctrl+C')
     parser.add_argument('--interval', type=int, default=10, help='轮询间隔秒数，5–600')
     parser.add_argument('--captcha', choices=('auto', 'manual'), default='auto', help='登录验证码方式')
@@ -151,12 +170,16 @@ def build_parser():
     return parser
 
 def check_args(parser, args):
-    if args.mode in ('query', 'watch') and (not args.scope or not args.approval_ref):
+    if args.mode in ('query', 'watch') and not all((v or '').strip() for v in (args.scope, args.approval_ref)):
         parser.error('query/watch 必须指定 --scope 和 --approval-ref')
     if not 1 <= args.limit <= 1000 or not 0 <= args.max_total or not 1 <= args.login_attempts <= 8:
         parser.error('limit 1–1000；max-total 不小于 0；login-attempts 1–8')
     if args.mode == 'query' and (not args.start or not args.end):
         parser.error('query 必须指定 --start 和 --end')
+    if args.mode == 'query':
+        unit = 1_000_000 if args.source == 'event' else 1_000
+        if any(t.microsecond % unit for t in (args.start, args.end)):
+            parser.error('Monitor 事件只支持整秒，普通日志只支持整毫秒。请按授权范围指定起止时间。')
     if args.mode == 'watch' and (args.start or args.end or args.duration < 0 or args.duration > 86400
                                  or not 5 <= args.interval <= 600):
         parser.error('watch 不接受起止时间；duration 0–86400，interval 5–600 秒')
@@ -165,35 +188,42 @@ def check_args(parser, args):
         parser.error('--event-type/--event-name 仅用于 --source event')
     if args.source == 'event' and any(getattr(args, key) for key in log_only):
         parser.error('--level/--class-name/--method-name/--op-*/--form-*/--slow-query 仅用于 --source log')
-    watch_filters = ('trace_id', 'class_name', 'keyword', 'service', 'level', 'instance_id', 'tenant_id',
-                     'app_id', 'ip', 'method_name', 'op_key', 'op_method', 'form_id', 'form_name',
-                     'user_id', 'user_name', 'account_id', 'event_type', 'event_name')
-    if args.mode == 'watch' and not any(getattr(args, key) for key in watch_filters):
+    filters = [getattr(args, attr) for _, attr in LOG_FIELDS] + [args.event_type, args.event_name]
+    if any(value is not None and not value.strip() for value in filters):
+        parser.error('筛选条件不能为空白')
+    if args.mode == 'watch' and not any(filters):
         parser.error('watch 至少指定一个筛选条件：TraceId、服务、类名、关键字、事件类型等')
 
 def run_query(client, args, settings, output):
     start, end = args.start, args.end
-    descriptions, seen, count = {}, {}, 0
+    descriptions, seen, remaining = {}, {}, record_limit(args)
     for cursor, stop in windows(start, end):
+        options = request_options(args, remaining)
         try:
-            rows, types = fetch(client, args, cursor, stop, settings)
+            rows, types = fetch(client, options, cursor, stop, settings)
         except NetworkError:
             time.sleep(3)
-            rows, types = fetch(client, args, cursor, stop, settings)
+            rows, types = fetch(client, options, cursor, stop, settings)
         descriptions.update(event_descriptions(types))
-        if len(rows) >= args.limit:
+        if len(rows) >= options.limit:
             print('警告：单次返回达到上限，结果可能不完整；请缩小时间或筛选范围。', file=sys.stderr)
-        for row in iter_unseen_rows(rows, seen, 0):
-            count += 1
-            if count > args.limit:
-                print('已达到本次查询总上限，结果可能不完整。', file=sys.stderr)
-                return 2
+        for row in iter_unseen_rows(rows[:options.limit], seen, 0):
             emit(json.dumps(render(args, row, descriptions), ensure_ascii=False), output)
+        remaining -= len(rows)
+        if remaining < 0 or (not remaining and stop < end):
+            print('本次查询已达读取上限，未能覆盖全部结果。', file=sys.stderr)
+            return 2
+    if not seen:
+        print('在指定时间和筛选范围内未查到记录。', file=sys.stderr)
     return 0
 
 def run_watch(client, config, args, settings, session_path, output):
     start = datetime.now(timezone.utc)
+    # Do not truncate the first instant back into time preceding the watch.
+    unit = 1_000_000 if args.source == 'event' else 1_000
+    start += timedelta(microseconds=(-start.microsecond) % unit)
     end = start + timedelta(seconds=args.duration) if args.duration else None
+    remaining = record_limit(args)
     window = f'{args.duration} 秒' if end else '直到 Ctrl+C'
     print(f'开始监听（{window}，间隔 {args.interval} 秒）。', file=sys.stderr)
     seen, descriptions, count = {}, {}, 0
@@ -202,12 +232,15 @@ def run_watch(client, config, args, settings, session_path, output):
         while True:
             now = datetime.now(timezone.utc)
             stop = min(now, end) if end else now
+            stop -= timedelta(microseconds=stop.microsecond % unit)
             if stop <= cursor:
-                stop = cursor + timedelta(milliseconds=1)
+                time.sleep((cursor - now).total_seconds() + unit / 1_000_000)
+                continue
             if stop - cursor > timedelta(minutes=60):
                 stop = cursor + timedelta(minutes=60)
+            options = request_options(args, remaining)
             try:
-                rows, types = fetch(client, args, cursor, stop, settings)
+                rows, types = fetch(client, options, cursor, stop, settings)
             except AuthError:
                 if time.monotonic() - last_login < 600:
                     raise
@@ -232,15 +265,20 @@ def run_watch(client, config, args, settings, session_path, output):
                 continue
             failures = 0
             descriptions.update(event_descriptions(types))
-            if len(rows) >= args.limit:
+            if len(rows) >= options.limit:
                 print('警告：单次返回达到上限，结果可能不完整；请缩小筛选范围。', file=sys.stderr)
             new = 0
-            for row in iter_unseen_rows(rows, seen, time.monotonic() - 600):
+            for row in iter_unseen_rows(rows[:options.limit], seen, time.monotonic() - 600):
                 new += 1
                 count += 1
                 emit(json.dumps(render(args, row, descriptions), ensure_ascii=False), output)
-                if args.max_total and count >= args.max_total:
-                    print(f'已达到输出上限 {args.max_total} 条，停止监听。', file=sys.stderr)
+            if len(rows) > options.limit:
+                print('响应超过请求上限，停止监听。', file=sys.stderr)
+                return 2
+            if remaining:
+                remaining -= len(rows)
+                if remaining <= 0:
+                    print(f'已达到读取上限 {args.max_total} 条，去重后输出 {count} 条，停止监听。', file=sys.stderr)
                     return 0
             stamp = datetime.now().astimezone().strftime('%H:%M:%S')
             if new:

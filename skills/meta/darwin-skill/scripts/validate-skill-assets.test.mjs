@@ -149,3 +149,34 @@ for (const dirname of ['with space', '--json', '-h', '中文目录']) {
     assert.equal(report.summary.skills, 1);
   });
 }
+
+test('canonical rows retain their own skill and decision, with strict enforcement opt-in', t => {
+  const { root, skill } = fixture(t);
+  writeAssets(skill, fields, row.map((v, i) => ({ 2: 'sibling', 10: 'not-run' })[i] ?? v));
+  const expected = ['unexpected_result_skill', 'invalid_result_status'];
+  const soft = run(root);
+  assert.equal(soft.exit, 0);
+  assert.deepEqual(soft.warnings.map(w => w.code), expected);
+  const strict = run(root, '--strict-results');
+  assert.equal(strict.exit, 1);
+  assert.deepEqual(strict.errors.map(e => e.code), expected);
+  for (const status of ['baseline', 'keep', 'revert']) {
+    writeAssets(skill, fields, row.map((v, i) => i === 10 ? status : v));
+    assert.equal(run(root, '--strict-results').exit, 0);
+  }
+});
+
+test('duplicate prompt ids and malformed headers never echo their raw input', t => {
+  const { root, skill } = fixture(t);
+  const privateField = 'synthetic-do-not-echo';
+  const other = { ...prompt, id: privateField };
+  writeAssets(skill, [privateField]);
+  fs.writeFileSync(path.join(skill, 'test-prompts.json'), JSON.stringify([prompt, other, other]));
+  for (const args of [[], ['--json']]) {
+    const r = spawnSync(process.execPath, [validator, '--source-root', root, ...args], { encoding: 'utf8' });
+    assert.equal(r.status, 1);
+    assert.match(r.stdout, /duplicate_prompt_id/);
+    assert.match(r.stdout, /unsupported_results_header/);
+    assert.ok(!(r.stdout + r.stderr).includes(privateField));
+  }
+});

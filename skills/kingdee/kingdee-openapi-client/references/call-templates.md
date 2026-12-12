@@ -1,10 +1,6 @@
 # Java / Python 调用模板
 
-默认仅 Java 与 Python。所有地址/凭据用占位符。
-
-先按调用规模选择实现：一次请求只给本次调用，现有客户端局部修改沿用其 HTTP、JSON 和鉴权能力。只有持续调用确有缺口时才补令牌缓存或续取，不默认新建客户端、安装依赖或增加配置。
-
-模板不是目标版本兼容证明。使用前按 `SKILL.md` 和 `auth.md` 绑定当前目标版本、认证模式及该 API 的目标合同；已有依赖/声明或同版本官方证据可复用。补丁未知只影响依赖该补丁的部分，不自动把 7.0 目标改为 7.0.8/7.0.13 或 8.0，也不为每个请求重复询问已有授权。
+复用项目里的 HTTP、JSON 和鉴权入口。一次调用只写当前请求，持续调用才按[鉴权合同](auth.md)补齐缓存和续取。示例不证明目标版本或接口支持，字段和方法由选定接口决定。
 
 ## 通用规则
 | 规则 | 说明 |
@@ -58,6 +54,8 @@
 
 ## Java 单次调用示意
 
+下列两个示例约定基址保留已确认的网关前缀，可有一个结尾斜杠。路径从单个 `/` 开始，不再包含基址前缀。先按目标文档核对拼接后的完整地址和 HTTP 方法，拒绝未授权目标、重定向和路径，不能把注册路由直接当作对外地址。沿用项目已有超时与结果校验。
+
 下面的 `mapper`、`doPost` / `_do_post` 表示项目已有 JSON、HTTP 能力，按实际入口替换，不要求新增同名封装。令牌已按目标认证合同取得；金额用 `BigDecimal`，日期和报文结构按目标 API。
 
 ```java
@@ -66,7 +64,8 @@ Map<String,String> headers = new HashMap<>();
 headers.put("Content-Type", "application/json");
 headers.put("access_token", accessToken);         // 当前有效令牌；兼容头以目标证据替换
 String body = mapper.writeValueAsString(requestBody); // 已按选定 API 组装
-String resp = doPost(apiHost + urlFormat, body, headers);
+String base = apiHost.endsWith("/") ? apiHost.substring(0, apiHost.length() - 1) : apiHost;
+String resp = doPost(base + urlFormat, body, headers);
 ```
 
 ## Python 单次调用示意
@@ -79,9 +78,9 @@ headers = {
     "Content-Type": "application/json",
     "access_token": access_token,                # 当前有效令牌；兼容头以目标证据替换
 }
-resp = _do_post(f"{api_host}{url_format}", request_body, headers)
+resp = _do_post(api_host.rstrip("/") + url_format, request_body, headers)
 ```
 
 以上展示基础请求；适用前述防重合同时，再向请求头加入该操作的稳定 `Idempotency-Key`，不默认改动业务请求体或用户输入。
 
-`requestBody` / `request_body` 必须来自选定 API 合同：操作 API 的 POST 常见 `data` 包装，自定义 API 可自定义请求/响应结构。只在该 API 文档要求时包装；GET 等其他方法按其合同生成。这里是结构示例，不会自行发送请求或安装依赖。
+`requestBody` / `request_body` 必须来自选定 API 合同：操作 API 的 POST 常见 `data` 包装，自定义 API 可自定义请求/响应结构。只在该 API 文档要求时包装；GET 等其他方法按其合同生成。代码调用项目的 HTTP 方法，属于会发请求的示意片段。只出示例时不执行。收到响应先核 HTTP 与目标业务状态，再按目标结构取数。

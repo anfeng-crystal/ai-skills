@@ -1,66 +1,28 @@
 ---
 name: kingdee-observability
-description: "只读分析苍穹与星瀚日志、Trace、异常、慢 SQL 和性能问题。"
+description: "只读排查苍穹、星瀚及 ISCB 运行日志、Trace、异常、慢 SQL 和耗时。按指定来源分析文件、直连服务器或查询 Monitor。KCS 变更、业务库查询和代码修改另行处理。"
 ---
 
-# Kingdee Logs & Traces
-> Cross-platform Agent Skill: use UTF-8, host-neutral paths, and the current task's configured tools.
+# 苍穹与星瀚运行诊断
 
-## 触发与路由
+> Cross-platform Agent Skill: use UTF-8, host-neutral paths and the configured tools.
 
-- Use this skill for runtime logs, Trace reconstruction, slow SQL/N+1, exception, thread, or GC evidence.
-- Route Java source fixes to `kingdee-cosmic`, test execution to `kingdee-testing`, and ISC DSL or mapping changes to `kingdee-iscb-script`; diagnose ISC execution logs here.
-- For workflow stalls or Job backlog, read `references/workflow-job-backlog.md` on demand. Route database-record checks to `kingdee-sql-and-data` with their own exact read-only scope; a log-query plan does not authorize database access.
-- 字段值、分录行数、操作提示来源或方法输入输出难以从现有日志解释时，按需读 [实体运行监控](references/entity-runtime-monitor.md)。先分析已有证据；启用监听及业务重现分别需要任务范围覆盖，不属于只读日志查询。
+## 诊断路由与输入来源
 
-## 模式与契约
+| 来源 | 入口 |
+| --- | --- |
+| 已有文件 | 用 `scripts/analyze_logs.py` 离线分析，保留原件。查同一请求内重复或累计耗时较高的 SQL，加 [`--sql-breakdown`](references/evidence-model.md#sql-breakdown)。 |
+| 服务器或容器 | 按[直连步骤](references/server-container-logs.md)定位运行节点。只连到发布机或只查到 KCS 状态时，说明卡点，不改走 Monitor。 |
+| 指定 Monitor，或没有服务器入口且 Monitor 可用 | 用 [Monitor 查询与监听](references/monitor-cli.md)。平台 CLI 的 `logs` 也走 Monitor。 |
 
-| Mode | Source | Gate |
-| --- | --- | --- |
-| `offline` | User-provided JSON, JSONL, NDJSON, or text | Default; do not query a runtime |
-| `dev-query` | Named dev/test log or monitor target | Explicit target reference, bounded filters, read-only query |
-| `prod-readonly` | Named production log or monitor target | Explicit approval reference, bounded time/filter/result count, read-only query |
+## 在线查询流程与门禁
 
-An approved query plan authorizes every read inside its exact bounds; do not ask again per page or batch. Stop before expanding the target, time range, filters, record count, endpoint family, or credential source.
+在线按[查询合同](references/query-contract.md)限定环境、时间、筛选和总条数。`dev-query` 指明测试目标，`prod-readonly` 需生产只读授权。范围内连续查，凭据留在客户端。查业务库用 `kingdee-sql-and-data`，修改 Java 或 ISCB 映射用 `kingdee-cosmic` 或 `kingdee-iscb-script`。
 
-## 工作流
+## 诊断输出与证据缺口
 
-1. For `offline`, preserve the input and analyze it directly.
-2. 在线日志按 [查询合同](references/query-contract.md) 验证范围。已配置 Monitor 时，按 [Monitor 用法](references/monitor-cli.md) 运行本 Skill 的 `scripts/monitor-logs.py query` 或 `watch`，传环境、范围、时间与输出上限。已有连接器也可在同一授权下使用。业务库查询另按数据 Skill 的合同执行。
-3. Keep configured task credentials in the active client/process only. Never echo, save, cache, or copy credentials, cookies, tokens, browser state, or internal URLs into plans or reports.
-4. Analyze retrieved records with `scripts/analyze_logs.py`; never copy raw candidate scripts or disable TLS verification.
-5. Distinguish source facts, derived evidence, and diagnostic inference. Complete the requested diagnosis with the narrowest supported conclusion, its evidence and remaining gaps; do not claim root cause from a single correlated symptom or require every diagnostic category for every request.
+接口验收须核对目标环境的真实响应。日志、事件和监听分别记录时间窗、筛选、实收条数与截断情况。空结果只能说明该次查询未命中，无法验证记录字段或脱敏。离线样本不计入联机验收。平台 CLI 的 `logs` 和 Monitor 使用同一数据源，按同一 TraceId 和时间窗比对可验证转发。
 
-## Diagnose
+按同一请求核对服务、实例、版本和运行时取值。脱敏报告已证实的事实、推断及缺口。缺响应字段时，仅在授权内用同环境、同主键复测接口。只读查询不含启用监听或业务复现，业务测试交 `kingdee-testing`。
 
-- 本地与远端结果不同时，沿同一请求定位实际执行的服务、实例和版本，对照参数来源、发布范围、运行期读取值与缓存命中。配置表有值不能证明该实例已读到。只读诊断不刷新缓存，获准修复后按原路径复测。
-
-- Reconstruct trace roots and parent/child spans when IDs exist; mark missing parents and cycles.
-- Separate explicit exceptions from error-level messages.
-- Report slow SQL with duration and normalized signature; never emit literal values or bind parameters.
-- Detect possible N+1 only when the same normalized SQL signature repeats within one trace above the configured threshold.
-- Report thread blocking/rejection and GC pause/allocation evidence separately.
-- Correlate timestamps and services, then state the narrowest supported hypothesis and missing evidence.
-- 日志实际出现 BuildTree、RPC 或缓存指标时，读 [组件耗时与证据回指](references/component-timing-evidence.md)，核对原始字段、单位、采集范围和父子包含关系；不以汇总值或 span 之和替代请求耗时。
-
-Read `references/evidence-model.md` when interpreting fields, thresholds, trace topology, or confidence.
-
-## Use deterministic helpers
-
-- `scripts/redact.py`: recursively redact a JSON artifact or import its redaction functions.
-- `scripts/validate_query_plan.py`: validate `dev-query` or `prod-readonly` scope without network access.
-- `scripts/analyze_logs.py`: parse, redact, classify, and emit deterministic JSON evidence.
-
-All scripts use UTF-8, `pathlib`, and explicit input/output paths; paths may contain spaces and use Windows or POSIX separators. If `--output` is omitted, print JSON to stdout. Never delete or overwrite the input.
-
-## 门禁与失败
-
-- 配置和授权会话由当前项目或外置私有目录提供。需要全程内存会话时传 `--no-session`。
-- Do not query production without an explicit `prod-readonly` contract and approval reference.
-- Do not emit tenant, account, person, email, phone, IP, internal host, database connection, SQL literal, or SQL parameter values.
-- Do not turn read authorization into write, configuration, restart, deployment, DMP, database, or source-clone authorization.
-- Treat truncated, reordered, timezone-ambiguous, or cross-trace evidence as incomplete.
-
-## 输出
-
-使用简体中文，先给证据支持的诊断，再按任务相关项报告模式与查询契约、分类证据、Trace 拓扑、脱敏情况、置信度、缺失证据及下一步只读检查；不要求每次诊断覆盖所有类别。明确已完成的分析或查询、未验证项与推断边界。
+按问题查[组件耗时](references/component-timing-evidence.md)、[工作流和 Job 积压](references/workflow-job-backlog.md)或[实体字段与分录变化](references/entity-runtime-monitor.md)。

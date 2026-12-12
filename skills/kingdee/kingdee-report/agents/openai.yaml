@@ -1,6 +1,6 @@
 interface:
   display_name: "Kingdee Reports & DataSet"
-  short_description: "开发苍穹报表取数、Algo/DataSet 流水线，核对报表与接口结果"
+  short_description: "开发苍穹报表取数、树表联动、列穿透与 Algo/DataSet 计算，优化查询并核对导出"
   default_prompt: "使用 $kingdee-report 核实报表口径与动态列，再用同环境导出核对接口结果。"
 
 policy:

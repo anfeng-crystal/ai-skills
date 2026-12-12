@@ -2,10 +2,10 @@
 
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 
 const TYPE_RULES = [
 	["修复", /修复|排查|解决.{0,8}(?:错误|异常|故障|问题)|报错|故障|回归|崩溃|卡顿|不生效|\b(?:fix|debug|bug|error|failure|crash|regression)\b/iu],
@@ -21,7 +21,7 @@ const TYPE_RULES = [
 export function isSubstantive(prompt) {
 	const text = String(prompt ?? "").normalize("NFKC").trim();
 	if (!text || /^(?:你好|您好|嗨|hi|hello|hey|谢谢|好的|收到|ok|okay)[!！,.，。\s]*$/iu.test(text)) return false;
-	if (/^\/(?:help|resume|clear|config|hooks|status|model|permissions)\b/iu.test(text)) return false;
+	if (/^\/(?:help|resume|clear|config|hooks|status|model|permissions|name|rename)\b/iu.test(text)) return false;
 	if (/^(?:\[(?:image|file|attachment)[^\]]*\]\s*)+$/iu.test(text)) return false;
 	return [...text].length >= 4;
 }
@@ -58,6 +58,7 @@ function compactTopic(prompt, type) {
 }
 
 export function shanghaiDate(value) {
+	if (value == null || value === "" || !Number.isFinite(new Date(value).getTime())) return null;
 	const parts = new Intl.DateTimeFormat("en-US", {
 		timeZone: "Asia/Shanghai",
 		month: "2-digit",
@@ -66,12 +67,28 @@ export function shanghaiDate(value) {
 	return `${parts.find((part) => part.type === "month").value}${parts.find((part) => part.type === "day").value}`;
 }
 
-export function buildTitle(prompt, createdAt = new Date()) {
+export function normalizeTopic(rawTopic, type) {
+	const topic = String(rawTopic ?? "").normalize("NFKC")
+		.replace(/[“”"'`<>]/gu, "")
+		.replace(/\s+/gu, " ")
+		.trim()
+		.replace(/[,。.!?;:]+$/u, "").trim();
+	if ([...topic].length < 2 || topic === type || /[|\p{Extended_Pictographic}]/u.test(topic)) return null;
+	if (/^(?:帮我处理|分析一下|一个问题|项目任务|相关内容|功能需求|问题讨论)$/u.test(topic)) return null;
+	return topic;
+}
+
+export function buildTitle(prompt, createdAt) {
 	if (!isSubstantive(prompt)) return null;
-	const type = classify(prompt);
+	const date = shanghaiDate(createdAt);
+	if (!date) return null;
+	// Ignore attachment filenames and prefer an explicit final action over preparatory research.
+	const request = String(prompt).normalize("NFKC").replace(/\[(?:image|file|attachment)[^\]]*\]/giu, " ").trim();
+	const goal = request.match(/(?:调研|研究|分析|对比).{0,40}?(?:后|再|然后|并|最终)\s*((?:实现|新增|接入|修复|优化|部署|发布).+)/u)?.[1] ?? request;
+	const type = classify(goal);
 	if (!type) return null;
-	const topic = compactTopic(prompt, type);
-	return topic ? `${shanghaiDate(createdAt)} | ${type} | ${topic}` : null;
+	const topic = normalizeTopic(compactTopic(goal, type), type);
+	return topic ? `${date} | ${type} | ${topic}` : null;
 }
 
 function stateFile(sessionId) {
@@ -98,11 +115,21 @@ export function handleClaudeHook(input, now = new Date()) {
 	}
 
 	if (input.hook_event_name !== "UserPromptSubmit" || !existsSync(file)) return {};
-	const state = JSON.parse(readFileSync(file, "utf8"));
-	const title = buildTitle(input.prompt, state.createdAt);
-	if (!title) return {};
-	rmSync(file);
-	return { hookSpecificOutput: { hookEventName: "UserPromptSubmit", sessionTitle: title } };
+	// A user can name the session after startup. Consume eligibility without overwriting it.
+	if (input.session_title) {
+		rmSync(file, { force: true });
+		return {};
+	}
+	try {
+		const state = JSON.parse(readFileSync(file, "utf8"));
+		const title = buildTitle(input.prompt, state.createdAt);
+		if (!title) return {};
+		// Only the submitter which consumes the marker may emit a title.
+		rmSync(file);
+		return { hookSpecificOutput: { hookEventName: "UserPromptSubmit", sessionTitle: title } };
+	} catch {
+		return {};
+	}
 }
 
 async function main() {
@@ -119,9 +146,18 @@ async function main() {
 	process.stdout.write(JSON.stringify(handleClaudeHook(input)));
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+export function isEntryPoint(meta) {
+	if (meta.main !== undefined) return meta.main;
+	// Older Node versions resolve ESM links but keep the installed link in argv.
+	if (!process.argv[1]) return false;
+	try { return realpathSync(process.argv[1]) === realpathSync(fileURLToPath(meta.url)); }
+	catch { return false; }
+}
+
+if (isEntryPoint(import.meta)) {
 	main().catch((error) => {
-		console.error(error instanceof Error ? error.message : String(error));
-		process.exitCode = 1;
+		if (process.argv.includes("--self-test")) throw error;
+		// A hook is optional. Never include prompt bytes or local state in its error output.
+		process.stdout.write("{}");
 	});
 }

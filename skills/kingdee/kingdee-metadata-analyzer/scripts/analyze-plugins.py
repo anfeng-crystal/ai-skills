@@ -1,21 +1,6 @@
-"""
-苍穹元数据插件分析脚本
+"""采集实体及页面的插件绑定和源码证据，生成 inventory.json 和 sources/。"""
 
-功能：给定实体标识，自动遍历实体元数据和页面元数据，提取所有绑定的插件，
-     查找插件源码（优先工作区源文件，其次从 JAR 反编译），输出结构化分析报告。
-
-用法：
-  python analyze_plugins.py <entityNumber>              # 分析指定实体的所有插件
-  python analyze_plugins.py <entityNumber> --output DIR  # 指定报告输出目录
-  python analyze_plugins.py <entityNumber> --allow-git-output  # 显式允许写入 Git 工作树
-
-输出：
-  - 控制台摘要
-  - inventory.json + sources/*，默认位于本机缓存目录
-
-依赖：pip install psycopg2-binary
-"""
-
+import argparse
 import os
 import sys
 import json
@@ -28,7 +13,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 from datetime import datetime
 
-from db_connection import MetadataDbConnectionError, connect_with_retry
+from db_connection import MetadataDbConnectionError, connect_with_retry, require_driver, run_cli
 
 # ── 常量 ─────────────────────────────────────────────────────────────────
 SCRIPT_DIR = Path(__file__).parent
@@ -57,7 +42,7 @@ BUILTIN_EDIT_ORDER = ["save(暂存)", "submit(提交)", "audit(审核)", "unaudi
 
 # ── 配置加载 ─────────────────────────────────────────────────────────────
 def load_config():
-    if not CONFIG_FILE.exists():
+    if not CONFIG_FILE.is_file():
         print(f"[ERROR] 配置文件不存在: {CONFIG_FILE}")
         sys.exit(1)
     with open(CONFIG_FILE, "r", encoding="utf-8") as f:
@@ -142,15 +127,11 @@ def _resolve_output_dir(cfg, output_override, allow_git_output):
 
 
 def get_conn(cfg):
-    try:
-        import psycopg2
-    except ImportError:
-        print("[ERROR] 缺少依赖，请执行：pip install psycopg2-binary")
-        sys.exit(1)
     db = cfg["database"]
     if not db.get("enabled", False):
-        print("[ERROR] 数据库未启用，请在 config.json 中设置 database.enabled=true")
+        print("[ERROR] config.json 中 database.enabled 未启用")
         sys.exit(1)
+    psycopg2 = require_driver()
     try:
         return connect_with_retry(
             psycopg2.connect,
@@ -577,26 +558,16 @@ def save_inventory(entity_info, plugins_with_source, output_dir):
 
 # ── 主入口 ───────────────────────────────────────────────────────────────
 def main():
+    parser = argparse.ArgumentParser(prog=Path(__file__).name, description=__doc__, allow_abbrev=False)
+    parser.add_argument("entityNumber", help="实体标识")
+    parser.add_argument("--output", metavar="DIR", help="报告输出目录")
+    parser.add_argument("--allow-git-output", action="store_true", help="允许把报告写入 Git 工作树")
+    args = parser.parse_args(sys.argv[1:] or ["--help"])
+
     cfg = load_config()
-    args = sys.argv[1:]
-
-    if not args or args[0] in ("-h", "--help"):
-        print(__doc__)
-        sys.exit(0)
-
-    allow_git_output = _truthy_env(ALLOW_GIT_OUTPUT_ENV)
-    if "--allow-git-output" in args:
-        allow_git_output = True
-        args = [arg for arg in args if arg != "--allow-git-output"]
-
-    entity_number = args[0]
-
-    output_override = None
-    if "--output" in args:
-        idx = args.index("--output")
-        if idx + 1 < len(args):
-            output_override = args[idx + 1]
-    output_dir, output_warnings = _resolve_output_dir(cfg, output_override, allow_git_output)
+    entity_number = args.entityNumber
+    allow_git_output = args.allow_git_output or _truthy_env(ALLOW_GIT_OUTPUT_ENV)
+    output_dir, output_warnings = _resolve_output_dir(cfg, args.output, allow_git_output)
     for warning in output_warnings:
         print(f"[WARNING] {warning}")
 
@@ -650,4 +621,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(run_cli(main))

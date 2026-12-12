@@ -1,48 +1,33 @@
-# 报表核心心智模型
-
-以下平台类与调用链用于解释报表结构；生成或修改代码前按 `../SKILL.md` 核对目标版本与本次具体 API，不用未标版本的概览替代目标依赖证据。
+# 报表入口与计算约定
 
 ## 1. 表格、树节点与界面交互
 
-| 职责 | 插件候选 | 查询结果合同 |
-|---|---|---|
-| 表格取数 | `AbstractReportListDataPlugin` | `query(ReportQueryParam, Object) → DataSet` |
-| 树节点查询 | `AbstractReportTreeDataPlugin` | `query(ReportQueryParam, String) → List<TreeNode>` |
-| 报表界面交互 | `AbstractReportFormPlugin` | 核对对应界面事件，不替代前两类取数入口 |
+| 需求 | 入口与返回值 |
+| --- | --- |
+| 表格取数、动态列 | [AbstractReportListDataPlugin](../../kingdee-cosmic/references/base/plugin/plugin-report-data.md) 的 `query(ReportQueryParam, Object)` 返回 `DataSet`，列定义另查 `getColumns` |
+| 左树节点 | `AbstractReportTreeDataPlugin.query(ReportQueryParam, String)` 返回 `List<TreeNode>` |
+| 选择条件、表头、列事件、导出 | [AbstractReportFormPlugin](../../kingdee-cosmic/references/base/plugin/plugin-report-form.md) 的相应事件 |
 
-树查询签名来自随包 Cosmic V8.0.1 SDK 索引候选；通过 `kingdee-sdk-helper` 查询可定位声明，仍须用目标依赖确认基类、签名与挂载。树查询节点参数、表格查询选中对象及其过滤映射分别核对，不凭概览假设首次参数、展开顺序或旧版本兼容性。
+表格与树的签名已核对本地 7.0 依赖。节点参数、右表选中对象、首查时机和挂载按目标版本确认。构建左树时保留既有右表，右表过滤问题从选中对象的传递查起。普通单据树形列表用 `kingdee-cosmic`。
 
-只要求构建左树时，不改已存在的右表查询；只排查点树后右表过滤时，检查选中对象到过滤条件的传递，不默认重建树。普通单据树形列表仍走 `kingdee-cosmic` 的列表路线。
-
-表格取数再按实际需要组织：解析 `FilterInfo` → 构建 `QFilter[]` → 查询 DataSet → JOIN/UNION → `groupBy().sum().finish()` → `addField()` 计算列 → 返回最终 DataSet。只构造节点集合时，不新增未使用的 DataSet、金额计算或聚合辅助逻辑；以下数据访问、金额与 DataSet 规则按实际涉及的代码适用。
+表头菜单和查询区过滤容器各有事件。先核对用户实际操作的控件及筛选方案，已确认正常的条件保留原行为。穿透沿用原生列超链接和现有监听，按点击行的实际业务主键打开目标详情，核对无效行和重复注册。
 
 ## 2. 三层数据访问(报表只读)
-| 层级 | Helper | 用途 |
-|---|---|---|
-| 只读主力 | `QueryServiceHelper.queryDataSet()` | 返回 DataSet,支持 Algo 链式;约 90% 查询 |
-| 只读小型 | `QueryServiceHelper.query()` | 返回 `DynamicObjectCollection`,辅助查找(期间/组织) |
-| 缓存 | `BusinessDataServiceHelper.loadSingleFromCache()` | 只读基础资料缓存 |
 
-铁律:报表禁用 `SaveServiceHelper` / `OperationServiceHelper`,不写库。
+表格取数用 `QueryServiceHelper.queryDataSet`，小型辅助集合可用 `query`，按缓存合同选 `BusinessDataServiceHelper.loadSingleFromCache`。按[实体查询与平台例外](../../kingdee-cosmic/references/query-dataset.md)核对字段、范围及授权。报表链不执行保存、操作服务或底层写入。
 
 ## 3. 无状态设计
-实例字段会导致多用户并发串数据。所有数据用局部变量 + 方法参数传递;唯一例外 `private static final` 常量。
 
-```java
-// ❌ private Object lastOrgId; private Map<String,DataSet> cache;
-// ✓ Object orgId = parseOrgId(param.getFilter()); DataSet ds = getMainDs(orgId, periodId);
-```
+筛选、权限范围、缓存和中间结果随本次请求传递。实例和静态字段不保存用户数据。`static final` 修饰的可变容器也会共享内容。
 
 ## 4. BigDecimal 财务计算
-- 禁 `double`/`float` 运算。
-- 运算 `.add()/.subtract()/.multiply()/.divide(scale, RoundingMode)`。
-- 比较永远用 `.compareTo()`,禁 `==` / `.equals()`。
-- 空值统一辅助方法返回 `BigDecimal.ZERO`。
+
+金额使用 `BigDecimal`，按约定精度和舍入方式做除法，用 `compareTo` 判断数值大小或等价。区分原始空值、未匹配、真实零和格式化展示。仅在业务公式要求时把该项按零计算，保留原列和导出语义。非法值不能静默改成零。
 
 ## 5. DataSet 单次消费
-- DataSet 单次消费:遍历后即被消费。需遍历后再复用时先 `.copy()`(遍历副本,原 DataSet 仍可返回)。
-- `Row` 是行访问器，不能把迭代所得的 `Row` 引用缓存成结果列表；需要保留时复制本次所需字段值。`count`、`cache` 等 Action 会消费并关闭相应 DataSet，返回给报表引擎的结果不能提前消费；分清输入、派生结果与最终返回值的资源所有权。
-- AlgoKey 必须唯一:同插件多查询用 `this.getClass().getName() + "_suffix"` 区分。
-- 表达式里 NULL 比较用 `IS NULL`,禁 `= null`。
 
-本节 `Row`/Action 语义来自 [Algo简介](https://dev.kingdee.com/open/detail/sdk/2377816588901431296)（Cosmic V8.0.1，更新于 2026-06-16，2026-09-26 已读正文）。该页区分单 Java 进程 Algo 与分布式 AlgoX；不要据支持 MapReduce 就把 Algo 当成分布式执行。目标版本仍按入口核验，此页不替代逐个重载和报表引擎资源交接的目标合同。
+- 每个数据源使用独立查询标识。表达式判空用 `IS NULL`。按[实际粒度](architecture-patterns.md)选择聚合与关联顺序。
+- 迭代及 `count`、`cache` 等操作会消费数据。后续仍要使用时提前 `copy()`，保存所需字段值，避免缓存可复用的 `Row` 引用。
+- 异常或提前退出时释放自己持有的输入、副本与派生结果。返回给引擎的 DataSet 及其依赖上下文保持可读，见[资源边界](../../kingdee-cosmic/references/base/sdk/sdk-algo.md#资源与使用边界)。
+
+行访问器和消费行为参考 [Algo简介](https://dev.kingdee.com/open/detail/sdk/2377816588901431296)（Cosmic V8.0.1，更新于 2026-06-16，2026-09-26 已读正文）。该页区分单 Java 进程 Algo 与分布式 AlgoX。目标重载和资源交接按实际依赖核验。

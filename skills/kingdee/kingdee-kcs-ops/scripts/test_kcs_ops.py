@@ -129,8 +129,16 @@ class KcsOpsTests(OfflineKcsCase):
         self.assertEqual(2, code)
         self.assertEqual(0, self.opener.get_count)
 
-    def test_non_loopback_plain_http_is_rejected(self):
-        self.write_draft("http://example.invalid")
+    def test_configured_http_origin_is_preserved_without_request(self):
+        origin = "http://kcs.example.invalid:9000"
+        self.write_draft(origin)
+        self.finalize()
+        plan = json.loads(self.plan_path.read_text(encoding="utf-8"))
+        self.assertEqual(origin, plan["target"]["base_url"])
+        self.assertFalse(self.opener.requests)
+
+    def test_non_http_scheme_is_rejected(self):
+        self.write_draft("ftp://kcs.example.invalid")
         code, _, _ = self.run_cli(
             [
                 "plan",

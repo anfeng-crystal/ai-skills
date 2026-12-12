@@ -7,7 +7,7 @@ import re
 from contextlib import contextmanager
 from pathlib import Path
 
-from db_connection import connect_with_retry
+from db_connection import connect_with_retry, require_driver
 
 
 class RoutingError(RuntimeError):
@@ -237,6 +237,7 @@ def resolve(config_path, environment, entities, datacenter=None, login_config=No
         raise RoutingError("credential_unavailable")
     center, source, config_match = configured_center(analyzer.project_root(config, path), environment, datacenter, login_config)
     reader = Reader(database, password, timeout)
+    require_driver()
     from psycopg2 import sql
     with reader.connect(database["dbname"]) as cursor:
         entity_table = sql.Identifier(clean(database.get("schema")) or "public", "t_meta_entitydesign")

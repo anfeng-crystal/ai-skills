@@ -8,7 +8,7 @@ const IGNORED_DIRS = new Set([
 ]);
 const TEXT_EXTENSIONS = new Set([
   ".md", ".txt", ".json", ".yaml", ".yml", ".toml", ".ini", ".sh", ".bash", ".zsh",
-  ".py", ".js", ".mjs", ".cjs", ".ts", ".tsx", ".bat", ".ps1",
+  ".py", ".js", ".mjs", ".cjs", ".ts", ".tsx", ".bat", ".cmd", ".ps1",
 ]);
 export const BINARY_EXTENSIONS = new Set([
   ".jar", ".db", ".sqlite", ".class", ".pyc", ".zip", ".exe", ".dll", ".so", ".dylib",
@@ -97,7 +97,7 @@ export async function readScanText(filePath) {
     if (stat.isSymbolicLink()) return { reason: "symbolic_link_not_followed" };
     if (!stat.isFile()) return { reason: "non_regular_file" };
     if (stat.size > MAX_SCAN_BYTES) return { reason: "file_exceeds_256_kib" };
-    if (!TEXT_EXTENSIONS.has(path.extname(filePath).toLowerCase())) {
+    if (!TEXT_EXTENSIONS.has(path.extname(filePath).toLowerCase()) && path.basename(filePath).toUpperCase() !== "LICENSE") {
       return { reason: "unsupported_file_type" };
     }
     const bytes = await fs.readFile(filePath);

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import operator
 import re
 from typing import Any
@@ -32,9 +33,20 @@ SECRET_KEY_PARTS = {
     "xsrftoken",
 }
 
+def json_equal(left: Any, right: Any) -> bool:
+    # JSON booleans must not pass numeric KCS errcode or replica checks.
+    if isinstance(left, bool) or isinstance(right, bool):
+        return left is right
+    if isinstance(left, list) and isinstance(right, list):
+        return len(left) == len(right) and all(json_equal(a, b) for a, b in zip(left, right))
+    if isinstance(left, dict) and isinstance(right, dict):
+        return left.keys() == right.keys() and all(json_equal(left[k], right[k]) for k in left)
+    return left == right
+
+
 RELATION_OPERATORS = {
-    "==": operator.eq,
-    "!=": operator.ne,
+    "==": json_equal,
+    "!=": lambda left, right: not json_equal(left, right),
     ">": operator.gt,
     ">=": operator.ge,
     "<": operator.lt,
@@ -62,6 +74,18 @@ def json_path_get(value: Any, path: str) -> Any:
 
 
 
+def ordered_value(path: str, value: Any) -> Any:
+    # KCS can encode desired_count as a decimal string beside an integer run_count.
+    if isinstance(value, str) and re.fullmatch(r"data\.[0-9]+\.(?:run_count|desired_count)", path):
+        if re.fullmatch(r"[0-9]+", value):
+            try:
+                return int(value)
+            except ValueError:
+                pass
+        fail(f"invalid KCS replica count at {path}")
+    return value
+
+
 def check_expect(action: dict[str, Any], status: int, parsed: Any) -> None:
     expect = action["expect"]
     if status not in expect["http_status"]:
@@ -70,7 +94,7 @@ def check_expect(action: dict[str, Any], status: int, parsed: Any) -> None:
     if needs_json and parsed is None:
         fail(f"action {action['id']} expected JSON but response was not JSON")
     for path, expected in expect.get("json_equals", {}).items():
-        if json_path_get(parsed, path) != expected:
+        if not json_equal(json_path_get(parsed, path), expected):
             fail(f"action {action['id']} failed JSON equality check at {path}")
     for relation in expect.get("json_relations", []):
         left = json_path_get(parsed, relation["left"])
@@ -79,10 +103,16 @@ def check_expect(action: dict[str, Any], status: int, parsed: Any) -> None:
             if "right_path" in relation
             else relation["right"]
         )
-        try:
-            passed = RELATION_OPERATORS[relation["op"]](left, right)
-        except TypeError:
-            passed = False
+        op = relation["op"]
+        if op not in {"==", "!="}:
+            left = ordered_value(relation["left"], left)
+            right = ordered_value(relation.get("right_path", relation["left"]), right)
+        comparable = (
+            op in {"==", "!="}
+            or (type(left) in (float, int) and type(right) in (float, int))
+            or (isinstance(left, str) and isinstance(right, str))
+        )
+        passed = comparable and RELATION_OPERATORS[op](left, right)
         if not passed:
             fail(
                 f"action {action['id']} failed JSON relation "
@@ -143,13 +173,16 @@ def sanitize(value: Any, runtime_credentials: tuple[str, ...] = ()) -> Any:
 
 def parse_response(body: bytes, content_type: str) -> Any | None:
     stripped = body.lstrip()
-    if "json" not in content_type.lower() and not stripped.startswith((b"{", b"[")):
+    declared_json = "json" in content_type.lower()
+    if not body or (not declared_json and not stripped.startswith((b"{", b"["))):
         return None
     try:
         parsed = json.loads(body.decode("utf-8"))
     except RecursionError:
         fail("response JSON exceeds parser nesting capacity")
     except (UnicodeError, json.JSONDecodeError):
+        if declared_json:
+            fail("invalid JSON response")
         return None
     except ValueError:
         # For example, Python's bounded integer conversion; never expose the
@@ -168,6 +201,8 @@ def check_response_depth(value: Any) -> None:
         except StopIteration:
             stack.pop()
             continue
+        if isinstance(item, float) and not math.isfinite(item):
+            fail("response JSON contains a non-finite number")
         if isinstance(item, (dict, list)):
             if len(stack) > MAX_RESPONSE_DEPTH:
                 fail(f"response JSON exceeds {MAX_RESPONSE_DEPTH} container levels")

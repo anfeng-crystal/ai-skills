@@ -23,6 +23,56 @@ customEvent(e) {
 }
 ```
 
+### 异步联动
+
+只读预览跟随一个输入字段更新时，要区分本次挂载和本次请求。用户从 A 改到 B 再改回 A 时，只比较字段值会接受第一次 A 的迟到响应。清空字段也要让旧请求失效。按行联动时，按稳定行标识分别记录请求，删除行时作废，不用可能重排的行号。
+
+下例假定目标支持 `fetchData`、`onValueChange` 和实例上的 `export var`，平台随页面销毁字段订阅。已有监听时将逻辑放到原回调里。手工订阅需按目标接口解除。`query_code` 是普通字段，`getPreview` 按示例契约返回 `{text: string}`。`renderPreview(page, state)` 由项目提供，仅更新预览和提示，不改输入、基础资料或锁定状态。
+
+```javascript
+export var previewSession = null;
+
+function didMount() {
+  if (this.previewSession) return;
+  const session = {};
+  this.previewSession = session;
+
+  this.$('query_code').onValueChange(({ newValue }) => {
+    if (this.previewSession !== session) return;
+    const ticket = {};
+    session.current = ticket;
+    const show = state => {
+      if (this.previewSession === session && session.current === ticket) {
+        renderPreview(this, state);
+      }
+    };
+    if (newValue == null || newValue === '') {
+      show({ status: 'empty' });
+      return;
+    }
+    show({ status: 'loading' });
+    let request;
+    try {
+      request = this.fetchData('getPreview', { code: newValue });
+    } catch (error) {
+      show({ status: 'error' });
+      return;
+    }
+    return request.then(
+      result => show(result && typeof result.text === 'string'
+        ? { status: 'ready', text: result.text } : { status: 'error' }),
+      () => show({ status: 'error' })
+    );
+  });
+}
+
+function willUnmount() {
+  this.previewSession = null;
+}
+```
+
+丢弃过期响应不会取消服务端操作。保存、提交等写操作保留已有防重、权限和结果回读流程，不能靠忽略回调推定成功或允许重试。
+
 ### 自定义控件通信
 - 页面脚本 → 控件:`this.$('ctrlId').invoke('method', { data })`,控件内 `handleDirective(props, method, arg)` 接收。
 - 控件 → 页面脚本:页面 `this.$('ctrlId').onCustomMsgEvent((data)=>{ /* {type,args} */ })`;控件 `this.model.triggerCustomMsgEvent('type', {...})`。

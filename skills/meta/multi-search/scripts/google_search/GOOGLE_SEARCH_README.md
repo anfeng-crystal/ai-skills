@@ -2,7 +2,7 @@
 
 使用 Google Custom Search API 进行网络搜索。
 
-> **注意**：图片搜索功能由独立的 [union-image-search](../union_image_search/UNION_IMAGE_SEARCH_README.md) 模块提供，支持 17 个图片平台的批量搜索和下载。
+> **注意**：图片搜索功能由独立的 [union-image-search](../union_image_search/UNION_IMAGE_SEARCH_README.md) 模块提供，支持多平台图片搜索和下载。
 
 ## 功能特性
 

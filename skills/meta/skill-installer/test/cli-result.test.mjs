@@ -283,3 +283,138 @@ fs.symlink = async () => { throw Object.assign(new Error("offline fixture symlin
   assert.equal(retry.status, 0, retry.stderr);
   assert.equal(await fs.realpath(f.target), await fs.realpath(f.source));
 });
+
+test("explicit hosts report final counts and repeated aliases only change a link once", async t => {
+  const f = await fixture(t);
+  const root = path.join(f.home, ".trae", "skills");
+  await fs.mkdir(root, { recursive: true });
+  for (const [mode, state] of [["--dry-run", "planned"], ["--apply", "applied"], ["--dry-run", "already_linked"]]) {
+    const result = run(f, ["--skill", "demo,core/demo", "--tool", "trae,trae-ide", mode]);
+    assert.equal(result.status, 0, result.stderr);
+    const report = JSON.parse(result.stdout);
+    assert.deepEqual(report.records.map(r => [r.tool, r.status]), [["trae", state]]);
+    assert.deepEqual(report.summary.byStatus, { [state]: 1 });
+    assert.equal(report.summary.wouldChange, state === "planned" ? 1 : 0);
+  }
+  assert.equal(await fs.realpath(path.join(root, "demo")), await fs.realpath(f.source));
+  assert.deepEqual(await fs.readdir(f.targetRoot), []);
+});
+
+test("explicit host apply and remove summarize the resulting records", async t => {
+  const f = await fixture(t);
+  for (const [args, state] of [[[], "applied"], [["remove"], "removed"]]) {
+    const result = run(f, [...args, "demo", "--tool", "codex", "--apply"]);
+    assert.equal(result.status, 0, result.stderr);
+    const report = JSON.parse(result.stdout);
+    assert.deepEqual(report.summary.byStatus, { [state]: 1 });
+    assert.equal(report.summary.wouldChange, 0);
+    assert.equal(report.records[0].status, state);
+  }
+  await assert.rejects(fs.lstat(f.target), { code: "ENOENT" });
+  assert.equal(await fs.readFile(path.join(f.source, "SKILL.md"), "utf8"), skillText);
+});
+
+test("install and verification use only the selected configured host paths", async t => {
+  const f = await fixture(t);
+  const custom = path.join(f.base, "local skills");
+  const config = path.join(f.base, "config", "skill-installer");
+  const hermesConfigPath = path.join(f.base, "chosen hermes.yaml");
+  const input = path.join(f.base, "input");
+  for (const dir of [custom, config, input]) await fs.mkdir(dir, { recursive: true });
+  await fs.writeFile(path.join(input, "SKILL.md"), skillText.replace("demo", "added"));
+  await fs.writeFile(hermesConfigPath, "skills:\n  external_dirs:\n    - " + f.sourceRoot + "\n");
+  await fs.writeFile(path.join(config, "config.json"), JSON.stringify({
+    targetDirs: { codex: custom, claude: "UNSELECTED" }, hermesConfigPath, extra: "UNRELATED",
+  }));
+  const args = ["install", input, "--category", "core", "--tool", "codex,hermes"];
+  const preview = run(f, [...args, "--dry-run"]);
+  assert.equal(preview.status, 0, preview.stderr);
+  assert.doesNotMatch(preview.stdout, /UNSELECTED|UNRELATED/);
+  assert.deepEqual(await fs.readdir(custom), []);
+  const result = run(f, [...args, "--apply"]);
+  assert.equal(result.status, 0, result.stderr);
+  assert.doesNotMatch(result.stdout, /UNSELECTED|UNRELATED/);
+  const report = JSON.parse(result.stdout);
+  assert.deepEqual(report.syncVerification.records.map(r => [r.tool, r.status]), [
+    ["codex", "already_linked"], ["hermes", "managed_via_external_dir"],
+  ]);
+  assert.equal(await fs.realpath(path.join(custom, "added")), await fs.realpath(path.join(f.sourceRoot, "core/added")));
+  assert.deepEqual(await fs.readdir(f.targetRoot), []);
+});
+
+test("purge uses the same classified source as its short-name preview", async t => {
+  const f = await fixture(t);
+  await fs.symlink(f.source, f.target, linkTypeForPlatform());
+  const args = ["remove", "demo", "--tool", "codex", "--purge"];
+  const preview = run(f, [...args, "--dry-run"]);
+  assert.equal(preview.status, 0, preview.stderr);
+  assert.equal(JSON.parse(preview.stdout).records[0].sourcePath, f.source);
+  assert.equal(await fs.realpath(f.target), await fs.realpath(f.source));
+  const result = run(f, [...args, "--apply"]);
+  assert.equal(result.status, 0, result.stderr);
+  for (const file of [f.target, f.source]) await assert.rejects(fs.lstat(file), { code: "ENOENT" });
+});
+
+for (const [target, status] of [["notes", "missing_skill"], ["demo", "source_name_collision"]]) {
+  test(`purge blocks a non-unique or unrecognized source before unlinking (${target})`, async t => {
+    const f = await fixture(t);
+    const extra = path.join(f.sourceRoot, target === "demo" ? "meta/demo" : "notes");
+    await fs.mkdir(extra, { recursive: true });
+    await fs.writeFile(path.join(extra, target === "demo" ? "SKILL.md" : "keep.txt"), "keep");
+    await fs.symlink(f.source, f.target, linkTypeForPlatform());
+    for (const mode of ["--dry-run", "--apply"]) {
+      const result = run(f, ["remove", target, "--tool", "codex", "--purge", mode]);
+      assert.equal(result.status, 2, result.stderr);
+      const report = JSON.parse(result.stdout);
+      assert.equal(report.records[0].status, status);
+      assert.equal(report.applied, false);
+      assert.equal(await fs.realpath(f.target), await fs.realpath(f.source));
+      assert.equal((await fs.readdir(extra)).length, 1);
+    }
+  });
+}
+
+test("remove preserves a file substituted for the managed link after planning", async t => {
+  const { buildRemovePlan, applyRemovePlan } = await import("../src/sync-links.mjs");
+  const f = await fixture(t);
+  await fs.symlink(f.source, f.target, linkTypeForPlatform());
+  const plan = await buildRemovePlan({ sourceRoot: f.sourceRoot, home: f.home, tools: ["codex"], skills: ["demo"] });
+  assert.equal(plan.records[0].action, "remove_link");
+  await fs.unlink(f.target);
+  await fs.writeFile(f.target, "keep");
+  await assert.rejects(applyRemovePlan(plan.records));
+  assert.equal(await fs.readFile(f.target, "utf8"), "keep");
+});
+
+test("PowerShell README commands use the packaged CLI and implement preview, apply and verification", async t => {
+  const f = await fixture(t);
+  const pkg = path.dirname(path.dirname(cli));
+  const text = await fs.readFile(path.join(pkg, "README.md"), "utf8");
+  const commands = text.split(/\r?\n/).filter(line => line.startsWith("node ") && line.includes("--tool qoder"));
+  assert.equal(commands.length, 2);
+  const hosts = ["qoder", "workbuddy", "trae"];
+  for (const name of hosts) await fs.mkdir(path.join(f.home, "." + name, "skills"), { recursive: true });
+  // Interpret just these two PowerShell variables. Never evaluate shell code from Markdown.
+  const variables = new Map([['"$env:USERPROFILE"', f.home], ['"$env:AI_SKILLS_HOME"', f.sourceRoot]]);
+  for (const [i, expected] of [[0, "planned"], [1, "applied"], [0, "already_linked"]]) {
+    const [, script, ...tokens] = commands[i].split(/\s+/);
+    assert.equal(path.resolve(pkg, script), cli);
+    const args = tokens.map(token => variables.get(token) ?? token);
+    assert.equal(args[args.indexOf("--source-root") + 1], f.sourceRoot);
+    assert.equal(args[args.indexOf("--home") + 1], f.home);
+    const result = spawnSync(process.execPath, [script, ...args], {
+      cwd: pkg, encoding: "utf8", env: { ...process.env, HOME: f.home, USERPROFILE: f.home,
+        AI_HOST_HOME: f.home, AI_SKILLS_HOME: f.sourceRoot, XDG_CONFIG_HOME: f.home, APPDATA: f.home },
+    });
+    assert.equal(result.status, 0, result.stderr);
+    const report = JSON.parse(result.stdout);
+    assert.deepEqual(report.records.map(r => [r.tool, r.status]), hosts.map(name => [name, expected]));
+    assert.deepEqual(report.summary.byStatus, { [expected]: 3 });
+    for (const name of hosts) {
+      const link = path.join(f.home, "." + name, "skills", "demo");
+      if (expected === "planned") await assert.rejects(fs.lstat(link), { code: "ENOENT" });
+      else assert.equal(await fs.realpath(link), await fs.realpath(f.source));
+    }
+    assert.deepEqual(await fs.readdir(f.targetRoot), []);
+  }
+});

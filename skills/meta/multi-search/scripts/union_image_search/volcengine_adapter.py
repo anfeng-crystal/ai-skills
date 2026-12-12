@@ -224,7 +224,12 @@ def search_volcengine_images(keyword: str, num_images: int, output_dir: str,
         adapter.download(image_infos, num_threadings=num_threads)
 
         # 统计下载成功的图片
-        downloaded_count = sum(1 for info in image_infos if 'file_path' in info)
+        downloaded_count = sum(1 for info in image_infos if os.path.isfile(info.get('file_path') or ''))
+        if not downloaded_count:
+            return {
+                'platform': 'volcengine', 'keyword': keyword, 'success': False,
+                'error': '未下载到有效图片', 'downloaded': 0, 'metadata': [], 'output_dir': platform_dir,
+            }
 
         # 保存元数据
         metadata_file = None

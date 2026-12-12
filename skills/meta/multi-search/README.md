@@ -5,7 +5,6 @@
 [![Python 3.9+](https://img.shields.io/badge/python-3.9+-blue.svg)](https://www.python.org/downloads/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Code style: black](https://img.shields.io/badge/code%20style-black-000000.svg)](https://github.com/psf/black)
-[![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](CONTRIBUTING.md)
 
 ---
 
@@ -32,7 +31,7 @@
 - **📦 开箱即用** — 最小依赖设计，按需启用高级功能
 - **🛡️ 生产就绪** — 完整的错误处理、速率限制、健康检查
 - **🏆 渠道最多** — 与其他开源项目相比，本项目支持最多的搜索渠道和备用方案
-- **🔄 自动降级** — 多渠道冗余设计，主渠道失败自动切换备用方案
+- **分组检索** — 默认使用免密钥来源，失败时保留其他来源的结果
 
 ---
 
@@ -43,13 +42,13 @@
 | 支持平台数量 | **30+** | 通常 1-5 个 |
 | 备用渠道 | **✅ 多平台冗余** | ❌ 单一渠道 |
 | 统一 CLI | **✅ 标准化接口** | ❌ 各自为政 |
-| 图片搜索 | **✅ 18 个平台** | ❌ 少见 |
+| 图片搜索 | **多平台图片下载** | ❌ 少见 |
 | 社交媒体 | **✅ 抖音/小红书/B 站** | ❌ 主要面向海外 |
 | 全媒介下载 | 🔄 即将支持 | ⚠️ 功能分散 |
 
 **核心优势**：
 - **渠道最多**：一个项目解决所有搜索需求，无需在不同项目间切换
-- **容错性强**：某个 API 失效时，自动切换到其他可用渠道
+- **容错性强**：某个来源失效时保留其他来源已取得的结果及失败原因
 - **持续扩展**：不断添加新的搜索渠道和下载功能
 
 ---
@@ -67,15 +66,6 @@
 
 ---
 
-## ⚠️ 安装提示
-
-> 本项目文件较大（约 100MB+），**Claude Code Core Hub 对 Skill/Agent 有 50MB 的大小限制**。因此：
-> - ❌ 通过 Core Hub 安装的版本会**缺失部分文件**（大文件会被忽略）
-> - ✅ **推荐直接从 GitHub 仓库下载完整版本**：https://github.com/anyangrc/union-search-skill
-> - GitHub 仓库包含完整的依赖文件、脚本和文档，是最完整的安装方式
-
----
-
 ## 🚀 快速开始
 
 ### 1. 安装依赖
@@ -86,11 +76,11 @@
 # 安装 Python 依赖
 pip install -r requirements.txt
 
-# 安装 Node.js 依赖 (用于 defuddle 和 wechat 模块)
+# 安装本目录声明的 Node.js 依赖（微信文章解析等）
 npm install
 ```
 
-> 💡 **提示**: 运行 `python union_search_cli.py doctor` 可以自动检查缺失的依赖并提供安装指引。
+本地取文可直接运行 `defuddle`。首次缺少引擎时，入口用 npm 安装锁定版本并继续提取，后续复用已安装的引擎。[引擎说明](scripts/url_to_markdown/engines/defuddle/README.md)
 
 ### 2. 配置环境变量
 
@@ -108,7 +98,7 @@ cp ENV_TEMPLATE.txt .env
 python union_search_cli.py search "AI Agent" --group dev --limit 3 --pretty
 
 # 或直接调用单个平台
-python union_search_cli.py google "Python tutorial" --limit 5
+python union_search_cli.py bing_cn_direct "Python tutorial" --limit 5
 ```
 
 ---
@@ -120,7 +110,7 @@ python union_search_cli.py google "Python tutorial" --limit 5
 | 引擎 | 类型 | 速率限制 | 状态 |
 |------|------|----------|------|
 | **GitHub** | 仓库/代码/Issues/PRs 搜索 | - | ✅ 稳定 |
-| **Reddit** | 帖子/子版块/用户搜索 | - | ✅ 稳定 |
+| **Reddit** | 帖子/子版块/用户搜索 | - | 仅点名，可能返回 403 |
 | **Zhihu** | 知乎问答搜索 | - | ✅ 稳定 |
 
 ### 社交媒体与视频
@@ -133,28 +123,19 @@ python union_search_cli.py google "Python tutorial" --limit 5
 | **Twitter / X** | 推文搜索 | - | ✅ 稳定 |
 | **YouTube** | 视频/评论搜索 | - | ✅ 稳定 |
 | **Toutiao (今日头条)** | 文章搜索 | - | ✅ 稳定 |
-| **Weibo (微博)** | 微博搜索 | - | ⚠️ 需要 Cookie |
+| **Weibo (微博)** | 微博关键词搜索 | TikHub 配额 | 需要 `TIKHUB_TOKEN` |
 
 ### 通用搜索引擎
 
-| 平台 | API 密钥 | 状态 |
-|------|---------|------|
-| **Google** | 需要 | ✅ 稳定 |
-| **Bing** | 需要 | ✅ 稳定 |
-| **DuckDuckGo** | 无需 | ✅ 稳定 |
-| **Brave** | 无需 | ✅ 稳定 |
-| **Yahoo** | 无需 | ✅ 稳定 |
-| **Baidu** | 需要 | ✅ 稳定 |
-| **Yandex** | 无需 | ✅ 稳定 |
-| **百度（无API）** | 无需 | ✅ 稳定 |
-| **必应中国（无API）** | 无需 | ✅ 稳定 |
-| **必应国际（无API）** | 无需 | ✅ 稳定 |
-| **搜狗（无API）** | 无需 | ✅ 稳定 |
-| **360（无API）** | 无需 | ✅ 稳定 |
-| **Startpage（无API）** | 无需 | ✅ 稳定 |
-| **Ecosia（无API）** | 无需 | ✅ 稳定 |
-| **Qwant（无API）** | 无需 | ✅ 稳定 |
-| **Wolfram Alpha（无API）** | 无需 | ✅ 稳定 |
+| 使用方式 | 来源 |
+|------|------|
+| 默认组 `no_api_key_fast` | 百度、必应中国、360，均走免费网页入口 |
+| `preferred` | 百度、360 |
+| `no_api_key` | 默认组加今日头条和 DuckDuckGo Instant，后者适合实体词 |
+| 仅限显式选择 | 搜狗、必应国际、DuckDuckGo 网页、Yahoo、Brave、Wikipedia 等。可能遇到验证、地区跳转、限流或空结果 |
+| 需要凭据 | Google、Bing、百度千帆、Yandex 等 API。仅在获授权后指定 |
+
+查阅[分组与限制](scripts/union_search/README.md)。用 `list --type platforms` 查看每个来源的状态和说明。
 
 ### AI 驱动搜索
 
@@ -173,14 +154,11 @@ python union_search_cli.py google "Python tutorial" --limit 5
 | **Firecrawl** | 强力提取 | ✅ 新增 |
 | **Defuddle** | 本地提取 | ✅ 稳定 |
 
-> 💡 **自动降级策略**: 优先使用 Jina Reader，失败时自动尝试 Firecrawl，最后降级到本地 Defuddle 引擎，确保内容提取的高成功率。
+`defuddle` 子命令直接使用本地构建。`url_to_markdown.py` 的自动模式先试 Jina，再试 Defuddle。
 
-### 图片搜索（18 个平台）
+### 图片搜索
 
-- **搜索引擎**: 百度、Bing、Google、360、搜狗、DuckDuckGo、Yandex、Yahoo
-- **图库网站**: Pixabay、Pexels、Unsplash、Foodiesfeed
-- **动漫图片**: Danbooru、Gelbooru、Safebooru
-- **其他**: 花瓣网、次元小镇、火山引擎
+用 `python union_search_cli.py list --type images` 查看可选平台。默认用 pyimagedl 仅检索 Bing 图片，其他来源须显式指定。火山引擎需指定 `--platforms volcengine`，并具备 API Key 和本次配额授权。
 
 ### 内容订阅
 
@@ -193,7 +171,7 @@ python union_search_cli.py google "Python tutorial" --limit 5
 
 ## 📊 实测数据
 
-> 基于 2026-03-05 真实搜索测试，关键词: `AI agent`
+> 下表为 2026-03-05 旧版分组使用 `AI agent` 的历史记录。当前组成员和各来源可用性以 CLI 及实际查询为准。
 
 ### 搜索引擎组 (search) 实测
 
@@ -264,18 +242,19 @@ python union_search_cli.py --help
 | `platform <name>` | 单平台搜索 |
 | `image` | 图片搜索与下载 |
 | `download` | 基于 yt-dlp 下载视频/音频 |
+| `defuddle` | 用本地 Defuddle 构建提取网页内容 |
 | `list` | 列出可用平台/分组 |
 | `doctor` | 健康检查 |
 | `<platform>` | 平台直达命令（如 `google`、`bing`） |
 
-### 全局选项
+### 子命令选项
 
 | 选项 | 简写 | 描述 |
 |------|------|------|
 | `--format <type>` | - | 输出格式：`json` / `markdown` / `text` |
 | `--pretty` | - | 美化 JSON 输出 |
 | `--output <file>` | `-o` | 输出到文件 |
-| `--env-file <path>` | - | 环境变量文件路径 |
+| `--env-file <path>` | - | 搜索、图片、下载和诊断入口可指定环境文件 |
 
 ---
 
@@ -288,24 +267,17 @@ python union_search_cli.py --help
 | 预设 | 数量 | 适用场景 |
 |------|------|----------|
 | `small` | 3 条 | 极速预览、节省 Token |
-| `medium` | 5 条 | 标准搜索（默认） |
+| `medium` | 5 条 | 标准搜索 |
 | `large` | 10 条 | 深入调研 |
-| `extra` | 20 条 | 全量采集 |
+| `extra` | 20 条 | 扩大采样范围 |
 
 ### 自定义数量
 
 | 参数 | 描述 |
 |------|------|
-| `--limit <N>` | 自定义返回数量（覆盖 preset） |
-| `--limit 0` | 全量返回（不限制） |
-
-### 环境变量
-
-```bash
-# .env 文件
-SEARCH_DEFAULT_LIMIT=10      # 默认返回数量
-SEARCH_LIMIT_PRESET=medium   # 预设档位
-```
+| `search --limit N` | 正整数，优先于预设档位。省略两者时沿用各平台默认值 |
+| `platform <name> --limit N` | 正整数。平台直达命令使用相同口径 |
+| `image --limit N` | 每个平台的图片数量，小于或等于零表示不限量 |
 
 ---
 
@@ -330,10 +302,10 @@ python union_search_cli.py search "AI agent" --platforms youtube bilibili --limi
 python union_search_cli.py search "Rust" --max-workers 10 --timeout 120
 
 # 使用预设档位（推荐）
-python union_search_cli.py search "AI" --preset small    # 快速预览（5 条）
-python union_search_cli.py search "AI" --preset medium  # 标准搜索（10 条）
-python union_search_cli.py search "AI" --preset large   # 深度研究（20 条）
-python union_search_cli.py search "AI" --preset max     # 全量返回
+python union_search_cli.py search "AI" --preset small   # 每个平台最多 3 条
+python union_search_cli.py search "AI" --preset medium  # 每个平台最多 5 条
+python union_search_cli.py search "AI" --preset large   # 每个平台最多 10 条
+python union_search_cli.py search "AI" --preset extra   # 每个平台最多 20 条
 ```
 
 ### 单平台搜索
@@ -426,68 +398,7 @@ python -c "from scripts.url_to_markdown import fetch_url_as_markdown; print(fetc
 
 ## 📝 搜索日志记录
 
-每次搜索请求的日志和结果会自动保存到 `search_logs/` 目录，文件格式为 JSON，包含完整的请求信息和搜索结果。
-
-### 日志文件格式
-
-```json
-{
-  "version": "1.0.0",
-  "timestamp": "2026-03-05T21:38:28.502062",
-  "request": {
-    "query": "Python教程",
-    "platforms": ["search"],
-    "total_results": 24
-  },
-  "results": [
-    {
-      "title": "9. Classes — Python 3.14.3 documentation",
-      "link": "https://docs.python.org/3/tutorial/classes.html",
-      "source": "google",
-      "snippet": "Classes provide a means of bundling data and functionality together..."
-    }
-    // ... 更多结果
-  ],
-  "statistics": {
-    "total_count": 24,
-    "platform_counts": {
-      "google": 2,
-      "tavily": 2,
-      "jina": 2,
-      // ...
-    }
-  },
-  "metadata": {
-    "response_time": 6.5,
-    "status": "success"
-  }
-}
-```
-
-### 使用日志模块
-
-```python
-from scripts.search_logger import SearchLogger
-
-# 创建日志记录器
-logger = SearchLogger()
-
-# 记录搜索结果
-logger.log(
-    query="Python教程",
-    platforms=["search"],
-    results=[...],  # 搜索结果列表
-    metadata={"response_time": 2.5, "status": "success"}
-)
-```
-
-### 示例响应文件
-
-项目包含一个示例响应文件，展示完整的日志格式：
-
-- `search_logs/example_python_tutorial_search.json` - Python教程搜索示例
-
-> **注意**: `search_logs/` 目录已被添加到 `.gitignore`，本地日志不会提交到远程仓库。
+统一 CLI 将结果写到标准输出，使用子命令选项 `-o <file>` 可保存到指定文件。旧入口 `scripts/union_search/union_search.py` 另将聚合搜索日志保存到 `scripts/union_search/search_logs/`。
 
 ---
 
@@ -498,22 +409,20 @@ logger.log(
 | 变量名 | 平台 | 获取地址 | 备注 |
 |--------|------|----------|------|
 | `GITHUB_TOKEN` | GitHub | [GitHub Settings](https://github.com/settings/tokens) | 公共搜索无需权限 |
-| `TIKHUB_TOKEN` | 小红书/抖音/Twitter | [TikHub](https://www.tikhub.io) | 💰 $5 约 5000 次调用 |
-| `SERPAPI_KEY` | Google/Bing (SerpAPI) | [SerpAPI](https://serpapi.com) | ⚠️ 免费 250 次/月，需手机号注册 |
+| `TIKHUB_TOKEN` | 小红书、抖音、Bilibili、Twitter、微博、知乎 | [TikHub](https://www.tikhub.io) | 按所选接口消耗配额 |
+| `SERPAPI_API_KEY` | Bing、Yandex (SerpAPI) | [SerpAPI](https://serpapi.com) | ⚠️ 免费 250 次/月，需手机号注册 |
 | `GOOGLE_API_KEY` | Google | [Google Cloud Console](https://console.cloud.google.com) | 官方 API 替代方案 |
 | `GOOGLE_SEARCH_ENGINE_ID` | Google | [Programmable Search Engine](https://programmablesearchengine.google.com) | 需与 API Key 配合使用 |
 | `YOUTUBE_API_KEY` | YouTube | [Google Cloud Console](https://console.cloud.google.com) | 10000 单位/天 |
 | `TAVILY_API_KEY` | Tavily | [Tavily Dashboard](https://tavily.com) | 免费 1000 积分/月 |
 | `METASO_API_KEY` | 秘塔搜索 | [Metaso](https://metaso.cn) | AI 生成答案 |
 | `VOLCENGINE_API_KEY` | 火山引擎 | [火山引擎控制台](https://console.volcengine.com) | 字节官方 API |
-| `ZHIHU_COOKIE` | 知乎 | 浏览器开发者工具 | 手动获取 |
-| `WEIBO_COOKIE` | 微博 | 浏览器开发者工具 | 手动获取 |
 
 > 💡 **API 成本提示**：
 > - **SerpAPI** 免费账户每月仅 250 次请求，注册需要手机号验证。适合测试和低频使用。
 > - **TikHub** 5 美元充值约可使用 5000 次（取决于具体平台和参数），正常使用足够。
-> - 建议优先使用 **无需 API 密钥** 的引擎（DuckDuckGo、Brave、Yahoo 等）作为日常搜索。
-> - 生产环境建议配置多个渠道，自动降级切换。
+> - 普通网页检索可用默认的 `no_api_key_fast` 组。
+> - 遇到来源限制时，只在授权范围内更换平台。
 
 ### 平台分组
 
@@ -522,14 +431,7 @@ logger.log(
 python union_search_cli.py list --type groups
 ```
 
-| 分组 | 包含平台 |
-|------|----------|
-| `dev` | GitHub, Reddit, Zhihu |
-| `social` | 小红书，抖音，Twitter, Weibo, 今日头条 |
-| `video` | Bilibili, YouTube |
-| `search` | Google, Bing, DuckDuckGo, Brave, Yahoo |
-| `ai` | Tavily, Metaso, Volcengine, Jina |
-| `no_api_key` | 百度, 必应中国, 必应国际, 搜狗, 360, 今日头条, 集思录, Google, Google香港, DuckDuckGo, Startpage, Brave, Yahoo, Ecosia, Qwant, Wolfram Alpha |
+省略平台和分组时使用 `no_api_key_fast`。显式 `--platforms` 优先于 `--group`。以 `list --type groups` 的输出为准，选择 `social`、`search` 或 `all` 等组前核对其中平台的费用和配额。
 
 ---
 
@@ -613,7 +515,7 @@ python union_search_cli.py search "query" --max-workers 2
 
 **解决方案**:
 ```bash
-pip install pyimagedl
+python -m pip install pyimagedl==0.5.6
 ```
 
 #### 3. 火山引擎解析错误
@@ -628,7 +530,7 @@ python union_search_cli.py search "query" --platforms tavily metaso
 ### 获取帮助
 
 - 📖 查看 [参考文档](references/)
-- 🔍 搜索 [历史问题](responses/)
+- 🔍 查看[常见问题和恢复方法](references/troubleshooting.md)
 - 💬 提交 Issue
 
 ---
@@ -647,7 +549,7 @@ python union_search_cli.py search "query" --platforms tavily metaso
 
 ## 📄 许可证
 
-本项目采用 MIT 许可证 - 查看 [LICENSE](LICENSE) 文件了解详情。
+本项目采用 MIT 许可证。
 
 ---
 

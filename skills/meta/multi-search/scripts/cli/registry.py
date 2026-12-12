@@ -33,7 +33,7 @@ _REQUIRED_ENV: Dict[str, Tuple[str, ...]] = {
     "douyin": ("TIKHUB_TOKEN",),
     "bilibili": ("TIKHUB_TOKEN",),
     "twitter": ("TIKHUB_TOKEN",),
-    "weibo": ("WEIBO_COOKIE", "WEIBO_USER_ID"),
+    "weibo": ("TIKHUB_TOKEN",),
     "zhihu": ("TIKHUB_TOKEN",),
     "google": ("GOOGLE_API_KEY", "GOOGLE_SEARCH_ENGINE_ID"),
     "tavily": ("TAVILY_API_KEY",),
@@ -54,51 +54,30 @@ _OPTIONAL_ENV: Dict[str, Tuple[str, ...]] = {
     "duckduckgo": ("DUCKDUCKGO_PROXY",),
     "brave": ("BRAVE_PROXY",),
     "yahoo": ("YAHOO_PROXY",),
-    "wikipedia": ("WIKIPEDIA_PROXY",),
+    "wikipedia": ("WIKIPEDIA_PROXY", "WIKIPEDIA_CONTACT"),
     "baidu": ("BAIDU_QIANFAN_API_KEY",),
 }
 
 _STATUS: Dict[str, str] = {
-    "xiaohongshu": "disabled",
-    "weibo": "disabled",
-    "reddit": "degraded",
     "volcengine": "degraded",
 }
 
 _NOTES: Dict[str, str] = {
-    "xiaohongshu": "Temporarily disabled in union orchestrator.",
-    "weibo": "Requires dedicated implementation and credentials.",
-    "reddit": "May hit 403 depending on source endpoint and IP.",
     "volcengine": "Historically had response parsing instability.",
 }
 
-IMAGE_PLATFORMS: Tuple[str, ...] = (
-    "baidu",
-    "bing",
-    "google",
-    "i360",
-    "pixabay",
-    "yandex",
-    "sogou",
-    "yahoo",
-    "unsplash",
-    "gelbooru",
-    "safebooru",
-    "danbooru",
-    "pexels",
-    "huaban",
-    "foodiesfeed",
-    "volcengine",
-)
+# The standalone image coordinator is import-safe and owns the only platform list.
+_ensure_scripts_on_path()
+from union_image_search.multi_platform_image_search import DEFAULT_PLATFORMS, SUPPORTED_PLATFORMS
 
+IMAGE_PLATFORMS = tuple(SUPPORTED_PLATFORMS)
+DEFAULT_IMAGE_PLATFORMS = tuple(DEFAULT_PLATFORMS)
 
-# Paid API routes remain available through explicit platform selection.
-DEFAULT_IMAGE_PLATFORMS = tuple(name for name in IMAGE_PLATFORMS if name != "volcengine")
 
 def load_capabilities() -> List[PlatformCapability]:
     """Build capabilities from union search metadata."""
     _ensure_scripts_on_path()
-    from union_search.union_search import PLATFORM_GROUPS, PLATFORM_MODULES
+    from union_search.union_search import EXPLICIT_ONLY, PLATFORM_GROUPS, PLATFORM_MODULES
 
     group_lookup: Dict[str, List[str]] = {}
     for group_name, group_platforms in PLATFORM_GROUPS.items():
@@ -111,8 +90,8 @@ def load_capabilities() -> List[PlatformCapability]:
         groups = tuple(sorted(g for g in group_lookup.get(name, []) if g != "all"))
         required_env = _REQUIRED_ENV.get(name, ())
         optional_env = _OPTIONAL_ENV.get(name, ())
-        status = _STATUS.get(name, "stable")
-        notes = _NOTES.get(name, "")
+        status = "degraded" if name in EXPLICIT_ONLY else _STATUS.get(name, "stable")
+        notes = EXPLICIT_ONLY.get(name, _NOTES.get(name, ""))
         capabilities.append(
             PlatformCapability(
                 name=name,

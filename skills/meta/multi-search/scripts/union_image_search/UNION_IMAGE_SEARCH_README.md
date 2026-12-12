@@ -1,11 +1,11 @@
 # Union Image Search - 多平台图片搜索
 
-支持 18 个图片平台的批量搜索和下载工具 (新增火山引擎)
+支持多平台图片搜索与下载。用统一入口 `python union_search_cli.py list --type images` 查看图片平台。
 
 ## 安装
 
 ```bash
-pip install pyimagedl
+python -m pip install pyimagedl==0.5.6
 ```
 
 **注意**: 火山引擎平台需要配置 API Key:
@@ -27,7 +27,9 @@ VOLCENGINE_API_KEY=your_api_key_here
 
 ## 使用示例
 
-### 搜索默认免费平台
+### 使用默认来源 Bing
+
+默认只从 Bing 搜图。百度、360、Foodiesfeed 等须显式指定。Foodiesfeed 适合食物主题，Unsplash 的公开入口可能拒绝访问。遇到验证或拒绝应停止请求。
 
 `volcengine` 保留为显式选项，只有现有授权覆盖费用/配额时使用；配置 API key 本身不表示费用授权。统一 CLI 的图片入口为 `union_search_cli.py image "query" --limit 10`；本脚本使用 `--num`。
 ```bash
@@ -54,32 +56,19 @@ python scripts/union_image_search/multi_platform_image_search.py --list-platform
 
 ## 主要参数
 
-- `--keyword, -k`: 搜索关键词（必需）
-- `--platforms`: 指定平台列表（默认排除付费 `volcengine`；显式 `IMAGE_SEARCH_PLATFORMS` 配置仍生效）
+- `--keyword`: 搜索关键词（必需）
+- `--platforms`: 指定平台列表（默认 `bing`。独立脚本在未传此参数时优先读取 `IMAGE_SEARCH_PLATFORMS`）
   - 可选平台: baidu, bing, google, i360, pixabay, yandex, sogou, yahoo, unsplash, gelbooru, safebooru, danbooru, pexels, huaban, foodiesfeed, volcengine
 - `--num`: 每个平台的图片数量（默认 10，`<=0` 为不限量；火山引擎最多 5）
 - `--output`: 输出目录（默认 `image_downloads`）
 - `--threads`: 下载线程数（默认 5）
-- `--no-metadata`: 不保存元数据
+- `--no-metadata` 跳过每个平台的 `metadata.json`。
+- `--json` 仅在标准输出写入一个 JSON 对象，进度写入标准错误。
 - `--delay`: 平台间延迟秒数（默认 1.0）
 
 ## 输出结构
 
-```
-image_downloads/
-├── baidu_cute_cats_20260130_123456/
-│   ├── 00000001.jpg
-│   └── metadata.json
-├── google_cute_cats_20260130_123457/
-│   └── ...
-├── volcengine_cute_cats_20260130_123458/
-│   ├── 00000001.jpg
-│   └── metadata.json
-├── search_summary.json
-└── search_summary.md
-```
-
-每个平台目录包含下载的图片和元数据文件。
+统一 CLI 和独立脚本的 `--json` 模式将汇总报告写入指定输出目录的 `responses/`，从 `saved_to` 读取确切路径。独立脚本的普通模式维持脚本目录下的 `responses/`。平台目录内的 `metadata.json` 给出实际文件路径，图片可能位于下级目录。结果中的 `found` 表示搜索命中数，`downloaded` 表示实际下载数。限制按平台分别计算。
 
 ## 平台特性
 

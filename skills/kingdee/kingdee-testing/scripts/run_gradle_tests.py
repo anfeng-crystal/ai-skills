@@ -1,10 +1,15 @@
 #!/usr/bin/env python3
 import argparse
 import json
-import os
+import re
 import subprocess
 import sys
 from pathlib import Path
+from tempfile import TemporaryFile
+
+
+# A task line without an outcome does not prove any tests ran.
+TASK_OUTCOME = re.compile(r"> Task (:\S+) (NO-SOURCE|SKIPPED|UP-TO-DATE|FROM-CACHE|FAILED)")
 
 
 def find_gradlew(start: Path) -> Path | None:
@@ -93,12 +98,22 @@ def main() -> int:
             print(" ".join(command))
         return 0
 
-    env = os.environ.copy()
-    process = subprocess.run(command, cwd=gradlew.parent, env=env)
+    if not args.json:
+        return subprocess.run(command, cwd=gradlew.parent).returncode
+
+    # Keep stdout parseable even when the wrapper prints its own banner or warnings.
+    outcomes = {}
+    with TemporaryFile(mode="w+", encoding="utf-8", errors="replace") as log:
+        process = subprocess.run(command, cwd=gradlew.parent, stdout=log)
+        log.seek(0)
+        for line in log:
+            sys.stderr.write(line)
+            if match := TASK_OUTCOME.fullmatch(line.strip()):
+                outcomes[match[1]] = match[2]
+    result["taskOutcomes"] = outcomes
     result["returncode"] = process.returncode
     result["ok"] = process.returncode == 0
-    if args.json:
-        print(json.dumps(result, ensure_ascii=False, indent=2))
+    print(json.dumps(result, ensure_ascii=False, indent=2))
     return process.returncode
 
 

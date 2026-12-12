@@ -43,15 +43,21 @@ Sync to selected tools:
 npx @anfeng1314/skill-installer --skill web-access --tool codex --tool claude --apply
 ```
 
-Windows/qoder/WorkBuddy/Trae example:
+### Windows PowerShell with Qoder, WorkBuddy and Trae
+
+Run each command **from this package directory** (the directory containing `bin/skill-installer.mjs`). Set `AI_SKILLS_HOME` to the source tree containing the category directories. The three host directories must already exist. Inspect the first command's JSON and the exit status before running the second. Repeat the first command to verify that `wouldChange` is zero and each requested host is present.
+
+```powershell
+node ./bin/skill-installer.mjs --dry-run --source-root "$env:AI_SKILLS_HOME" --home "$env:USERPROFILE" --tool qoder --tool workbuddy --tool trae --json
+node ./bin/skill-installer.mjs --apply --source-root "$env:AI_SKILLS_HOME" --home "$env:USERPROFILE" --tool qoder --tool workbuddy --tool trae --json
+```
+
+If the chosen hosts are installed but their default skill directories are missing, initialize only the directories you intend to use before previewing again.
 
 ```powershell
 New-Item -ItemType Directory -Force "$env:USERPROFILE\.qoder\skills" | Out-Null
 New-Item -ItemType Directory -Force "$env:USERPROFILE\.workbuddy\skills" | Out-Null
 New-Item -ItemType Directory -Force "$env:USERPROFILE\.trae\skills" | Out-Null
-
-node .\install.mjs --dry-run --home "$env:USERPROFILE" --tool qoder --tool workbuddy --tool trae --skip-doctor
-node .\install.mjs --home "$env:USERPROFILE" --tool qoder --tool workbuddy --tool trae --skip-doctor
 ```
 
 If a host uses a different skills directory on the target machine, set `targetDirs` in `%APPDATA%\skill-installer\config.json` instead of editing the package.
@@ -100,7 +106,7 @@ Full sync also reports dangling symlinks that point inside the current `sourceRo
 With `--apply`, Skill Linker removes only those broken symlinks; real directories,
 files, and symlinks that point outside `sourceRoot` are left untouched.
 
-`remove --purge` deletes the source directory after unlinking. After a purge, restore the source from Git or its upstream repository first, then run sync again.
+`remove --purge --apply` also deletes the source directory after unlinking. Preview with `remove <skill> --purge --dry-run --json` and verify the exact `sourcePath` first. Use a category path when a short name is ambiguous. After a purge, restore the source from Git or its upstream repository first, then run sync again.
 
 ## Hermes
 
@@ -154,7 +160,7 @@ PowerShell example:
 
 ```powershell
 $env:AI_SKILLS_HOME = "<skills-root>"
-npx @anfeng1314/skill-installer install .\my-skill --category meta --json
+npx "@anfeng1314/skill-installer" install .\my-skill --category meta --json
 ```
 
 ## Publishing
@@ -193,7 +199,8 @@ Key options:
 | `--category <name>` | `core`, `automation`, `kingdee`, `meta`, `incoming`, or `auto`. |
 | `--name <name>` | Override installed skill directory name. |
 | `--path <subdir>` | Use a subdirectory inside a Git source. |
-| `--apply` | Apply planned changes. Default is dry-run. |
+| `--apply` | Apply sync, install, migrate or remove plans. These operations default to preview. |
+| `--dry-run` | Preview without writing. Use explicitly for `update` and `--check-updates`, which can otherwise change files. |
 | `--json` | Print JSON output. |
 | `--purge` | Delete source directory after unlinking during `remove`. |
 

@@ -1,7 +1,7 @@
 interface:
   display_name: "Kingdee KingScript"
   short_description: "编写、校验或排查苍穹服务端 KingScript 脚本插件及 SDK"
-  default_prompt: "使用 $kingdee-kingscript 按目标 SDK 声明核对事件，修复脚本并验证。"
+  default_prompt: "使用 $kingdee-kingscript 按目标 SDK 核对插件类型、事件签名和重载，按请求修改或审查，并说明验证范围。"
 
 policy:
   allow_implicit_invocation: true

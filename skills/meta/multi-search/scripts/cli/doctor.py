@@ -4,30 +4,26 @@
 import argparse
 import os
 import shutil
-import sys
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
 from registry import load_capabilities, load_groups
 from validators import validate_platforms
 
 
-def handle_doctor(args: argparse.Namespace) -> Dict[str, Any]:
-    capabilities = load_capabilities()
-    groups = load_groups()
-    selected = set(validate_platforms(args.platforms, [c.name for c in capabilities])) if args.platforms else None
+def check_defuddle(node_path: Optional[str]) -> str:
+    from url_to_markdown.engines.defuddle_runtime import require_defuddle_cli
 
-    # Best-effort env loading using existing union loader.
-    scripts_dir = Path(__file__).resolve().parents[1]
-    if str(scripts_dir) not in sys.path:
-        sys.path.insert(0, str(scripts_dir))
+    if not node_path:
+        raise RuntimeError("Defuddle needs Node.js on PATH.")
+    cli = require_defuddle_cli()
+    return f"Parsed a local HTML article with {cli}"
+
+
+def environment_checks(env_path: Path, node_path: Optional[str]) -> List[Dict[str, Any]]:
     from union_search.union_search import load_env_file
 
-    load_env_file(args.env_file)
-    env_path = Path(args.env_file)
-    if not env_path.is_absolute():
-        env_path = Path.cwd() / env_path
-
+    load_env_file(str(env_path))
     checks: List[Dict[str, Any]] = []
     checks.append(
         {
@@ -137,7 +133,6 @@ def handle_doctor(args: argparse.Namespace) -> Dict[str, Any]:
     ffmpeg_message = f"ffmpeg found at {ffmpeg_path}" if ffmpeg_path else "ffmpeg not found (format merge/audio extraction may fail)"
     checks.append({"name": "dependency_ffmpeg", "status": ffmpeg_status, "message": ffmpeg_message})
 
-    node_path = shutil.which("node")
     node_status = "pass" if node_path else "warn"
     node_message = f"node found at {node_path}" if node_path else "Node.js not found (defuddle/wechat modules may fail)"
     checks.append({"name": "dependency_node", "status": node_status, "message": node_message})
@@ -149,48 +144,62 @@ def handle_doctor(args: argparse.Namespace) -> Dict[str, Any]:
 
     # Check for critical npm modules if node is available
     if node_path:
-        # Check root node_modules for cheerio and commander
+        # WeChat uses the Skill's root dependencies.
         root_dir = Path(__file__).resolve().parents[2]
         cheerio_path = root_dir / "node_modules" / "cheerio"
-        commander_path = root_dir / "node_modules" / "commander"
 
         checks.append({
             "name": "npm_module_cheerio",
             "status": "pass" if cheerio_path.exists() else "fail",
             "message": "cheerio is installed" if cheerio_path.exists() else "cheerio is missing (required for wechat). Run 'npm install'"
         })
-        checks.append({
-            "name": "npm_module_commander",
-            "status": "pass" if commander_path.exists() else "fail",
-            "message": "commander is installed" if commander_path.exists() else "commander is missing (required for defuddle). Run 'npm install'"
-        })
+    return checks
 
-        jsdom_path = root_dir / "node_modules" / "jsdom"
-        checks.append({
-            "name": "npm_module_jsdom",
-            "status": "pass" if jsdom_path.exists() else "fail",
-            "message": "jsdom is installed" if jsdom_path.exists() else "jsdom is missing (required for defuddle). Run 'npm install'"
-        })
 
-        # Check defuddle-node build
-        defuddle_dist = root_dir / "scripts" / "url_to_markdown" / "engines" / "defuddle-node" / "dist" / "cli.js"
-        checks.append({
-            "name": "defuddle_build",
-            "status": "pass" if defuddle_dist.exists() else "fail",
-            "message": "defuddle-node build found" if defuddle_dist.exists() else "defuddle-node build missing. Run 'npm install' in scripts/url_to_markdown/engines/defuddle-node"
-        })
+def has_required_env(key: str) -> bool:
+    if key == "SERPAPI_API_KEY":
+        return any(value for name, value in os.environ.items() if name.startswith(key))
+    if key == "BAIDU_API_KEY":
+        return bool(os.getenv(key) or os.getenv("BAIDU_QIANFAN_API_KEY"))
+    return bool(os.getenv(key))
+
+
+def handle_doctor(args: argparse.Namespace) -> Dict[str, Any]:
+    capabilities = load_capabilities()
+    groups = load_groups()
+    selected = set(validate_platforms(args.platforms, [c.name for c in capabilities])) if args.platforms else None
+
+    env_path = Path(args.env_file).absolute()
+    node_path = shutil.which("node")
+    checks = [] if selected == {"defuddle"} else environment_checks(env_path, node_path)
+
+    defuddle_error = None
+    if selected is None or "defuddle" in selected:
+        try:
+            defuddle_message = check_defuddle(node_path)
+            defuddle_status = "pass"
+        except (OSError, RuntimeError) as exc:
+            defuddle_error = defuddle_message = str(exc)
+            defuddle_status = "warn" if selected is None else "fail"
+        checks.append({"name": "defuddle_build", "status": defuddle_status, "message": defuddle_message})
 
     platform_checks: List[Dict[str, Any]] = []
     for cap in capabilities:
         if selected and cap.name not in selected:
             continue
-        missing = [key for key in cap.required_env if not os.getenv(key)]
-        if cap.status == "disabled":
+        missing = [key for key in cap.required_env if not has_required_env(key)]
+        if cap.name == "defuddle" and defuddle_error is not None:
+            status = "warn"
+            message = defuddle_error
+        elif cap.status == "disabled":
             status = "warn"
             message = cap.notes or "disabled platform"
         elif missing:
             status = "warn"
             message = f"missing required env: {', '.join(missing)}"
+        elif cap.status == "degraded":
+            status = "warn"
+            message = cap.notes or "limited availability"
         else:
             status = "pass"
             message = "ready"

@@ -1,0 +1,4 @@
+interface:
+  display_name: "Visual Implementation"
+  short_description: "按确认稿制作非网页视觉成品，核对实际画面、交互和可编辑性"
+  default_prompt: "用 $visual-implementation 对照已选稿核对桌面和手机上的实际画面，标出对象、状态、预期与实测差异，先不修改。"

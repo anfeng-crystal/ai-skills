@@ -92,6 +92,7 @@ async function fakeVisualCase(t, { failViewport, failInteraction, failClose } = 
       return {
         route: async () => {}, routeWebSocket: async () => {},
         newPage: async () => ({
+          on: (event) => assert.equal(event, 'pageerror'),
           setViewportSize: async () => {}, goto: async () => {},
           evaluate: async () => {
             if (evaluations++ && failInteraction) throw new Error('synthetic interaction error: private-value');
@@ -131,4 +132,38 @@ test('interaction and cleanup failures retain both initial screenshots and repor
   assert.deepEqual(Object.keys(result.screenshots), ['desktop', 'mobile']);
   assert.equal(result.findings.filter((entry) => entry.code.endsWith('interaction_smoke_failed')).length, 2);
   assert.equal(result.findings.filter((entry) => entry.code.endsWith('close_failed')).length, 3);
+});
+
+test('aria-sort changing without a visible effect is insufficient', async (t) => {
+  const browser = await browserOrSkip(t);
+  if (!browser) return;
+  const page = await browser.newPage();
+  t.after(() => page.close());
+  await page.setContent(`<table><thead><tr><th data-sort onclick="this.setAttribute('aria-sort','ascending')">Sort</th></tr></thead>
+    <tbody><tr><td>Beta</td></tr><tr><td>Alpha</td></tr></tbody></table>`);
+  assert.equal((await smokeTestInteraction(page)).ok, false);
+  assert.equal(await page.locator('th').getAttribute('aria-sort'), 'ascending');
+});
+
+test('mobile templates wrap long sources and the dashboard sorts real rows from the keyboard', async (t) => {
+  const browser = await browserOrSkip(t);
+  if (!browser) return;
+  const page = await browser.newPage({ viewport: { width: 390, height: 900 }, offline: true });
+  t.after(() => page.close());
+  for (const name of ['report', 'result-card', 'dashboard']) {
+    const template = await fs.readFile(new URL(`../templates/${name}.html`, import.meta.url), 'utf8');
+    const html = template.replaceAll('{{sourceLabel}}', 'long_name_'.repeat(10) + '.csv')
+      .replace('{{tableHtml}}', '<table><thead><tr><th data-sort>编号</th></tr></thead><tbody><tr><td>20</td></tr><tr><td>3</td></tr></tbody></table>')
+      .replace(/{{\w+}}/g, '示例');
+    await page.goto('about:blank');
+    await page.setContent(html);
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), name);
+  }
+  const header = page.locator('th[data-sort]');
+  await header.focus();
+  for (const [key, order, rows] of [['Enter', 'ascending', ['3', '20']], ['Space', 'descending', ['20', '3']]]) {
+    await page.keyboard.press(key);
+    assert.equal(await header.getAttribute('aria-sort'), order);
+    assert.deepEqual(await page.locator('tbody td').allInnerTexts(), rows);
+  }
 });

@@ -13,6 +13,7 @@ import tempfile
 import types
 import unittest
 from unittest.mock import patch
+from urllib.parse import parse_qs, urlsplit
 
 ROOT = Path(os.environ.get("MULTI_SEARCH_TEST_ROOT", Path(__file__).resolve().parents[2]))
 sys.path.insert(0, str(ROOT / "scripts" / "cli"))
@@ -77,10 +78,122 @@ class Contracts(unittest.TestCase):
             self.assertEqual(validators.resolve_limit(None, preset), count)
         self.assertEqual(validators.resolve_limit(7, "small"), 7)
 
+    def test_weibo_dates_reach_the_provider_request(self):
+        from weibo import tikhub_weibo_search as weibo
+
+        def run_local_provider(command, **options):
+            self.assertEqual(Path(command[1]), Path(weibo.__file__))
+            with patch.object(sys, "argv", command[1:]):
+                args = weibo.apply_env_defaults(weibo.parse_args())
+            weibo.fetch_advanced_search("fixture", args.keyword, timescope=args.timescope)
+            return {"items": []}
+
+        explicit = "custom:2026-12-01-0:2026-12-02-23"
+        configured = "custom:2026-10-01-0:2026-10-02-23"
+        with patch.object(union, "_run_platform_json_command", side_effect=run_local_provider), \
+             patch.object(weibo.http.client, "HTTPSConnection") as transport:
+            connection = transport.return_value
+            connection.getresponse.return_value.read.return_value = b"{}"
+            for command in [("platform", "weibo"), ("weibo",)]:
+                for extra, env_value, expected in [([], "", None), ([], configured, configured),
+                                                    (["--param", f"timescope={explicit}"], configured, explicit)]:
+                    with self.subTest(command=command, expected=expected), \
+                         patch.dict(os.environ, {"TIKHUB_TIMESCOPE": env_value}):
+                        connection.request.reset_mock()
+                        result = cli.dispatch(self.args(*command, "offline", "--limit", "2", *extra))
+                        self.assertTrue(result["success"], result["errors"])
+                        connection.request.assert_called_once()
+                        query = parse_qs(urlsplit(connection.request.call_args.args[1]).query)
+                        self.assertEqual(query["q"], ["offline"])
+                        self.assertEqual(query.get("timescope"), [expected] if expected else None)
+
+    def test_search_credentials_match_the_registry_and_doctor(self):
+        from doctor import has_required_env
+        names = {c.name: c for c in registry.load_capabilities()}
+        template = (ROOT / "ENV_TEMPLATE.txt").read_text(encoding="utf-8-sig")
+        for name in ("weibo", "zhihu", "xiaohongshu"):
+            self.assertEqual(names[name].required_env, ("TIKHUB_TOKEN",))
+            self.assertNotEqual(names[name].status, "disabled")
+        self.assertIn("\nTIKHUB_TOKEN=", template)
+        self.assertNotIn("WEIBO_COOKIE=", template)
+        self.assertNotIn("ZHIHU_COOKIE=", template)
+        for token, status in [("", "warn"), ("fixture-token", "pass")]:
+            with patch.dict(os.environ, {"TIKHUB_TOKEN": token}), patch("doctor.environment_checks", return_value=[]):
+                result = cli.dispatch(self.args("doctor", "--platforms", "weibo", "zhihu"))
+            self.assertEqual({p["platform"]: p["status"] for p in result["data"]["platforms"]},
+                             {"weibo": status, "zhihu": status})
+            self.assertNotIn("fixture-token", json.dumps(result))
+        self.assertFalse(has_required_env("SERPAPI_API_KEY"))
+        with patch.dict(os.environ, {"SERPAPI_API_KEY_2": "fixture", "BAIDU_QIANFAN_API_KEY": "fixture"}):
+            self.assertTrue(has_required_env("SERPAPI_API_KEY"))
+            self.assertTrue(has_required_env("BAIDU_API_KEY"))
+
+    def test_bing_uses_only_configured_serpapi_keys(self):
+        deps = {"dotenv": types.SimpleNamespace(load_dotenv=lambda *_: None),
+                "serpapi": types.SimpleNamespace(GoogleSearch=None)}
+        with patch.dict(sys.modules, deps):
+            client = runpy.run_path(str(ROOT / "scripts/bing/bing_serpapi_search.py"))["BingSerpApiSearch"]
+        with self.assertRaisesRegex(ValueError, "SERPAPI_API_KEY"):
+            client()
+        with patch.dict(os.environ, {"SERPAPI_API_KEY_2": "second", "SERPAPI_API_KEY_1": "first"}):
+            self.assertEqual(client("explicit").api_keys, ["explicit", "first", "second"])
+
     def test_search_default_uses_free_group(self):
         with patch.object(union, "union_search", return_value={"summary": {}}) as backend:
             self.search()
         self.assertEqual(backend.call_args.kwargs["platforms"], union.PLATFORM_GROUPS["no_api_key_fast"])
+
+    def test_verified_web_groups_and_manual_only_routes(self):
+        groups = registry.load_groups()
+        fast = ["baidu_direct", "bing_cn_direct", "so360_direct"]
+        self.assertEqual(groups["no_api_key_fast"], fast)
+        self.assertEqual(groups["preferred"], ["baidu_direct", "so360_direct"])
+        self.assertEqual(groups["no_api_key"], [*fast, "toutiao_direct", "duckduckgo_instant"])
+        self.assertEqual(groups["dev"], ["github"])
+        manual = {"bing_int_direct", "sogou_direct", "duckduckgo_html", "duckduckgo", "brave_direct",
+                  "brave", "yahoo_direct", "yahoo", "wikipedia", "ecosia_direct", "mojeek", "jisilu_direct",
+                  "wolfram_direct", "startpage_direct", "google_direct", "google_hk_direct", "qwant_direct", "reddit"}
+        caps = {c.name: c for c in registry.load_capabilities()}
+        for name in manual:
+            self.assertEqual(caps[name].status, "degraded")
+            self.assertTrue(caps[name].notes)
+            self.assertTrue(all(name not in group for group in groups.values()))
+        for name in ("google", "bing", "baidu", "exa", "serper", "volcengine"):
+            self.assertIn(name, groups["search"])
+            self.assertIn(name, groups["all"])
+        with patch.object(union, "union_search", return_value={"summary": {}}) as backend:
+            self.search(platforms=["wikipedia", "yahoo_direct"], group="preferred")
+        self.assertEqual(backend.call_args.kwargs["platforms"], ["wikipedia", "yahoo_direct"])
+
+    def test_explicit_source_failure_and_empty_search_have_distinct_results(self):
+        reply = types.SimpleNamespace(returncode=1, stderr="Traceback (most recent call last):\nHTTPError: 500",
+                                      stdout="")
+        with patch.object(union.subprocess, "run", return_value=reply) as command:
+            result = cli.dispatch(self.args("yahoo_direct", "query", "--fail-on-platform-error"))
+        command.assert_called_once()
+        self.assertFalse(result["success"])
+        self.assertEqual(result["runtime_exit_code"], 2)
+        self.assertEqual(result["data"]["error"], "yahoo_direct search failed: HTTPError: 500")
+        with patch.object(union, "_run_platform_json_command", return_value={"results": []}):
+            result = cli.dispatch(self.args("platform", "duckduckgo_instant", "topic"))
+        self.assertTrue(result["success"])
+        self.assertFalse(result["data"]["has_results"])
+        self.assertEqual(result["data"]["total"], 0)
+        self.assertTrue(result["data"]["warning"])
+
+    def test_image_listing_and_explicit_configuration_preserved(self):
+        listing = cli.dispatch(self.args("list", "--type", "images"))["data"]
+        self.assertEqual(listing["default_image_platforms"], ["bing"])
+        for name in ("foodiesfeed", "unsplash", "baidu", "volcengine"):
+            self.assertIn(name, listing["image_platforms"])
+        mod = self.image_module()
+        self.assertEqual(set(listing["image_platforms"]), set(mod.SUPPORTED_PLATFORMS))
+        with patch.dict(os.environ, {"IMAGE_SEARCH_PLATFORMS": "baidu,foodiesfeed"}), \
+             patch.object(sys, "argv", ["images", "apple"]):
+            selected = mod.apply_env_defaults(mod.parse_args())
+            self.assertEqual(selected.platforms, ["baidu", "foodiesfeed"])
+            with patch.object(sys, "argv", ["images", "apple", "--platforms", "unsplash"]):
+                self.assertEqual(mod.apply_env_defaults(mod.parse_args()).platforms, ["unsplash"])
 
     def test_explicit_search_groups_and_platforms_preserved(self):
         for group in union.PLATFORM_GROUPS:
@@ -357,7 +470,7 @@ class Contracts(unittest.TestCase):
         cmd = process.call_args.args[0]
         self.assertIn("--platforms", cmd)
         selected = cmd[cmd.index("--platforms") + 1:]
-        self.assertEqual(selected, [p for p in registry.IMAGE_PLATFORMS if p != "volcengine"])
+        self.assertEqual(selected, ["bing"])
         self.assertEqual(result["meta"]["selected_image_platforms"], selected)
 
     def test_image_nonpositive_limits_and_explicit_paid_route_preserved(self):
@@ -371,13 +484,13 @@ class Contracts(unittest.TestCase):
 
     def test_standalone_image_default_and_explicit_selection(self):
         mod = self.image_module()
-        for selected in (None, ["volcengine"]):
+        for selected in (None, ["volcengine"], ["unsplash", "foodiesfeed", "baidu"]):
             with self.subTest(selected=selected), \
                  patch.object(mod, "search_platform", return_value={}) as backend, \
                  contextlib.redirect_stdout(io.StringIO()):
                 mod.search_all_platforms("cats", 0, selected, self.temp.name, 1, False, 0)
                 actual = [call.args[0] for call in backend.call_args_list]
-                expected = selected or [p for p in registry.IMAGE_PLATFORMS if p != "volcengine"]
+                expected = selected or ["bing"]
                 self.assertEqual(actual, expected)
 
     def test_registry_paid_api_requirements(self):
@@ -439,7 +552,7 @@ class Contracts(unittest.TestCase):
                     result = json.loads(stdout.getvalue())
                     module.DefuddleEngine.assert_called_once_with(timeout=7)
                     module.DefuddleEngine.return_value.fetch.assert_called_once_with(
-                        url=expected, markdown=True, json_output=json_output, timeout=7)
+                        url=expected, markdown=True, json_output=json_output, timeout=7, debug=False)
                     self.assertEqual((result["query"], result["meta"]["url"]), (expected, expected))
                     self.assertTrue(result["success"])
                     self.assertEqual(result["command"], "defuddle")

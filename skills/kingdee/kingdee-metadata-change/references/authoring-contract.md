@@ -32,15 +32,32 @@
 
 `target.kind` 由实际单元自动决定，可为 `entity/form/entity_l/form_l/entity_term/form_term`。`locator` 只能选一个：`key/id/oid/operation_key/class_name`。`class_name` 只用于插件节点，且仍要求 analyzer 取证；继承差量节点可用 `oid`，但引擎必须在实际祖先链中解析出 Key、属性和父容器；不能人工猜测。
 
+## 已有节点的本地命令
+
+在 Skill 根目录执行，Windows 将 `python3` 换为 `py -3`。以下以 DEV 普通页面包为例，知识、原包与变更描述必须来自同一环境。
+
+```bash
+python3 scripts/metadata_author.py inspect original.zip
+python3 scripts/metadata_author.py plan knowledge/dev-current original.zip --contract change.json
+python3 scripts/metadata_author.py apply knowledge/dev-current original.zip --contract change.json --output candidate.zip
+python3 scripts/metadata_author.py validate knowledge/dev-current original.zip candidate.zip --contract change.json
+```
+
+原始 `FormMetadata` 或 `EntityMetadata` 单文件可将上面的输入和候选分别换成 `original.xml`、`candidate.xml`，合同绑定原件哈希。单文件省略 `document`。先按页面、父容器、节点类型和身份核对目标，仅给出设计 XML 未授权修改时只做检查。保留原件的声明、命名空间、签名和未涉及节点，无需为粘贴场景统一重排或剥除 BOM。
+
+字节补丁仅支持无 DTD 的 UTF-8 文档，`apply` 定位字节时检查。标量属性须唯一且无子元素。自闭合属性保留原名、前缀和标签属性。目标身份字段重复、同一属性重复写入、一个属性同时 `set/unset` 或 ZIP 重名成员都会阻断。除 `validate` 外，独立读取候选中的目标值，确认控件仍在原页面、身份与父容器符合合同，其他字节没有意外变化。
+
+`plan` 退出 0 也可能返回 `candidate-required`，此时转到[新增候选输入](#新增候选输入)。`blocked` 先处理列出的具体问题。没有同环境知识时见[可用性决策](knowledge-base.md#可用性决策)。
+
+`apply` 默认同时生成 `candidate.zip.rollback.zip`，可用 `--rollback-output` 指定位置。需要恢复时，将匹配的候选和回滚包还原到单独文件，核对原包 SHA-256。该命令只恢复本地文件。
+
+```bash
+python3 scripts/metadata_author.py rollback candidate.zip candidate.zip.rollback.zip --output restored.zip
+```
+
 ## 血缘分类
 
-可作为离线修改基线的分类只有：
-
-- `platform-exported`：目标平台直接导出；
-- `user-confirmed-original`：用户明确确认是未被 agent/脚本修改的原始包，并有具体证据；
-- `repository-canonical`：版本库中有平台回导或发布血缘的规范源。
-
-`ai-derived/unknown/derived-candidate` 不能充当原始基线；候选可继续修订，但验证始终使用可信原包和累计变更。`evidence` 不能为空，不能写“看起来正常”“文件在 Downloads”之类循环断言。
+分类及可信来源见[血缘规则](provenance-and-authoring.md)。`evidence` 记录可核实的导出或版本依据，不凭文件位置或外观判断。
 
 ## action 语义
 
@@ -52,7 +69,7 @@
 | `restore` | 无属性变化 | 只移除 `action=edit/reset/delete` 业务覆盖，使其继续继承 |
 | `add` | 本地或平台候选中的唯一目标定位 | 本地构造后用 `verify-candidate`；平台导出也可用 `verify-platform-candidate` |
 
-`modify` 不能携带 `Id/PkId/Key/MasterId/oid/ParentId`。已有节点需要改 Key 或身份时，按完整迁移处理所有引用，不能伪装成普通属性修改；新节点的身份按 [本地新增](local-addition.md) 生成。
+`modify` 不能携带 `Id/PkId/Key/MasterId/oid/ParentId`。多语言和术语层还须保留 `Number/LocaleId`。已有节点需要改 Key 或身份时，按完整迁移处理所有引用，不能伪装成普通属性修改；新节点的身份按 [本地新增](local-addition.md) 生成。
 
 插件相关节点（`Plugin`、`Plugins`、`JsPlugins`，或其直接子节点）必须附带：
 

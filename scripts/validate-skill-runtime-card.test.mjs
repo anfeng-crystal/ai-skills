@@ -5,6 +5,7 @@ import path from "node:path";
 import test from "node:test";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { readUpstreamOriginals, verifyUpstreamOriginal } from "./upstream-originals.mjs";
 
 const validator = fileURLToPath(new URL("./validate-skill-runtime-card.mjs", import.meta.url));
 
@@ -79,6 +80,32 @@ test("accepts an English routing heading", () => {
   fs.writeFileSync(path.join(skill, "SKILL.md"), runtimeCard().replace("## 触发与路由", "## Routing"), "utf8");
 
   const result = spawnSync(process.execPath, [validator, "--path", skill, "--strict"], { encoding: "utf8" });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+});
+
+test("the manifest covers every shipped skill and local runtime cards pass strict checks", () => {
+  const root = path.resolve(path.dirname(validator), "..");
+  const source = path.join(root, "skills");
+  const manifest = JSON.parse(fs.readFileSync(path.join(root, "config/skills-manifest.json"), "utf8"));
+  const originals = readUpstreamOriginals(root);
+  const names = [];
+  const args = [validator, "--strict"];
+  for (const category of fs.readdirSync(source, { withFileTypes: true })) {
+    if (!category.isDirectory() || category.name.startsWith(".")) continue;
+    const folder = path.join(source, category.name);
+    for (const name of fs.readdirSync(folder)) {
+      const dir = path.join(folder, name);
+      if (!fs.existsSync(path.join(dir, "SKILL.md"))) continue;
+      names.push(name);
+      // Pinned originals carry upstream headings. Check both original files byte for byte.
+      if (originals.has(dir)) verifyUpstreamOriginal(originals.get(dir));
+      else args.push("--path", dir);
+    }
+  }
+  assert.deepEqual(names.sort(), manifest.skills.map((entry) => entry.name).sort());
+  assert.equal(new Set(names).size, names.length, "duplicate skill name");
+  const result = spawnSync(process.execPath, args, { encoding: "utf8" });
+  assert.ifError(result.error);
   assert.equal(result.status, 0, result.stdout + result.stderr);
 });
 

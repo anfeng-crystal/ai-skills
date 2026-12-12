@@ -17,7 +17,7 @@ timestamp	commit	skill	prompt_id	baseline_score	old_score	new_score	avg_skill_de
 |------|------|------|
 | timestamp | ISO 8601 时间戳 | 2026-03-31T10:00 |
 | commit | git commit SHA（baseline时为"baseline"） | a1b2c3d |
-| skill | skill 名称 | skill-a |
+| skill | 本地评测记录所属的 Skill 目录名 | skill-a |
 | prompt_id | 对应 `test-prompts.json` 中唯一且实际存在的案例 ID | case-1 |
 | baseline_score | no_skill 基线分数；未做该对照填 `-` | 65 |
 | old_score | 旧版分数；未测量填 `-` | 78 |
@@ -32,4 +32,4 @@ timestamp	commit	skill	prompt_id	baseline_score	old_score	new_score	avg_skill_de
 
 表头不得重名，每行列数与表头一致；正文中的制表符或换行先概括为单行文本，不改变分隔符。示例数字和模型名不能当成实际测量。调用了子代理只说明评审来源独立，不自动证明 `full_test`。
 
-旧表头的 `dimension`、`note` 可合并到 `notes`，但不能编造缺失的 `prompt_id`；无法关联案例时保留为历史记录并说明限制。验证器默认对旧格式警告，`--strict-results` 将其判错；不为消除警告捏造测量或案例。
+旧表头的 `dimension`、`note` 可合并到 `notes`，但不能编造缺失的 `prompt_id`；无法关联案例时保留为历史记录并说明限制。旧格式、标准表中与所在 Skill 目录不符的名称和未知状态默认告警。开启 `--strict-results` 时以上情况均返回失败。保留缺测说明，禁止编造测量值或案例。

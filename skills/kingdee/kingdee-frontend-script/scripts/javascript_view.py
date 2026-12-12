@@ -17,6 +17,7 @@ class EventCall:
     operation: str
     name: str
     offset: int
+    argument_end: int | None = None
 
 
 @dataclass(frozen=True)
@@ -64,10 +65,12 @@ class Scanner:
         self.regex_allowed = regex_allowed
 
     def event_argument(self) -> Token | None:
-        if (len(self.tokens) >= 2 and self.tokens[-1].value == '('
-                and self.tokens[-2].value in {'addEventListener', 'removeEventListener'}):
-            return self.tokens[-2]
-        return None
+        if len(self.tokens) < 2 or self.tokens[-1].value != '(':
+            return None
+        callee = self.tokens[-2]
+        if callee.value == '?.' and len(self.tokens) >= 3:
+            callee = self.tokens[-3]
+        return callee if callee.value in {'addEventListener', 'removeEventListener'} else None
 
     def quoted(self, start: int) -> int:
         quote, cursor = self.text[start], start + 1
@@ -82,7 +85,7 @@ class Scanner:
                 event = self.event_argument()
                 if event:
                     name = self.text[start + 1:cursor]
-                    self.events.append(EventCall(event.value, name, event.start))
+                    self.events.append(EventCall(event.value, name, event.start, end))
                     if '\\' in name:
                         self.limitations.append(Limitation(start, 'Escaped event names are not fully decoded'))
                 self.emit('<string>', start, end, False)

@@ -1,11 +1,11 @@
-import { cp, mkdir, readFile, rm } from 'node:fs/promises';
+import { cp, lstat, mkdir, readFile, rm } from 'node:fs/promises';
 import path from 'node:path';
 import process from 'node:process';
 
 const project = process.cwd();
 const config = JSON.parse(await readFile(path.join(project, 'cosmic-control.json'), 'utf8'));
 
-function insideProject(rawPath, label) {
+async function insideProject(rawPath, label, allowMissing = false) {
   if (typeof rawPath !== 'string' || path.isAbsolute(rawPath)) {
     throw new Error(`${label} must be project-relative`);
   }
@@ -14,11 +14,34 @@ function insideProject(rawPath, label) {
   if (!relative || relative.startsWith('..') || path.isAbsolute(relative)) {
     throw new Error(`${label} escapes the project`);
   }
-  return resolved;
+  // Compare existing directories by identity: spelling alone misses case aliases.
+  const ancestors = new Set();
+  let identity;
+  let current = project;
+  for (const part of relative.split(path.sep)) {
+    current = path.join(current, part);
+    try {
+      const entry = await lstat(current, { bigint: true });
+      if (!entry.isDirectory() || entry.isSymbolicLink()) {
+        throw new Error(`${label} must use ordinary project directories`);
+      }
+      identity = `${entry.dev}:${entry.ino}`;
+      ancestors.add(identity);
+    } catch (error) {
+      if (error.code === 'ENOENT' && allowMissing) return { resolved, ancestors };
+      throw error;
+    }
+  }
+  return { resolved, ancestors, identity };
 }
 
-const source = insideProject(config.sourceDir, 'sourceDir');
-const output = insideProject(config.build?.outputDir, 'build.outputDir');
+const inputDir = await insideProject(config.sourceDir, 'sourceDir');
+const outputDir = await insideProject(config.build?.outputDir, 'build.outputDir', true);
+if (inputDir.ancestors.has(outputDir.identity) || outputDir.ancestors.has(inputDir.identity)) {
+  throw new Error('sourceDir and build.outputDir must not contain each other');
+}
+const source = inputDir.resolved;
+const output = outputDir.resolved;
 if (path.relative(project, output).split(path.sep).length < 2) {
   throw new Error('build.outputDir must be nested below a project directory');
 }

@@ -97,13 +97,11 @@ def validate_base_url(raw: Any) -> None:
     except ValueError:
         fail("target.base_url is not a valid origin URL")
     if parsed.scheme not in {"http", "https"}:
-        fail("target.base_url scheme must be https, or http for loopback tests")
+        fail("target.base_url scheme must be http or https")
     if not parsed.hostname or parsed.username or parsed.password:
         fail("target.base_url must be an origin without embedded credentials")
     if parsed.query or parsed.fragment or parsed.path not in {"", "/"}:
         fail("target.base_url must not contain a path, query, or fragment")
-    if parsed.scheme == "http" and parsed.hostname not in {"127.0.0.1", "::1", "localhost"}:
-        fail("plain HTTP is allowed only for loopback mock servers")
 
 
 

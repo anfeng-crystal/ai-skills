@@ -17,6 +17,7 @@ import kd.bos.dataentity.OperateOption;
 import kd.bos.dataentity.entity.DynamicObject;
 import kd.bos.dataentity.entity.DynamicObjectCollection;
 import kd.bos.dataentity.resource.ResManager;
+import kd.bos.entity.operate.result.OperationResult;
 import kd.bos.orm.query.QCP;
 import kd.bos.orm.query.QFilter;
 import kd.bos.servicehelper.BusinessDataServiceHelper;
@@ -31,6 +32,7 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.stream.Collectors;
 
 public class DynamicObjectCrudSample {
@@ -88,16 +90,19 @@ public class DynamicObjectCrudSample {
     }
 
     /**
-     * 批量保存并触发保存校验 / 保存插件。
+     * 独立调用使用默认保存选项。从已有操作发起时沿用其选项。
+     * 调用方按结果核对逐单成功项和错误项，空批次无需处理。
      */
-    public void saveOpBatch(Collection<DynamicObject> bills) {
-        if (CollectionUtils.isNotEmpty(bills)) {
-            SaveServiceHelper.saveOperate(FORM_ID, bills.toArray(new DynamicObject[0]), OperateOption.create());
+    public Optional<OperationResult> saveOpBatch(Collection<DynamicObject> bills) {
+        if (bills == null || bills.isEmpty()) {
+            return Optional.empty();
         }
+        DynamicObject[] batch = bills.toArray(new DynamicObject[0]);
+        return Optional.of(SaveServiceHelper.saveOperate(FORM_ID, batch, OperateOption.create()));
     }
 
     /**
-     * 批量直接保存，适合已完成预校验的后台修数 / 中间表同步。
+     * 批量持久化仅需写入数据的中间表。业务单据依赖保存操作时使用 saveOpBatch。
      */
     public void saveBatchDirectly(Collection<DynamicObject> bills) {
         if (CollectionUtils.isNotEmpty(bills)) {
@@ -118,6 +123,9 @@ public class DynamicObjectCrudSample {
      * 按主键集合批量加载实体包，适合后续统一修改后再保存。
      */
     public DynamicObject[] loadByPks(Collection<?> pkValues) {
+        if (pkValues == null || pkValues.isEmpty()) {
+            return new DynamicObject[0];
+        }
         return BusinessDataServiceHelper.load(
                 FORM_ID,
                 "id,billno,billstatus,remark," + ENTRY_KEY + "." + FIELD_ENTRY_TEXT,

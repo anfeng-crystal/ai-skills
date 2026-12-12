@@ -1,0 +1,16 @@
+[
+  {"query":"对照我选定的稿件核对真实网页的首屏、滚动区和弹层，先不要改。","should_trigger":true},
+  {"query":"请把确认的第三页按原母版做成可编辑的 PPT，保留其他页。","should_trigger":true},
+  {"query":"按 B 版完成原生 Android 详情页，验证系统字号变化后的布局。","should_trigger":true},
+  {"query":"这份定稿和导出海报的裁切、字号有哪些偏差？","should_trigger":true},
+  {"query":"按既定稿验收网页，检查合成色是否达标，列差异即可。","should_trigger":true},
+  {"query":"请只查演示稿里原来可编辑的对象保存重开后有没有变化。","should_trigger":true},
+  {"query":"将 iOS 列表的图标间距按指定值调整，只改这一个位置。","should_trigger":true},
+  {"query":"根据 B 稿在 Vue 工程实现分页和筛选。","should_trigger":false},
+  {"query":"请审查 React 组件代码与状态管理。","should_trigger":false},
+  {"query":"我还没有选稿，帮我选一个更合适的方向。","should_trigger":false},
+  {"query":"重新评价这个页面的视觉风格是否适合受众。","should_trigger":false},
+  {"query":"只抽取 PPT 里的数字，不改排版。","should_trigger":false},
+  {"query":"核对离线 HTML 月报里的数据条数和网络请求。","should_trigger":false},
+  {"query":"我希望更美观，先找几套演示模板给我挑，不制作成品。","should_trigger":false}
+]

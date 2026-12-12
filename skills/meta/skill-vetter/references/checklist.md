@@ -1,47 +1,8 @@
-# 审查清单
+# 安装前审查清单
 
-`skill-vetter` v1 先检查这些项目：
-
-## 1. 路径与结构
-- 输入路径是否存在
-- 是否能唯一定位到一个 `SKILL.md`
-- `SKILL.md` frontmatter 是否包含 `name` 和 `description`
-- 是否混入大量与 skill 无关的安装文档、流程文档或打包残留
-
-## 2. 宿主集成风险
-- 是否写入或覆盖：
-  - `~/.codex/skills`
-  - `~/.claude/skills`
-  - `~/.agents/skills`
-  - `~/.junie/skills`
-- 是否包含 `AGENTS.md`、`CLAUDE.md`、安装脚本、命令目录等宿主特化文件
-
-## 3. 危险命令
-- `rm -rf`
-- `git reset --hard`
-- `git checkout --`
-- `curl | sh` / `wget | bash`
-- 强制复制或删除宿主目录
-
-## 4. 联网与安装行为
-- `git clone`
-- `npm/pnpm/yarn/pip/uv/brew install`
-- 下载远程资源
-- 自带 setup / install / bootstrap 脚本
-
-## 5. 代码执行与系统调用
-- `child_process.exec/spawn`
-- `subprocess.run/Popen`
-- `os.system`
-- `shell=True`
-- `eval` / `new Function`
-
-## 6. 路径与凭据
-- 绝对路径、用户目录硬编码
-- Token、API key、密码、Basic Auth 提示
-- 写死的主机地址、企业内网地址、用户环境假设
-
-## 7. 决策
-- 只有结构完整且未发现显著风险时，才建议 `allow`
-- 有脚本、联网、宿主写入、软链接、安装行为时，通常至少 `review_needed`
-- 有 destructive 或远程执行模式时，直接 `block`
+1. **确认范围。** 比对 `entryFiles`、`fileSummary`、`agentFiles` 和实际安装计划。核对各入口的名称、描述和顶层结构。多入口、忽略目录、发现深度、包内链接及编码问题要逐项列出。位置摘要模式需在本地查看入口元数据。
+2. **追到实际动作。** 从安装说明、SKILL、AGENTS、CLAUDE、宿主命令与清单中的钩子追到调用文件。检查自动触发、默认清理、目录覆盖、软链接和失败恢复。核对 Codex、Claude、Agents、Junie、Hermes 的 skills 目录、绝对路径和用户目录假设。只读核对命令执行器、动态求值和子进程。
+3. **分开看名称与权限。** `installScripts` 按 install、setup、bootstrap 文件名及 setup 子目录统计脚本，只作定位。检查 PowerShell 管理员指令、提权启动、系统包管理器、联网安装与资源下载。记录是否需要管理员、实际会改动哪里，以及是否扩大了用户给定的扫描范围。
+4. **核对破坏性行为。** 检查强制回滚、远程脚本管道、递归清理和单文件删除。对 Shell、批处理、PowerShell、Python 与 Node 脚本分别核对默认路径、参数来源、保护条件和清理时机。检查报告或禁止性示例按[风险模型](risk-model.md)复核，不靠文件名豁免。
+5. **核对敏感数据。** 沿配置读取、令牌参数、Cookie、缓存、HTTP、数据库和日志追踪来源与目的地。位置摘要仍保留相对文件名。对外引用前复查脱敏内容和授权。
+6. **给出结论。** 如实列出工具建议、人工判断、未覆盖文件与待核事项。脚本数量不等于风险数量。安装与能力吸收分别按[决策矩阵](decision-matrix.md)处理。

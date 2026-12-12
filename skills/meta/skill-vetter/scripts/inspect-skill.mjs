@@ -10,20 +10,29 @@ import { HOST_TARGETS, RULES } from "./risk-rules.mjs";
 import { resolveSkillTarget, collectFiles, readScanText, BINARY_EXTENSIONS, AGENT_FILES } from "./scan-files.mjs";
 import { redactReportPaths, redactSourceText } from "./redaction.mjs";
 
+const usage = "Usage: node scripts/inspect-skill.mjs --path <skill directory or SKILL.md> [--json] [--strict] [--locations-only]";
+
 main().catch((error) => {
-  console.error(redactSourceText(error instanceof Error ? error.message : String(error)));
+  console.error(process.argv.slice(2).includes("--locations-only")
+    ? "Inspection failed. Check the arguments and the input directory or SKILL.md."
+    : redactSourceText(error instanceof Error ? error.message : String(error)));
   process.exit(1);
 });
 
 async function main() {
   const options = parseArgs(process.argv.slice(2));
+  if (options.help) {
+    console.log(usage + "\nA positional path is also accepted. --strict returns 2 for review_needed or block. Input errors return 1."
+      + "\n--locations-only omits absolute roots, frontmatter and source excerpts. Relative filenames remain visible.");
+    return;
+  }
   if (!options.path) {
-    throw new Error("Usage: node scripts/inspect-skill.mjs --path /absolute/path/to/skill [--json] [--strict]");
+    throw new Error(usage);
   }
 
   const inputPath = path.resolve(options.path);
   const report = await inspectPath(inputPath);
-  printReport(redactReportPaths(report), options.json);
+  printReport(redactReportPaths(report, options.locationsOnly), options.json);
 
   if (options.strict && report.recommendation !== "allow") {
     process.exitCode = 2;
@@ -35,14 +44,16 @@ function parseArgs(argv) {
     path: null,
     json: false,
     strict: false,
+    locationsOnly: false,
   };
 
   for (let index = 0; index < argv.length; index += 1) {
     const token = argv[index];
     switch (token) {
       case "--path": {
+        if (parsed.path !== null) throw new Error("Provide only one input path.");
         const value = argv[++index];
-        if (!value || value.startsWith("--")) {
+        if (!value || value.startsWith("--") || value === "-h") {
           throw new Error("--path requires a path value");
         }
         parsed.path = value;
@@ -51,8 +62,15 @@ function parseArgs(argv) {
       case "--json":
         parsed.json = true;
         break;
+      case "--locations-only":
+        parsed.locationsOnly = true;
+        break;
       case "--strict":
         parsed.strict = true;
+        break;
+      case "--help":
+      case "-h":
+        parsed.help = true;
         break;
       default:
         if (!token.startsWith("--") && !parsed.path) {
@@ -103,7 +121,7 @@ async function inspectPath(inputPath) {
       unscannedDirectories: new Set(directoryGaps.map((gap) => gap.filePath)).size,
     },
     hostTargetsDetected: [],
-    findings: [],
+    findings: new Map(),
     manualReview: [],
     recommendation: "allow",
     rationale: [],
@@ -119,7 +137,7 @@ async function inspectPath(inputPath) {
     addFinding(report, {
       severity: "medium",
       category: "unscanned_content",
-      file: relativeFile(target.scanRoot, gap.filePath),
+      file: gap.filePath === target.scanRoot ? "." : relativeFile(target.scanRoot, gap.filePath),
       line: 1,
       match: gap.reason,
       reason: "目录内容或入口发现未完成；需补充审查后才能完成安装前判断。",
@@ -204,9 +222,9 @@ async function inspectPath(inputPath) {
     }
     if (isScriptLike(filePath)) {
       report.fileSummary.scriptFiles += 1;
-    }
-    if (base === "install.sh" || base.startsWith("setup-") || relative.includes("/setup/")) {
-      report.fileSummary.installScripts += 1;
+      if (/^(?:install|setup|bootstrap)(?:[-_.]|$)/.test(base) || /(?:^|[\\/])setup[\\/]/i.test(relative)) {
+        report.fileSummary.installScripts += 1;
+      }
     }
 
     const result = textCache.get(filePath) || await readScanText(filePath);
@@ -230,7 +248,7 @@ async function inspectPath(inputPath) {
   }
 
   if (report.fileSummary.installScripts > 0) {
-    report.manualReview.push("包含 install/setup 脚本；请人工复核安装步骤和宿主目录影响。");
+    report.manualReview.push("包含 install、setup 或 bootstrap 类脚本，请人工复核安装步骤和宿主目录影响。");
   }
   if (report.fileSummary.readmeFiles > 0) {
     report.manualReview.push("存在 README 或额外说明文档；请确认是否包含安装副作用或环境假设。");
@@ -275,22 +293,30 @@ function readFrontmatterValue(body, key) {
 
 function scanText(report, relative, text) {
   const lines = text.split(/\r?\n/);
+  const reference = /(?:^|[\\/])references[\\/].+\.md$/i.test(relative) &&
+    !/^(?:SKILL|README|AGENTS|CLAUDE)\.md$/i.test(path.basename(relative));
+  const diagnostic = path.basename(relative) === "validation-report.json" && validReport(text);
+  const rules = RULES.filter(rule => (!rule.files || rule.files.test(relative))
+    && (rule.id !== "auto_action" || shouldCheckAutoAction(relative)));
+  let fence = "";
   for (let lineIndex = 0; lineIndex < lines.length; lineIndex += 1) {
     const line = lines[lineIndex];
-    for (const rule of RULES) {
-      if (rule.id === "auto_action" && !shouldCheckAutoAction(relative)) {
-        continue;
-      }
-      if (!rule.regex.test(line)) {
-        continue;
-      }
+    if (reference) {
+      const marker = line.match(/^ {0,3}(`{3,}|~{3,})(.*)$/);
+      if (marker && !fence) fence = marker[1];
+      else if (marker && marker[1].startsWith(fence) && !marker[2].trim()) fence = "";
+    }
+    for (const rule of rules) {
+      if (!rule.regex.test(line) || rule.exclude?.test(line)) continue;
+      const example = rule.severity === "critical" && isProhibitedExample(line, reference && !fence, diagnostic);
       addFinding(report, {
-        severity: rule.severity,
+        severity: example ? "high" : rule.severity,
+        ...(example && { originalSeverity: rule.severity, context: "prohibited_example" }),
         category: rule.category,
         file: relative,
         line: lineIndex + 1,
         match: trimExcerpt(line),
-        reason: rule.reason,
+        reason: example ? "仅命中列为禁止项的命令名，原规则为 critical。需核对安装入口和实际调用。" : rule.reason,
       });
     }
   }
@@ -308,6 +334,27 @@ function scanText(report, relative, text) {
   }
 }
 
+function validReport(text) {
+  try {
+    const value = JSON.parse(text);
+    return value !== null && typeof value === "object";
+  } catch {
+    return false;
+  }
+}
+
+// Match only a standalone prohibition of a bare command. A filename, a negation
+// elsewhere, a path operand or a second instruction cannot soften a finding.
+function isProhibitedExample(line, reference, diagnostic) {
+  let description;
+  if (diagnostic) {
+    description = line.match(/^\s*\{?\s*"(?:message|reason|description|note|detail)"\s*:\s*"([^"\\]+)"\s*\}?\s*,?\s*$/)?.[1];
+  } else if (reference && !/^(?: {4}|\t)/.test(line)) {
+    description = line.trim().replace(/^[-*+]\s+/, "");
+  }
+  return Boolean(description && /^(?:(?:禁止|严禁|不得|不要)(?:使用|运行|执行)?|(?:do not|never) (?:run|execute))\s*[:：]?\s*(`?)(?:rm -rf|git reset --hard|git checkout --|(?:curl|wget) \| (?:sh|bash))\1[。.]?$/i.test(description));
+}
+
 function recordHostTargets(report, text) {
   for (const target of HOST_TARGETS) {
     if (target.pattern.test(text) && !report.hostTargetsDetected.includes(target.name)) {
@@ -318,16 +365,11 @@ function recordHostTargets(report, text) {
 
 function addFinding(report, finding) {
   const dedupeKey = `${finding.category}:${finding.file}:${finding.line}:${finding.match}`;
-  if (report.findings.some((item) => item.dedupeKey === dedupeKey)) {
-    return;
-  }
-  report.findings.push({
-    ...finding,
-    dedupeKey,
-  });
+  if (!report.findings.has(dedupeKey)) report.findings.set(dedupeKey, finding);
 }
 
 function finalizeRecommendation(report) {
+  report.findings = [...report.findings.values()].sort(compareFindings);
   const severities = report.findings.map((finding) => finding.severity);
   const hasCritical = severities.includes("critical");
   const hasHigh = severities.includes("high");
@@ -344,16 +386,13 @@ function finalizeRecommendation(report) {
     report.rationale.push("未发现阻断性静态风险，可进入后续安装或分发流程。");
   }
 
-  report.findings = report.findings
-    .map(({ dedupeKey, ...finding }) => finding)
-    .sort(compareFindings);
   report.manualReview = Array.from(new Set(report.manualReview));
   report.entryFiles = Array.from(new Set(report.entryFiles)).sort();
   report.agentFiles = Array.from(new Set(report.agentFiles)).sort();
   report.binaryArtifacts = Array.from(new Set(report.binaryArtifacts)).sort();
   report.networkDbAccess = uniqueFindingsByCategory(report.findings, ["network_access", "database_access"]);
-  report.filesystemWrites = uniqueFindingsByCategory(report.findings, ["host_integration", "symlink_or_copy"]);
-  report.destructiveOps = uniqueFindingsByCategory(report.findings, ["destructive_command", "remote_bootstrap"]);
+  report.filesystemWrites = uniqueFindingsByCategory(report.findings, ["host_integration", "symlink_or_copy", "filesystem_delete"]);
+  report.destructiveOps = uniqueFindingsByCategory(report.findings, ["destructive_command", "remote_bootstrap", "filesystem_delete"]);
   report.secretHits = uniqueFindingsByCategory(report.findings, ["secrets_or_auth"]);
   report.absolutePathHits = uniqueFindingsByCategory(report.findings, ["hardcoded_path"]);
   report.autoActionHits = uniqueFindingsByCategory(report.findings, ["auto_action"]);
@@ -375,9 +414,11 @@ function printReport(report, json) {
   }
 
   console.log(`Recommendation: ${report.recommendation}`);
-  console.log(`Inspected root: ${report.inspectedRoot}`);
-  console.log(`Skill root: ${report.skillRoot || "(multiple)"}`);
-  console.log(`Skill name: ${report.frontmatter.name || "(missing)"}`);
+  if (report.inspectedRoot) {
+    console.log(`Inspected root: ${report.inspectedRoot}`);
+    console.log(`Skill root: ${report.skillRoot || "(multiple)"}`);
+    console.log(`Skill name: ${report.frontmatter.name || "(missing)"}`);
+  }
   console.log(`Host targets: ${report.hostTargetsDetected.join(", ") || "none"}`);
   console.log(`Entry files: ${report.entryFiles.join(", ") || "none"}`);
   console.log(`Agent files: ${report.agentFiles.join(", ") || "none"}`);
@@ -413,16 +454,13 @@ function printReport(report, json) {
 
 function isScriptLike(filePath) {
   const ext = path.extname(filePath).toLowerCase();
-  const base = path.basename(filePath).toLowerCase();
-  return [".sh", ".bash", ".zsh", ".py", ".js", ".mjs", ".cjs", ".ts", ".tsx", ".bat", ".ps1"].includes(ext) ||
-    base === "install.sh";
+  return [".sh", ".bash", ".zsh", ".py", ".js", ".mjs", ".cjs", ".ts", ".tsx", ".bat", ".cmd", ".ps1"].includes(ext);
 }
 
 function uniqueFindingsByCategory(findings, categories) {
-  return findings
+  return [...new Set(findings
     .filter((finding) => categories.includes(finding.category))
-    .map((finding) => `${finding.file}:${finding.line}`)
-    .filter((value, index, array) => array.indexOf(value) === index);
+    .map((finding) => `${finding.file}:${finding.line}`))];
 }
 
 function shouldCheckAutoAction(relative) {

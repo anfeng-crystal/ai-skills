@@ -27,6 +27,7 @@
       "className": "com.example.Plugin",
       "pageElement": "form|list|operation|entry",
       "formPage": "edit|view|list",
+      "enabled": "false",
       "source": "metadata|source|jar"
     }
   ]
@@ -37,7 +38,9 @@ Rules:
 
 - `formId` 优先取 analyzer 的 `formPage` 原值；只有操作插件可使用 `operation:<opKey>`。
 - `pageType` 允许值包括 `pc-form`、`mobile-bill`、`mobile-list`、`operation`、`entry`、`unknown`。
-- `source` 表达证据来源，不表达可信度打分；可信度和缺口写入 `warnings`。
+- 用 `formId` 和 `pageType` 一起定位入口，保留每项的 `pageElement`。缺少页面或操作依据时 `entity` 只是占位，不能断言 PC 挂载。
+- `enabled` 有值时按输入原样保留，空串或缺项代表未确认。不要按字符串真值判断 `"false"`。
+- `source` 标明证据来源，工作区源码记作 `source`。可信度和缺口写入 `warnings`。
 
 ## Fields
 
@@ -67,14 +70,14 @@ Rules:
 
 ## 生成方式
 
-优先使用脚本：
+在 Skill 根目录运行脚本。Windows 将 `python3` 换为 `py -3`。
 
 ```bash
 python3 scripts/metadata_contract.py --inventory <inventory.json> --environment dev --output contract.json
 python3 scripts/metadata_contract.py --quick-cache scripts/.metadata_cache/<entity>.json --environment dev
 ```
 
-`inventory.json` 适合生成插件和页面挂载摘要；quick query cache 适合补字段摘要。两者可同时传入。
+清单提供插件和页面挂载，缓存补充字段。合并前核对项目、环境和采集时间，`--environment` 是调用方给出的来源标签。实体编号冲突时命令退出 2，旧输出保持不变。此时改用同一实体的证据，不能用 `--entity-number` 掩盖冲突。
 
 ## 消费边界
 

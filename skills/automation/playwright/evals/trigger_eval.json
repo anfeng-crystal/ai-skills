@@ -5,6 +5,8 @@
   {"query": "Playwright 浏览器自动化测试", "should_trigger": true},
   {"query": "用已登录的后台页面只截一张当前页面截图", "should_trigger": true},
   {"query": "写一个 Playwright 的页面操作脚本", "should_trigger": true},
+  {"query": "只读查看已经登录的后台表单，不触发自动保存或提交", "should_trigger": true},
+  {"query": "只核实已知 URL 的原文更新时间，不需要打开浏览器或生成脚本", "should_trigger": false},
   {"query": "帮我用 curl 抓取网页内容", "should_trigger": false},
   {"query": "帮我查一下这个网页的最新信息", "should_trigger": false},
   {"query": "帮我用 Playwright 抓取网页内容", "should_trigger": false},

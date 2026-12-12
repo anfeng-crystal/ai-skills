@@ -1,0 +1,14 @@
+[
+  {"query": "KCS 上已经查到了节点，请 SSH 直连运行容器查苍穹插件的异常栈。", "should_trigger": true},
+  {"query": "分析现有星瀚日志里的慢 SQL 和 Trace 调用链。", "should_trigger": true},
+  {"query": "用苍穹 Monitor 按指定 TraceId 查生产的事件日志，别改配置。", "should_trigger": true},
+  {"query": "请核对 ISCB 服务流程的运行日志，定位哪一步耗时最长。", "should_trigger": true},
+  {"query": "从已有的实体运行监控导出里追踪苍穹分录被谁删除。", "should_trigger": true},
+  {"query": "根据苍穹工作流引擎日志判断 Job 是否积压，只用附件。", "should_trigger": true},
+  {"query": "只查金蝶 KCS 上 mservice 的状态和实际运行副本数，别重启。", "should_trigger": false},
+  {"query": "根据已核实的 KCS 接口拟一份重启计划，给我摘要后先停下。", "should_trigger": false},
+  {"query": "上传重启后请从苍穹首页打开单据，核对按钮和页面保存。", "should_trigger": false},
+  {"query": "只从苍穹业务库查询工作流表里待消费的记录数。", "should_trigger": false},
+  {"query": "帮我调整 ISCB 服务流程的字段映射。", "should_trigger": false},
+  {"query": "优化苍穹报表插件 Java 查询，源码已附，无需采集日志。", "should_trigger": false}
+]

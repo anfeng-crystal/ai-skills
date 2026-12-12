@@ -61,7 +61,7 @@ class SessionResponseTests(unittest.TestCase):
                 self.assertIs(actual, expected)
                 post.assert_called_once_with(
                     BASE_URL + "/api/login/getUserLanguage.do",
-                    headers={"Cookie": "", "ajax": "true"}, timeout=8)
+                    headers={"Cookie": "", "ajax": "true"}, timeout=8, allow_redirects=False)
 
     def test_non_object_json_does_not_confirm_session(self):
         for body in ('[]', 'null', '"language"', '42', 'true'):
@@ -91,7 +91,7 @@ class SessionResponseTests(unittest.TestCase):
         post.assert_called_once_with(
             BASE_URL + "/api/login/getUserLanguage.do",
             headers={"Cookie": "fixture-cookie", "ajax": "true",
-                     "kd-csrf-token": "fixture-csrf"}, timeout=3)
+                     "kd-csrf-token": "fixture-csrf"}, timeout=3, allow_redirects=False)
 
 
 class SessionCliTests(unittest.TestCase):
@@ -121,7 +121,7 @@ class SessionCliTests(unittest.TestCase):
                         network.assert_not_called()
                         post.assert_called_once_with(
                             {BASE_URL + '/api/login/getUserLanguage.do'!r},
-                            headers={{'Cookie': 'fixture-cli-cookie', 'ajax': 'true'}}, timeout=8)
+                            headers={{'Cookie': 'fixture-cli-cookie', 'ajax': 'true'}}, timeout=8, allow_redirects=False)
                     sys.exit(code)
                 """)
                 completed = subprocess.run([sys.executable, "-B", "-c", source],

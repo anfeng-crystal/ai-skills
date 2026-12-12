@@ -3,11 +3,7 @@
 支持 PostgreSQL、MySQL、Oracle、SQL Server 四种数据库。
 使用统一的 DB-API 2.0 接口，调用方无需关心具体驱动。
 
-驱动安装：
-  PostgreSQL: pip install psycopg2-binary
-  MySQL:      pip install pymysql
-  Oracle:     pip install oracledb
-  SQL Server: pip install pymssql
+首次连接时按需加载对应驱动，缺失时安装到用户缓存。
 """
 
 import logging
@@ -20,6 +16,7 @@ SCRIPT_DIR = Path(__file__).parent
 sys.path.append(str(SCRIPT_DIR))
 sys.path.append(str(SCRIPT_DIR.parent)) # 通常需3级返回：scripts → skill_dir → skills → root
 
+from kingdee_db_drivers import load_driver
 from models import DBConfig
 
 logger = logging.getLogger(__name__)
@@ -42,7 +39,7 @@ def get_connection(db_config: DBConfig):
 
 
 def _connect_postgresql(cfg: DBConfig):
-    import psycopg2
+    psycopg2 = load_driver("psycopg2")
     return psycopg2.connect(
         host=cfg.host, port=cfg.port, database=cfg.database,
         user=cfg.username, password=cfg.password,
@@ -50,7 +47,7 @@ def _connect_postgresql(cfg: DBConfig):
 
 
 def _connect_mysql(cfg: DBConfig):
-    import pymysql
+    pymysql = load_driver("pymysql")
     return pymysql.connect(
         host=cfg.host, port=cfg.port, database=cfg.database,
         user=cfg.username, password=cfg.password,
@@ -59,13 +56,13 @@ def _connect_mysql(cfg: DBConfig):
 
 
 def _connect_oracle(cfg: DBConfig):
-    import oracledb
+    oracledb = load_driver("oracledb")
     dsn = f"{cfg.host}:{cfg.port}/{cfg.database}"
     return oracledb.connect(user=cfg.username, password=cfg.password, dsn=dsn)
 
 
 def _connect_sqlserver(cfg: DBConfig):
-    import pymssql
+    pymssql = load_driver("pymssql")
     return pymssql.connect(
         server=cfg.host, port=cfg.port, database=cfg.database,
         user=cfg.username, password=cfg.password,

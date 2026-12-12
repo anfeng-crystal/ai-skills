@@ -1,4 +1,6 @@
+import contextlib
 import importlib.util
+import io
 import json
 import os
 from pathlib import Path
@@ -14,6 +16,54 @@ spec.loader.exec_module(query)
 
 
 class ReadonlyQueryTests(unittest.TestCase):
+    def test_project_password_does_not_change_installer_or_leak_to_next_project(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {}, clear=True):
+            env = Path(tmp) / "project.env"
+            env.write_text("PIP_INDEX_URL=unused\nSAMPLE_DB_PASSWORD='a=b'\n", encoding="utf-8")
+            self.assertEqual(query.read_password("SAMPLE_DB_PASSWORD", [env]), "a=b")
+            self.assertNotIn("PIP_INDEX_URL", os.environ)
+            self.assertIsNone(query.read_password("SAMPLE_DB_PASSWORD", []))
+            os.environ["SAMPLE_DB_PASSWORD"] = "process"
+            self.assertEqual(query.read_password("SAMPLE_DB_PASSWORD", [env]), "process")
+
+    def test_quoted_values_and_identifiers_are_not_comments_or_statements(self):
+        sql = """select 'a/*b*/c', 'don''t--cut;delete', "update", "a""--b" from public.sample"""
+        self.assertEqual(query.validate_readonly_sql(sql + "; -- review"), sql)
+
+    def test_comments_inside_values_do_not_hide_another_statement_or_a_write(self):
+        for sql in ("select 'ok--'; select 2", "select '/*'; select '*/'",
+                    "with t as (delete from sample returning *) select * from t",
+                    "select 1 /* unfinished", "select 'unfinished"):
+            with self.subTest(sql=sql), self.assertRaises(query.UsageError):
+                query.validate_readonly_sql(sql)
+
+    def test_real_comments_can_contain_quotes_semicolons_and_keywords(self):
+        sql = "/* don't update; */ select 0 as amount -- '; drop\n;"
+        self.assertEqual(query.validate_readonly_sql(sql), "select 0 as amount")
+
+    def test_postgres_literal_forms_preserve_comment_markers(self):
+        sql = r"""select E'O\'Reilly--2026', $tag$/*data*/;delete$tag$, $$--$$"""
+        self.assertEqual(query.validate_readonly_sql(sql), sql)
+        for invalid in (sql + "; select 1", "select $tag$unfinished", "select E'unclosed\\'"):
+            with self.subTest(invalid=invalid), self.assertRaises(query.UsageError):
+                query.validate_readonly_sql(invalid)
+
+    def test_json_rows_are_parseable_with_diagnostics(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "ok-cosmic.dev.json").write_text("{}", encoding="utf-8")
+            out, err = io.StringIO(), io.StringIO()
+            with patch.dict(os.environ, {"KINGDEE_PROJECT_ROOT": str(root)}), \
+                 patch.object(query, "metadata_db_config", return_value={"dbname": "meta"}), \
+                 patch.object(query, "run_query", return_value=(["n"], [(0,), (None,)], True)), \
+                 contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                code = query.main(["--env", "dev", "--business-db", "sample", "--sql", "select 0",
+                                   "--format", "json", "--verbose"])
+            self.assertEqual(code, 0)
+            self.assertEqual(json.loads(out.getvalue()), [{"n": 0}, {"n": None}])
+            self.assertIn("business_db=sample", err.getvalue())
+            self.assertIn("truncated", err.getvalue())
+
     def test_dev_config_does_not_use_prod_mapping(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

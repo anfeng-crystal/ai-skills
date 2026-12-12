@@ -1,4 +1,5 @@
 [
+  {"query": "用 Exa 搜 Python 的官方 asyncio 文档，限定在 docs.python.org，回到原文确认例子。", "should_trigger": true},
   {"query": "帮我查一下这个库的最新版本号", "should_trigger": true},
   {"query": "帮我搜索一下最新的技术文档", "should_trigger": true},
   {"query": "打开这个网页帮我看看内容", "should_trigger": true},
@@ -10,5 +11,9 @@
   {"query": "帮我搜索多个平台的讨论内容", "should_trigger": false},
   {"query": "帮我分析一下这个 CSV 数据", "should_trigger": false},
   {"query": "帮我写一个爬虫脚本", "should_trigger": false},
-  {"query": "帮我实现一个网页功能", "should_trigger": false}
+  {"query": "帮我实现一个网页功能", "should_trigger": false},
+  {"query": "只读我当前已登录的知识页，核实正文是否包含这条修复，别查历史和书签。", "should_trigger": true},
+  {"query": "搜索摘要称功能已上线，帮我对照官方发布说明确认实际日期。", "should_trigger": true},
+  {"query": "我已粘贴完整网页正文，只按原文翻译，不要联网。", "should_trigger": false},
+  {"query": "把这批已导出的搜索结果按域名分组并去重，不再打开链接。", "should_trigger": false}
 ]

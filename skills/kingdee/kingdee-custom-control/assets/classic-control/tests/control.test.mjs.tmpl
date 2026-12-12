@@ -201,6 +201,26 @@ test('uses the latest lock after async rendering and resets it on re-init', asyn
   assert.equal(harness.calls.messages.length, 1);
 });
 
+test('preserves data across lock-only updates and honors explicit empty values', async () => {
+  const harness = await createHarness({ deferTemplates: true });
+  const control = new harness.Control(harness.model);
+  control.init({ data: 'initial' });
+  control.update({ data: 'pending' });
+  control.update({ lock: true });
+  harness.pendingTemplates[0].resolve('<section data-role="root"></section>');
+  await flushPromises();
+  assert.equal(harness.status.textContent, 'pending');
+  assert.equal(harness.action.disabled, true);
+  control.update({ data: 'visible' });
+  control.update({ lock: false });
+  assert.equal(harness.status.textContent, 'visible');
+  assert.equal(harness.action.disabled, false);
+  for (const [data, text] of [[0, '0'], [false, 'false'], [null, '']]) {
+    control.update({ data });
+    assert.equal(harness.status.textContent, text);
+  }
+});
+
 test('applies the latest update received before async rendering completes', async () => {
   const harness = await createHarness({ deferTemplates: true });
   const control = new harness.Control(harness.model);

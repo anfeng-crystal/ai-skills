@@ -9,6 +9,12 @@
   },
   "skills": [
     {
+      "name": "conversation-title",
+      "runtime": ["markdown", "node"],
+      "requiresKnowledge": false,
+      "optional": true
+    },
+    {
       "name": "in-your-own-words",
       "runtime": ["markdown"],
       "requiresKnowledge": false,
@@ -56,7 +62,7 @@
     },
     {
       "name": "kingdee-kingscript",
-      "runtime": ["markdown"],
+      "runtime": ["markdown", "python3", "node"],
       "requiresKnowledge": false,
       "optional": true
     },
@@ -68,7 +74,7 @@
     },
     {
       "name": "kingdee-frontend-script",
-      "runtime": ["markdown"],
+      "runtime": ["markdown", "python3"],
       "requiresKnowledge": false,
       "optional": true
     },
@@ -80,7 +86,7 @@
     },
     {
       "name": "kingdee-openapi-client",
-      "runtime": ["markdown"],
+      "runtime": ["markdown", "python3"],
       "requiresKnowledge": false,
       "optional": true
     },

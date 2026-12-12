@@ -1,0 +1,14 @@
+[
+  {"query":"把确定的预约页设计稿接入现有 Web 工程，复用项目主题。","should_trigger":true},
+  {"query":"修复网页版快速切换后旧请求把新场次覆盖的问题。","should_trigger":true},
+  {"query":"只审查 Web 组件中请求竞态和路由离开时的清理，不要改代码。","should_trigger":true},
+  {"query":"手机网页的长合同编号横向溢出，沿用现有布局修 CSS。","should_trigger":true},
+  {"query":"先拟一个前端列表状态恢复方案，确认后再实施。","should_trigger":true},
+  {"query":"修复共享弹窗组件关闭后的键盘焦点及退场动画。","should_trigger":true},
+  {"query":"网页方向还没决定，给两版交互设计稿让我选。","should_trigger":false},
+  {"query":"按已选定的设计稿只对照网页截图标注还原偏差。","should_trigger":false},
+  {"query":"按确认稿做一份可编辑的演示文稿。","should_trigger":false},
+  {"query":"只查离线 HTML 报表导出总数和原始数据是否相等。","should_trigger":false},
+  {"query":"为原生 SwiftUI 页面实现已定的系统控件反馈。","should_trigger":false},
+  {"query":"评审现有应用首屏的视觉重心，只要文字建议。","should_trigger":false}
+]

@@ -424,6 +424,8 @@ def run_post_lint(args: list, jdk_hint: Optional[str] = None,
 def main():
     global VERBOSE
 
+    if any(flag in sys.argv[1:] for flag in ("-h", "--help")):
+        sys.exit(subprocess.call([sys.executable, str(SCRIPT_DIR / "cosmic-post-lint.py"), "--help"]))
     if len(sys.argv) < 2:
         print("用法: cosmic-post-check.py <file_or_directory> [--fix-hint] [--json] [--strict] [--verbose]")
         print()
@@ -440,6 +442,8 @@ def main():
     json_mode = "--json" in remaining_args
 
     # 1. 检测 Gradle 项目
+    if Path(target).suffix in {".ts", ".js"}:
+        sys.exit(run_post_lint(remaining_args, json_mode=json_mode))
     gradle_root = find_gradle_root(target)
     _verbose(f"Gradle 项目检测: {gradle_root or '未找到'}")
 

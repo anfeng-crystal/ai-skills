@@ -13,14 +13,7 @@
 4. 选择权限（公共搜索无需特殊权限）
 5. 生成并复制 token
 
-**配置方式**:
-```bash
-# 方式 1: 使用配置命令（推荐）
-python scripts/github/github_search.py config --token YOUR_TOKEN
-
-# 方式 2: 添加到 .env 文件
-GITHUB_TOKEN=your_github_token_here
-```
+独立脚本从进程环境读取 `GITHUB_TOKEN`，也接受放在子命令前的 `--token`。统一 CLI 可通过任务指定的私有环境文件加载凭据。
 
 **权限说明**:
 - 公共仓库搜索：无需特殊权限
@@ -32,7 +25,7 @@ GITHUB_TOKEN=your_github_token_here
 
 **获取地址**: https://tikhub.io
 
-**支持平台**: 小红书、抖音、Bilibili、Twitter
+**支持平台** 小红书、抖音、Bilibili、Twitter、微博、知乎。
 
 **步骤**:
 1. 访问 TikHub 官网注册账号
@@ -157,61 +150,26 @@ YOUTUBE_API_KEY=your_youtube_api_key_here
 
 ---
 
-## 微博 Cookie
+## 微博搜索
 
-**获取方法**: 参考 [如何获取 cookie](https://github.com/dataabc/weiboSpider/blob/master/docs/cookie.md)
+随附的微博关键词搜索使用 TikHub 的 `TIKHUB_TOKEN`，通过 `scripts/weibo/tikhub_weibo_search.py` 调用。
 
-**步骤**:
-1. 登录微博网页版
-2. 打开浏览器开发者工具（F12）
-3. 切换到 Network 标签
-4. 刷新页面，找到任意请求
-5. 复制 Request Headers 中的 Cookie 值
+## 知乎搜索
 
-**配置方式**:
-```bash
-# 添加到 .env 文件
-WEIBO_COOKIE=your_weibo_cookie_here
-```
-
-**注意事项**:
-- Cookie 有效期约 3 个月
-- 过期后需要重新获取
-- 无法爬取自己的微博
-
----
-
-## 知乎 Cookie
-
-**获取方法**: 与微博类似
-
-**步骤**:
-1. 登录知乎网页版
-2. 打开浏览器开发者工具（F12）
-3. 切换到 Network 标签
-4. 刷新页面，找到任意请求
-5. 复制 Request Headers 中的 Cookie 值
-
-**配置方式**:
-```bash
-# 添加到 .env 文件
-ZHIHU_COOKIE=your_zhihu_cookie_here
-```
-
----
+随附的知乎搜索使用 TikHub 的 `TIKHUB_TOKEN`。参数和依赖见[知乎脚本说明](../scripts/zhihu/README.md)。
 
 ## 无需 API 密钥的平台
 
-以下平台无需 API 密钥即可使用：
+默认文本组使用 `baidu_direct`、`bing_cn_direct`、`so360_direct`。以下来源无需 API 密钥，部分服务可能限制公开访问，点名前请核对 `list --type platforms` 的状态。
 
 - **DuckDuckGo** - 隐私友好搜索引擎
 - **Brave** - 隐私保护搜索
 - **Yahoo** - 传统搜索引擎
-- **Bing** - 微软搜索引擎
-- **Wikipedia** - 维基百科
+- **Bing 免费入口** - `bing_cn_direct`、`bing_int_direct`。平台名 `bing` 使用 SerpAPI。
+- **Wikipedia** - 仅显式指定。请按[客户端说明](../scripts/wikipedia/WIKIPEDIA_README.md)配置允许公开的 `WIKIPEDIA_CONTACT`。
 - **Anna's Archive** - 电子书搜索
 - **Reddit** - 社区讨论（无需 API）
-- **图片搜索** - 17 个平台批量下载
+- **图片搜索** - 默认只用 Bing 图片，无需配置 Key。显式选择 `volcengine` 需有 `VOLCENGINE_API_KEY` 和配额授权。
 
 **可选配置**:
 ```bash
@@ -228,11 +186,7 @@ ANNASARCHIVE_PROXY=http://127.0.0.1:7890
 
 ## 配置优先级
 
-所有工具支持三种配置方式（优先级从高到低）：
-
-1. **命令行参数**: `--token YOUR_TOKEN` 或 `--api-key YOUR_KEY`
-2. **环境变量**: 在项目根目录的 `.env` 文件中配置
-3. **配置文件**: 工具特定的配置文件（如 GitHub 的 `~/.github-search.json`）
+统一 CLI 可读取 `--env-file` 指定的配置。独立脚本采用各自的参数和环境变量；例如 GitHub 的 `--token` 优先于进程环境中的 `GITHUB_TOKEN`。
 
 ---
 

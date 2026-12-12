@@ -39,10 +39,10 @@ mcporter list exa
 python scripts/exa_search/exa_search.py web "AI latest developments"
 
 # 快速搜索
-python scripts/exa_search/exa_search.py web "Python tutorial" --type fast
+python scripts/exa_search/exa_search.py web "Python tutorial" --search-type fast
 
 # 深度搜索
-python scripts/exa_search/exa_search.py web "machine learning" --type deep
+python scripts/exa_search/exa_search.py web "machine learning" --search-type deep
 ```
 
 ### 代码搜索
@@ -103,7 +103,7 @@ python scripts/exa_search/exa_search.py check "r_xxxxxxxxxxxxx"
 ### 搜索类型特定参数
 
 **web 搜索:**
-- `--type`: fast (快速) / deep (深度) / auto (自动)
+- `--search-type`: fast (快速) / deep (深度) / auto (自动)
 
 **crawl 抓取:**
 - `--max-chars`: 最大字符数 (默认 3000)

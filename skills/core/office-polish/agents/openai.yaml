@@ -1,0 +1,4 @@
+interface:
+  display_name: "Office 排版与检查"
+  short_description: "新建或美化 Word、Excel、PPT，也可只查分页、截字和遮挡"
+  default_prompt: "请用 $office-polish 检查这份文件的排版，指出问题所在的页码、工作表区域或幻灯片，先不要修改。"

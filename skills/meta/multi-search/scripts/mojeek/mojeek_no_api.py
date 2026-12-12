@@ -43,6 +43,8 @@ class MojeekSearchNoAPI:
 
     def parse_results(self, tree: html.HtmlElement) -> List[Dict[str, Any]]:
         """解析 HTML 搜索结果"""
+        if tree.xpath("normalize-space(//title)").casefold() == "captcha":
+            raise ValueError("Mojeek 返回验证码页面，已停止请求")
         results = []
 
         # Mojeek 搜索结果容器 - 使用标准的结果列表结构

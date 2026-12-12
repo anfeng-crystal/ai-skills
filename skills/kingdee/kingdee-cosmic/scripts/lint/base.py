@@ -6,9 +6,6 @@ from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any, Dict, List, Optional, Tuple
 
-import tree_sitter
-import tree_sitter_java
-
 
 # ──────────────────────────────────────────────
 # 数据结构
@@ -241,6 +238,8 @@ def looks_like_loop_header(line: str) -> bool:
 
 def parse_java(lines: List[str]) -> Tuple[Any, Any]:
     """解析 Java 源码，返回 (tree, language) 供多处复用，避免重复解析。"""
+    import tree_sitter
+    import tree_sitter_java
     lang = tree_sitter.Language(tree_sitter_java.language())
     parser = tree_sitter.Parser(lang)
     src_bytes = "\n".join(lines).encode('utf-8')

@@ -6,11 +6,18 @@ Defuddle 是备选引擎，本地运行、无速率限制，但需要 Node.js �
 当 Jina AI 失败时自动使用。
 """
 
+from contextlib import nullcontext
 import json
 import subprocess
-import sys
+import tempfile
 from pathlib import Path
 from typing import Optional, Dict, Any, List
+
+
+if __package__:
+    from . import defuddle_runtime
+else:
+    import defuddle_runtime
 
 
 class DefuddleEngine:
@@ -29,16 +36,8 @@ class DefuddleEngine:
             timeout: 请求超时时间 (秒)
         """
         self.timeout = timeout
-        # Defuddle CLI 路径 - 相对于 engines 目录
-        self.defuddle_root = Path(__file__).parent / "defuddle-node"
-        self.cli_path = str(self.defuddle_root / "dist" / "cli.js")
-
-        # 验证 CLI 存在
-        if not Path(self.cli_path).exists():
-            raise RuntimeError(
-                f"Defuddle CLI not found at {self.cli_path}. "
-                "Please ensure Defuddle is properly installed."
-            )
+        self.defuddle_root = defuddle_runtime.DEFUDDLE_ROOT
+        self.cli_path = str(self.defuddle_root / defuddle_runtime.PACKAGE_CLI)
 
     def fetch(
         self,
@@ -46,6 +45,8 @@ class DefuddleEngine:
         markdown: bool = True,
         json_output: bool = False,
         timeout: Optional[int] = None,
+        *,
+        debug: bool = False,
     ) -> Dict[str, Any]:
         """
         使用 Defuddle 提取网页内容
@@ -61,81 +62,42 @@ class DefuddleEngine:
         """
         request_timeout = timeout or self.timeout
 
-        # 构建命令
-        cmd = ["node", self.cli_path, "parse", url]
-
+        cli_path = defuddle_runtime.require_defuddle_cli(Path(self.cli_path))
+        cmd = ["node", str(cli_path), "parse", url, "--json"]
         if markdown:
             cmd.append("--markdown")
+
+        # In debug mode the upstream CLI mixes trace lines with stdout. Its output file stays JSON.
+        with tempfile.TemporaryDirectory() if debug else nullcontext() as directory:
+            output = Path(directory) / "article.json" if directory else None
+            if output:
+                cmd.extend(["--debug", "--output", str(output)])
+            try:
+                result = subprocess.run(cmd, capture_output=True, text=True, timeout=request_timeout)
+            except subprocess.TimeoutExpired as exc:
+                raise RuntimeError(f"Defuddle request timed out after {request_timeout} seconds") from exc
+            if result.returncode:
+                detail = result.stderr.strip() or f"exit {result.returncode}"
+                raise RuntimeError(f"Defuddle failed: {detail}")
+            try:
+                data = json.loads(output.read_text(encoding="utf-8") if output else result.stdout)
+            except (OSError, ValueError) as exc:
+                raise RuntimeError(f"Failed to read Defuddle JSON output: {exc}") from exc
+
+        if not isinstance(data, dict) or not isinstance(data.get("content"), str):
+            raise RuntimeError("Defuddle returned JSON without article content.")
+        content = data["content"] if json_output else data["content"].strip()
+        article = {
+            "url": url, "title": data.get("title", ""), "content": content, "markdown": content,
+            "description": data.get("description", ""), "domain": data.get("domain", ""),
+        }
         if json_output:
-            cmd.append("--json")
-
-        try:
-            result = subprocess.run(
-                cmd,
-                capture_output=True,
-                text=True,
-                timeout=request_timeout,
-            )
-
-            if result.returncode != 0:
-                error_msg = result.stderr.strip() or f"Exit code: {result.returncode}"
-                raise RuntimeError(f"Defuddle failed: {error_msg}")
-
-            # 解析输出
-            if json_output:
-                # JSON 输出
-                try:
-                    data = json.loads(result.stdout)
-                    return {
-                        "url": url,
-                        "title": data.get("title", ""),
-                        "content": data.get("content", ""),
-                        "description": data.get("description", ""),
-                        "domain": data.get("domain", ""),
-                        "favicon": data.get("favicon", ""),
-                        "image": data.get("image", ""),
-                        "author": data.get("author", ""),
-                        "published": data.get("published", ""),
-                        "meta_tags": data.get("metaTags", []),
-                        "markdown": data.get("content", ""),
-                    }
-                except json.JSONDecodeError as e:
-                    raise RuntimeError(f"Failed to parse JSON output: {e}")
-            else:
-                # Markdown 输出 - 同时也获取 JSON 来提取元数据
-                cmd_with_json = ["node", self.cli_path, "parse", url, "--json"]
-                json_result = subprocess.run(
-                    cmd_with_json,
-                    capture_output=True,
-                    text=True,
-                    timeout=request_timeout,
-                )
-
-                metadata = {}
-                if json_result.returncode == 0:
-                    try:
-                        metadata = json.loads(json_result.stdout)
-                    except json.JSONDecodeError:
-                        pass
-
-                content = result.stdout.strip()
-                title = metadata.get("title", "")
-
-                return {
-                    "url": url,
-                    "title": title,
-                    "content": content,
-                    "markdown": content,
-                    "description": metadata.get("description", ""),
-                    "domain": metadata.get("domain", ""),
-                }
-
-        except subprocess.TimeoutExpired:
-            raise RuntimeError(f"Defuddle request timed out after {request_timeout} seconds")
-        except FileNotFoundError:
-            raise RuntimeError(
-                "Node.js not found. Please install Node.js to use Defuddle."
-            )
+            article.update({
+                "favicon": data.get("favicon", ""), "image": data.get("image", ""),
+                "author": data.get("author", ""), "published": data.get("published", ""),
+                "meta_tags": data.get("metaTags", []),
+            })
+        return article
 
     def fetch_batch(
         self,

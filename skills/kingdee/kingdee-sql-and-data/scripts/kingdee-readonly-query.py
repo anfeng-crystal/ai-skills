@@ -2,9 +2,8 @@
 """
 Run bounded read-only queries against a selected Cosmic database.
 
-The script always uses the metadata database first to validate entity ids, then
-requires a resolved business database from either an explicit argument or the
-local mapping cache. It intentionally avoids broad production database scans.
+Validate supplied entity ids against metadata. Resolve the business database
+from an explicit argument or the environment's local mapping.
 """
 
 from __future__ import annotations
@@ -40,7 +39,7 @@ def parse_args(argv: Sequence[str]) -> argparse.Namespace:
 Notes:
   - SQL must be a single SELECT/WITH/EXPLAIN statement.
   - If no mapping resolves the business DB, pass --business-db explicitly.
-  - Use the kingdee-metadata-analyzer bootstrap when psycopg2 is unavailable.
+  - A missing PostgreSQL driver is prepared on first use in the user cache.
 """,
     )
     parser.add_argument("--env", choices=("dev", "prod"), help="Project environment. Default: dev or the explicitly named config.")
@@ -70,7 +69,10 @@ def load_json(path: Path) -> Dict[str, Any]:
         raise UsageError(f"Invalid JSON file: {path}: {exc}") from exc
 
 
-def load_env_files(paths: Iterable[Path]) -> None:
+def read_password(name: str, paths: Iterable[Path]) -> Optional[str]:
+    # Keep project .env settings out of the driver installer's environment.
+    if name in os.environ:
+        return os.environ[name]
     for path in paths:
         if not path.exists():
             continue
@@ -79,10 +81,12 @@ def load_env_files(paths: Iterable[Path]) -> None:
             if not line or line.startswith("#") or "=" not in line:
                 continue
             key, value = line.split("=", 1)
-            os.environ.setdefault(key.strip(), value.strip().strip("\"").strip("'"))
+            if key.strip() == name:
+                return value.strip().strip("\"").strip("'")
+    return None
 
 
-def metadata_db_config(config: Dict[str, Any]) -> Dict[str, Any]:
+def metadata_db_config(config: Dict[str, Any], env_files: Iterable[Path] = ()) -> Dict[str, Any]:
     metadata = config.get("metadataAnalyzer") or {}
     if metadata.get("enabled") is False:
         raise UsageError("metadataAnalyzer.enabled is false; refusing to connect.")
@@ -92,7 +96,7 @@ def metadata_db_config(config: Dict[str, Any]) -> Dict[str, Any]:
     if missing:
         raise UsageError(f"Missing metadata database config keys: {', '.join(missing)}")
     password_env = str(database.get("passwordEnv") or "").strip()
-    password = os.environ.get(password_env) if password_env else None
+    password = read_password(password_env, env_files) if password_env else None
     if password is None:
         password = database.get("password")
     if not password:
@@ -109,15 +113,12 @@ def metadata_db_config(config: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def psycopg2_module():
-    try:
-        import psycopg2  # type: ignore
+    from kingdee_db_drivers import load_driver
 
-        return psycopg2
-    except ImportError as exc:
-        raise UsageError(
-            "Missing psycopg2. Run through kingdee-metadata-analyzer bootstrap-python-env.py "
-            "or install psycopg2-binary."
-        ) from exc
+    try:
+        return load_driver("psycopg2")
+    except RuntimeError as exc:
+        raise UsageError(str(exc)) from None
 
 
 @contextmanager
@@ -234,23 +235,42 @@ def read_sql(args: argparse.Namespace) -> Optional[str]:
     return args.sql
 
 
-def strip_sql_comments(sql: str) -> str:
-    no_block = re.sub(r"/\*.*?\*/", " ", sql, flags=re.S)
-    return re.sub(r"--[^\n\r]*", " ", no_block)
+# Match quoted tokens before comments. Erasing a comment marker inside a value
+# would change the query itself, even when the database enforces read-only mode.
+SQL_PART = re.compile(
+    r"""
+      (?<![\w$])[eE]'(?:\\.|''|[^'\\])*'
+    | '(?:''|[^'])*' | "(?:""|[^"])*"
+    | (?<![\w$])(?P<tag>\$(?:[a-zA-Z_]\w*)?\$).*?(?P=tag)
+    | (?P<comment>--[^\n\r]*|/\*.*?\*/)
+    | (?P<unfinished>['"]|/\*|(?<![\w$])(?:[eE]'|\$(?:[a-zA-Z_]\w*)?\$))
+    """,
+    re.DOTALL | re.VERBOSE,
+)
 
 
-def mask_string_literals(sql: str) -> str:
-    return re.sub(r"'(?:''|[^'])*'", "''", sql)
+def query_parts(sql: str) -> Tuple[str, str]:
+    cleaned, masked = [], []
+    pos = 0
+    for part in SQL_PART.finditer(sql):
+        if part["unfinished"] or (part[0].startswith("/*") and "/*" in part[0][2:]):
+            raise UsageError("Unclosed quote or unsupported block comment in SQL.")
+        text = sql[pos:part.start()]
+        cleaned.extend((text, " " if part["comment"] else part[0]))
+        masked.extend((text, " " if part["comment"] else "?"))
+        pos = part.end()
+    return ("".join(cleaned) + sql[pos:]).strip(), ("".join(masked) + sql[pos:]).strip()
 
 
 def validate_readonly_sql(sql: str) -> str:
-    cleaned = strip_sql_comments(sql).strip()
-    cleaned = cleaned[:-1].strip() if cleaned.endswith(";") else cleaned
+    cleaned, masked = query_parts(sql)
+    if masked.endswith(";"):
+        cleaned = cleaned[:-1].rstrip()
+        masked = masked[:-1].rstrip()
     if not cleaned:
         raise UsageError("SQL is empty.")
-    if ";" in cleaned:
+    if ";" in masked:
         raise UsageError("Only one SQL statement is allowed.")
-    masked = mask_string_literals(cleaned)
     if not re.match(r"(?is)^\s*(select|with|explain)\b", masked):
         raise UsageError("Only SELECT/WITH/EXPLAIN statements are allowed.")
     forbidden = re.compile(
@@ -303,16 +323,18 @@ def print_context(
     entities: Sequence[Dict[str, Any]],
     resolved_mapping: Dict[str, Any],
     verified_tables: Sequence[str],
+    *,
+    stream=None,
 ) -> None:
-    print(f"config={config_path}")
-    print(f"metadata_db={metadata_db}")
-    print(f"business_db={business_db or '<unresolved>'}")
+    print(f"config={config_path}", file=stream)
+    print(f"metadata_db={metadata_db}", file=stream)
+    print(f"business_db={business_db or '<unresolved>'}", file=stream)
     if entities:
-        print("entities=" + json.dumps(entities, ensure_ascii=False))
+        print("entities=" + json.dumps(entities, ensure_ascii=False), file=stream)
     if resolved_mapping:
-        print("mapping=" + json.dumps(resolved_mapping, ensure_ascii=False))
+        print("mapping=" + json.dumps(resolved_mapping, ensure_ascii=False), file=stream)
     if verified_tables:
-        print("verified_tables=" + ",".join(verified_tables))
+        print("verified_tables=" + ",".join(verified_tables), file=stream)
 
 
 def print_rows(columns: Sequence[str], rows: Sequence[Sequence[Any]], output_format: str, truncated: bool) -> None:
@@ -389,7 +411,6 @@ def main(argv: Sequence[str]) -> int:
         mapping_path = project / "config" / f"kingdee-readonly-mappings.{environment}.json"
     env_files = [config_path.with_name(".env"), project / ".env"]
     env_files.extend(Path(path).expanduser().resolve() for path in args.env_file)
-    load_env_files(dict.fromkeys(env_files))
 
     if not args.metadata_only:
         sql = read_sql(args)
@@ -397,7 +418,7 @@ def main(argv: Sequence[str]) -> int:
             raise UsageError("Missing --sql or --sql-file. Use --metadata-only for metadata checks.")
         readonly_sql = validate_readonly_sql(sql)
         params = parse_params(args.params)
-    base = metadata_db_config(config)
+    base = metadata_db_config(config, dict.fromkeys(env_files))
     entities = validate_entities(base, args.entity, args.timeout_ms)
     if args.business_db:
         business_db, resolved_mapping = args.business_db, {}
@@ -422,7 +443,8 @@ def main(argv: Sequence[str]) -> int:
     verified = verify_tables(base, business_db, requested_tables, args.timeout_ms)
 
     if args.verbose:
-        print_context(config_path, base["dbname"], business_db, entities, resolved_mapping, verified)
+        print_context(config_path, base["dbname"], business_db, entities, resolved_mapping, verified,
+                      stream=sys.stderr if args.format == "json" else sys.stdout)
 
     columns, rows, truncated = run_query(base, business_db, readonly_sql, params, args.timeout_ms, args.limit)
     if columns:
