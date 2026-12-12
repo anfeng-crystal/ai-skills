@@ -8,6 +8,8 @@ import { spawn } from 'node:child_process';
 
 const source = process.env.PLAYWRIGHT_WRAPPER_TEST_SOURCE
   || fileURLToPath(new URL('./playwright_cli.mjs', import.meta.url));
+// The npx shim starts a shell and then Node before the fixture can handle SIGTERM.
+const launcherStartupMs = 1_000;
 const fixtureSource = `
 const fs = require('node:fs');
 fs.writeFileSync(process.env.TEST_PID, String(process.pid));
@@ -15,7 +17,8 @@ fs.appendFileSync(process.env.TEST_CALLS, JSON.stringify(process.argv.slice(2)) 
 const mode = process.env.TEST_MODE;
 if (mode === 'ignore' || mode === 'graceful') {
   process.on('SIGTERM', () => {
-    fs.appendFileSync(process.env.TEST_TERMS, 'term\\n');
+    const event = { name: 'term', atMs: Number(process.hrtime.bigint()) / 1e6 };
+    fs.appendFileSync(process.env.TEST_TERMS, JSON.stringify(event) + '\\n');
     if (mode === 'graceful') process.exit(0);
   });
   setInterval(() => {}, 100);
@@ -81,13 +84,17 @@ async function runFixture({ route = 'local', mode = 'exit', timeout = '', args =
       supervised = true;
       killOwnedChild(pidFile);
       proc.kill('SIGKILL');
-    }, 2800);
+    }, 2800 + (route === 'npx' ? launcherStartupMs : 0));
     const result = await closed;
+    const closedAtMs = Number(process.hrtime.bigint()) / 1e6;
     clearTimeout(watchdog);
+    const terms = fs.existsSync(termsFile) ? fs.readFileSync(termsFile, 'utf8').trim().split('\n').map(JSON.parse) : [];
     return {
       ...result, stdout, stderr, supervised, elapsedMs: performance.now() - start,
       calls: fs.existsSync(callsFile) ? fs.readFileSync(callsFile, 'utf8').trim().split('\n').map(JSON.parse) : [],
-      terms: fs.existsSync(termsFile) ? fs.readFileSync(termsFile, 'utf8').trim().split('\n') : [],
+      terms: terms.map(event => event.name),
+      graceMs: terms.length ? closedAtMs - terms[0].atMs : null,
+      childPid: fs.existsSync(pidFile) ? Number(fs.readFileSync(pidFile, 'utf8')) : null,
     };
   } finally {
     clearTimeout(watchdog);
@@ -114,11 +121,15 @@ test('local CLI ignoring SIGTERM still finishes timeout once with exit 124', pos
 
 for (const command of ['snapshot', '--help']) {
   test(`package launcher ignoring SIGTERM finishes ${command} with exit 124`, posixOnly, async () => {
-    const result = await runFixture({ route: 'npx', mode: 'ignore', timeout: '500', args: [command] });
+    const timeout = String(500 + launcherStartupMs);
+    const result = await runFixture({ route: 'npx', mode: 'ignore', timeout, args: [command] });
     assert.equal(result.supervised, false, 'wrapper required external cleanup after ignoring SIGTERM');
     assert.equal(result.code, 124);
     assert.equal(result.signal, null);
     assert.deepEqual(result.terms, ['term']);
+    // Allow for signal delivery latency within the one-second escalation window.
+    assert.ok(result.graceMs >= 900, `launcher exited too soon after SIGTERM: ${result.graceMs} ms`);
+    assert.throws(() => process.kill(result.childPid, 0), { code: 'ESRCH' }, 'launcher survived wrapper exit');
     assert.deepEqual(result.calls, [['--yes', '--package', '@playwright/cli@0.1.17', 'playwright-cli', '--session', 'timeout-session', command]]);
     if (command === '--help') assert.match(result.stderr, /CLI unavailable/);
     else assert.doesNotMatch(result.stderr, /CLI unavailable/);

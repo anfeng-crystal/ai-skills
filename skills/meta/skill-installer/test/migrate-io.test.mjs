@@ -4,7 +4,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const root = process.env.SKILL_INSTALLER_TEST_ROOT || fileURLToPath(new URL("../", import.meta.url));
 const privateText = "PRIVATE MIGRATION FAILURE CONTENT";
@@ -56,7 +56,7 @@ fs.symlink = async (source, target, ...args) => {
 }
 
 function run(f, { phase = "", index = 2, code = "EACCES", apply = true, json = true, tools = "codex", syncCode = "" } = {}) {
-  const result = spawnSync(process.execPath, ["--import", f.preload, path.join(root, "bin/skill-installer.mjs"),
+  const result = spawnSync(process.execPath, ["--import", pathToFileURL(f.preload).href, path.join(root, "bin/skill-installer.mjs"),
     "migrate", "--source-root", f.sourceRoot, "--home", f.home, "--tool", tools,
     apply ? "--apply" : "--dry-run", ...(json ? ["--json"] : [])], {
     encoding: "utf8", timeout: 15000, env: { ...process.env, AI_HOST_HOME: f.home, AI_SKILLS_HOME: f.sourceRoot,

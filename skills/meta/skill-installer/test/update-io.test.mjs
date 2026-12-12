@@ -4,7 +4,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const root = process.env.SKILL_INSTALLER_TEST_ROOT || fileURLToPath(new URL("../", import.meta.url));
 const oldHash = "1".repeat(40), newHash = "2".repeat(40);
@@ -83,7 +83,7 @@ if (process.env.OFFLINE_FAIL_SYNC === "1") {
 }
 
 function run(f, args, env = {}, json = true) {
-  const result = spawnSync(process.execPath, ["--import", f.preload, path.join(root, "bin/skill-installer.mjs"),
+  const result = spawnSync(process.execPath, ["--import", pathToFileURL(f.preload).href, path.join(root, "bin/skill-installer.mjs"),
     ...args, "--source-root", f.sourceRoot, "--home", f.home, ...(json ? ["--json"] : [])], {
     encoding: "utf8", timeout: 15000, env: { ...process.env, HOME: f.home, USERPROFILE: f.home,
       AI_HOST_HOME: f.home, AI_SKILLS_HOME: f.sourceRoot,

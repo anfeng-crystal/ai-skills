@@ -4,7 +4,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "../src/cli.mjs";
 import { linkTypeForPlatform } from "../src/sync-links.mjs";
 
@@ -266,11 +266,12 @@ test("successful migration verifies its selected host link after a read-only pre
 test("migration retains moved source and a recoverable result when symlink creation throws", async (t) => {
   const f = await fixture(t);
   await fs.rename(f.source, path.join(f.sourceRoot, "demo"));
-  const preload = path.join(f.base, "fail-symlink.mjs");
+  // A raw --import path would treat the hash as a URL fragment.
+  const preload = path.join(f.base, "fail-symlink #1.mjs");
   await fs.writeFile(preload, `import fs from "node:fs/promises";
 fs.symlink = async () => { throw Object.assign(new Error("offline fixture symlink denied"), { code: "EACCES" }); };
 `);
-  const result = run(f, ["migrate", "--tool", "codex", "--apply"], ["--import", preload]);
+  const result = run(f, ["migrate", "--tool", "codex", "--apply"], ["--import", pathToFileURL(preload).href]);
   const report = JSON.parse(result.stdout);
   assert.equal(result.status, 2, result.stderr);
   assert.equal(report.applied, true);

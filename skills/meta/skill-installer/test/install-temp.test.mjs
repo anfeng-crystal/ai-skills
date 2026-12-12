@@ -59,7 +59,7 @@ function run(f, { fault = "", apply = true, category = "core", local = false, co
     "--source-root", f.sourceRoot, "--home", f.home, "--category", category,
     "--tool", "codex", ...(apply ? ["--apply"] : []), "--json",
   ];
-  return spawnSync(process.execPath, ["--import", f.preload, ...args], {
+  return spawnSync(process.execPath, ["--import", pathToFileURL(f.preload).href, ...args], {
     encoding: "utf8", timeout: 15000,
     env: { ...process.env, HOME: f.home, USERPROFILE: f.home, AI_HOST_HOME: f.home,
       AI_SKILLS_HOME: f.sourceRoot, XDG_CONFIG_HOME: path.join(f.base, "config"),

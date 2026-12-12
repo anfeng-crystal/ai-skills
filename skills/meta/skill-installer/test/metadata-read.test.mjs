@@ -75,7 +75,7 @@ function run(f, args, json = true) {
 }
 
 function child(f, args) {
-  const result = spawnSync(process.execPath, ["--import", f.preload, ...args], {
+  const result = spawnSync(process.execPath, ["--import", pathToFileURL(f.preload).href, ...args], {
     encoding: "utf8", timeout: 15000, cwd: f.base,
     env: { PATH: process.env.PATH, LANG: "C", HOME: f.home, USERPROFILE: f.home,
       AI_HOST_HOME: f.home, AI_SKILLS_HOME: f.sourceRoot, XDG_CONFIG_HOME: path.join(f.base, "config"), APPDATA: path.join(f.base, "config") },

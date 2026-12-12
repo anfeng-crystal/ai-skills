@@ -4,7 +4,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const root = process.env.SKILL_INSTALLER_TEST_ROOT || fileURLToPath(new URL("../", import.meta.url));
 const privateText = "PRIVATE INSTALL FAILURE CONTENT";
@@ -21,6 +21,7 @@ async function fixture(t) {
   await fs.writeFile(path.join(input, "z-extra.txt"), "supplement\n");
   const preload = path.join(base, "fault.mjs");
   await fs.writeFile(preload, `import fs from "node:fs/promises";
+import path from "node:path";
 import cp from "node:child_process";
 import { syncBuiltinESMExports } from "node:module";
 cp.execFile = () => { throw new Error("Unexpected process execution"); };
@@ -33,14 +34,14 @@ let copied = false, triggered = false;
 fs.mkdir = async (file, ...args) => {
   if (file === target && !triggered) {
     triggered = true;
-    if (phase === "race_directory") { await original.mkdir(target); await original.writeFile(target + "/keep.txt", "foreign"); }
+    if (phase === "race_directory") { await original.mkdir(target); await original.writeFile(path.join(target, "keep.txt"), "foreign"); }
     if (phase === "race_file") await original.writeFile(target, "foreign");
     if (phase === "race_symlink") await fs.symlink(target + "-missing", target);
     if (phase === "target_create") fail();
     if (phase === "target_create_after") { await original.mkdir(file, ...args); fail(); }
   }
   if (file === ${JSON.stringify(path.dirname(target))} && phase === "parent_create") fail();
-  if (file === target + "/nested" && phase === "nested_create") fail();
+  if (file === path.join(target, "nested") && phase === "nested_create") fail();
   return original.mkdir(file, ...args);
 };
 fs.lstat = async (file, ...args) => {
@@ -48,23 +49,23 @@ fs.lstat = async (file, ...args) => {
   return original.lstat(file, ...args);
 };
 fs.copyFile = async (source, destination, ...args) => {
-  if (destination === target + "/SKILL.md") copied = true;
-  if (destination === target + "/z-extra.txt") {
+  if (destination === path.join(target, "SKILL.md")) copied = true;
+  if (destination === path.join(target, "z-extra.txt")) {
     if (phase === "copy_after") { await original.copyFile(source, destination, ...args); fail(); }
-    if (phase === "foreign_file") await original.writeFile(target + "/foreign.txt", "foreign");
+    if (phase === "foreign_file") await original.writeFile(path.join(target, "foreign.txt"), "foreign");
     if (phase === "collision_file") await original.writeFile(destination, "foreign");
     if (phase === "replace_target") {
       await original.rename(target, target + "-moved");
       await original.mkdir(target);
-      await original.writeFile(target + "/keep.txt", "foreign");
+      await original.writeFile(path.join(target, "keep.txt"), "foreign");
     }
     if (["copy", "foreign_file", "replace_target", "cleanup", "cleanup_after", "directory_cleanup"].includes(phase)) fail();
   }
   return original.copyFile(source, destination, ...args);
 };
 fs.unlink = async (file, ...args) => {
-  if (copied && file === target + "/SKILL.md" && phase === "cleanup") fail();
-  if (copied && file === target + "/SKILL.md" && phase === "cleanup_after") { await original.unlink(file, ...args); fail(); }
+  if (copied && file === path.join(target, "SKILL.md") && phase === "cleanup") fail();
+  if (copied && file === path.join(target, "SKILL.md") && phase === "cleanup_after") { await original.unlink(file, ...args); fail(); }
   return original.unlink(file, ...args);
 };
 fs.rmdir = async (file, ...args) => {
@@ -76,7 +77,7 @@ fs.rmdir = async (file, ...args) => {
 }
 
 function run(f, phase = "", { apply = true, category = "core" } = {}) {
-  const result = spawnSync(process.execPath, ["--import", f.preload, path.join(root, "bin/skill-installer.mjs"),
+  const result = spawnSync(process.execPath, ["--import", pathToFileURL(f.preload).href, path.join(root, "bin/skill-installer.mjs"),
     "install", f.input, "--source-root", f.sourceRoot, "--home", f.home, "--category", category,
     "--tool", "codex", ...(apply ? ["--apply"] : []), "--json"], {
     encoding: "utf8", timeout: 15000, env: { ...process.env,

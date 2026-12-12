@@ -63,7 +63,7 @@ globalThis.fetch = async () => block();
 }
 
 function run(f, args) {
-  return spawnSync(process.execPath, ["--import", f.preload, cli, ...args,
+  return spawnSync(process.execPath, ["--import", pathToFileURL(f.preload).href, cli, ...args,
     "--source-root", f.sourceRoot, "--home", f.home, "--json"], {
     encoding: "utf8", timeout: 5000,
     env: { ...process.env, HOME: f.home, USERPROFILE: f.home, AI_HOST_HOME: f.home,

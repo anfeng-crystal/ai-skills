@@ -4,7 +4,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const root = process.env.SKILL_INSTALLER_TEST_ROOT || fileURLToPath(new URL('../', import.meta.url));
 const cli = path.join(root, 'bin/skill-installer.mjs');
@@ -58,7 +58,7 @@ globalThis.fetch = async () => { await note('fetch'); throw new Error('network f
 
 function run(f, flags = [], json = true) {
   const home = path.join(f.base, 'home');
-  return spawnSync(process.execPath, ['--import', f.preload, cli, '--check-updates', '--dry-run',
+  return spawnSync(process.execPath, ['--import', pathToFileURL(f.preload).href, cli, '--check-updates', '--dry-run',
     '--source-root', f.sourceRoot, '--home', home, ...flags, ...(json ? ['--json'] : [])], {
     encoding: 'utf8', env: { ...process.env, HOME: home, USERPROFILE: home, AI_HOST_HOME: home,
       AI_SKILLS_HOME: f.sourceRoot, XDG_CONFIG_HOME: path.join(f.base, 'config'), APPDATA: path.join(f.base, 'config') },
