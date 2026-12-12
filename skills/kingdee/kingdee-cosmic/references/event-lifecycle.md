@@ -54,12 +54,14 @@ flowchart TD
 | `initialize` | 轻量初始化、上下文准备 | 监听注册、UI 状态逻辑 |
 | `registerListener` | `add*Listener`、监听器注册 | `model.getValue(...)`、联动赋值 |
 | `createNewData` / `afterCreateNewData` | 创建数据包、调整新建默认值；初始计算显式完成 | 依赖初始化自动触发 `propertyChanged`、控件可见性 / 启用状态 |
-| `afterLoadData` | 已有单据加载后整理 | 事务级校验 |
+| `afterLoadData` | 已有单据加载后整理，在来源分录已就绪时批量取数、拼接并赋给绑定字段 | 事务级校验 |
 | `beforeBindData` | 参与绑定的精度等视图属性 | 直接设置可见/可用状态；把默认值移到这里导致数据修改标志 |
 | `afterBindData` | 根据已加载值设置可见/可用状态 | `setValue(...)`、初始化字段赋值 |
 | `propertyChanged` | 字段联动、即时补值 | 跨事务级复杂状态流转 |
 | `beforeClosed` | 在界面资源仍可用时读取关闭校验所需信息，必要时取消关闭 | 把取消关闭视为已完成关闭 |
 | `destory` / `pageRelease` | 释放插件创建的资源 | 读取表单信息、补做关闭校验 |
+
+异步分录在原加载完成处补值。监听失效时核对注册与渲染使用的控件实例，保留 `registerListener` 的注册职责。
 
 表单依据：[初始化事件](https://vip.kingdee.com/knowledge/specialDetail/218022218066869248?category=238600539112877056&id=222730410794020096&productLineId=29)、[绑定前事件](https://vip.kingdee.com/knowledge/specialDetail/218022218066869248?category=238600539112877056&id=222740062122405120&productLineId=29)、[绑定后事件](https://vip.kingdee.com/knowledge/specialDetail/218022218066869248?category=238600539112877056&id=222741078570036480&productLineId=29)。具体控件属性仍核对目标 SDK；不把默认放置策略当作所有版本的 API 禁令。
 

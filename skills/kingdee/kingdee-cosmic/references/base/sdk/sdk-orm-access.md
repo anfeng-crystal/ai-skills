@@ -4,7 +4,7 @@
 
 ## 选路与版本
 
-按实体元数据查询优先使用 ORM/QFilter；需要底层数据库访问时，再核定路由、KSQL 或数据库方言。以下重载来自实际 7.0 的 `bos-ormengine`、`bos-dataentity`、`bos-algo`、`bos-dbengine`；公开 V7.0.1 文档辅助核对。
+业务读写先按[实体查询、过滤与单据写入](../../query-dataset.md)选用平台服务。以下重载来自实际 7.0 的 `bos-ormengine`、`bos-dataentity`、`bos-algo`、`bos-dbengine`，公开 V7.0.1 文档辅助核对。
 
 精确 API 用 [SDK Helper](../../../../kingdee-sdk-helper/SKILL.md) 的查询脚本、目标项目依赖或官方版本文档核验，不依赖某个宿主独有工具名称。实体属性先按真实元数据确认；报表取数、DataSet 流水线另看 [查询与 DataSet](../../adv/query-dataset.md)。
 
@@ -83,10 +83,11 @@ public final class FilterExamples {
 
 ## KSQL、原生 SQL 与 DBRoute
 
-`kd.bos.servicehelper.DBServiceHelper` 的实际 7.0 API 是主键/序列相关服务，没有旧卡列出的 `executeQuery` / `executeUpdate`。底层查询与更新可使用 `kd.bos.db.DB` 的真实重载：
+业务代码采用底层调用前核对[DB 的适用条件](../../query-dataset.md#底层-db-的适用条件)。`kd.bos.servicehelper.DBServiceHelper` 在实际 7.0 中用于主键和序列，没有 `executeQuery` / `executeUpdate`。底层查询与更新由 `kd.bos.db.DB` 提供。
 
 |调用|返回值|
 |---|---|
+|`DB.queryDataSet(String algoKey, DBRoute route, String sql)`|`DataSet`，用于没有外部参数的固定语句|
 |`DB.queryDataSet(String algoKey, DBRoute route, String sql, Object[] params)`|`DataSet`，及时关闭|
 |`DB.update(DBRoute route, String sql, Object[] params)`|`int`，影响行数|
 |`DB.execute(DBRoute route, String sql, Object[] params)`|`boolean`，执行结果标记；不是影响行数|

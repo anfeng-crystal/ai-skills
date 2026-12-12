@@ -23,6 +23,7 @@
 - 如果只拿到实体级插件，不能断言移动页面挂载；需要继续查 `t_meta_formdesign.fdata` 或 analyzer `inventory.json`。
 
 - 列表列、按钮、过滤、列表插件和 `ListOpenLayoutBill` 独立核对；表单字段清单不能代替列表配置。界面规则与实体业务规则分别检查条件、动作和所属入口。
+- 分录缺列时，对照同一布局的正常同类列，核对字段绑定、`Visible`、`Lock` 和运行态掩码，回到原入口确认表头。
 - 无 `Key/Name/OperationKey` 的 `action=edit` 保留无语义标签，不能按顺序猜暂存、提交或审核。
 - 流程当前定义以目标环境发布后的 `.scheme` 及发布状态为准，普通 `.process` 文件不证明已生效。
 

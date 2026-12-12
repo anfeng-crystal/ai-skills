@@ -9,6 +9,13 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const script = fileURLToPath(new URL("./extract-session-evidence.mjs", import.meta.url));
 const privateError = "private-io-exception-secret";
 
+test("a following flag cannot be consumed as a session root", () => {
+  const result = spawnSync(process.execPath, [script, "--root", "--tool-errors-only"], { encoding: "utf8" });
+  assert.equal(result.status, 1);
+  assert.equal(result.stdout, "");
+  assert.match(result.stderr, /--root requires a value/);
+});
+
 function fixture(t) {
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), "session-evidence-io-"));
   t.after(() => fs.rmSync(temp, { recursive: true, force: true }));

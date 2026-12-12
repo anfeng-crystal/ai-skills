@@ -64,13 +64,21 @@ def metadata(args):
     if args.mode == "session":
         invoke("metadata-session", args.timeout, context=context)
         return 0
-    invoke("metadata-import", args.timeout, context=context, path=str(package), sha256=digest,
-           expectedFiles=len(pages))
-    results = [verify_page(page, args.verify_timeout) for page in pages]
-    mismatch = any(page["status"] == "readback_mismatch" for page in results)
-    status = "readback_mismatch" if mismatch else "needs_runtime_check"
-    emit({"step": "database-verification", "passed": False, "status": status, "pages": results})
-    return 1
+    events = invoke("metadata-import", args.timeout, context=context, path=str(package), sha256=digest,
+                    expectedFiles=len(pages))
+    # A previous import may already match this ZIP. Readback alone cannot prove this attempt completed.
+    summaries = [event for event in events if event.get("step") == "import-completed"]
+    if len(summaries) != 1 or summaries[0].get("files") != len(pages) or summaries[0].get("failed") != 0:
+        raise ValueError("未确认本次元数据导入的成功与失败文件数，请核对平台导入记录后再决定是否重传")
+    return verify_metadata_pages(pages, args.verify_timeout)
+
+
+def verify_metadata_pages(pages, timeout):
+    results = [verify_page(page, timeout) for page in pages]
+    passed = bool(results) and all(page.get("status") == "needs_runtime_check" for page in results)
+    status = "needs_runtime_check" if passed else "readback_mismatch"
+    emit({"step": "database-verification", "passed": passed, "status": status, "pages": results})
+    return 0 if passed else 1
 
 
 def bill(args):
@@ -466,7 +474,7 @@ def main():
     conversion.add_argument("--mapping", action="append", default=[], metavar="源字段=目标字段")
     conversion.add_argument("--timeout", type=int, default=30)
     conversion.set_defaults(verify_timeout=0)
-    monitor = commands.add_parser("logs", help="按 TraceId 查询或监听目标容器日志")
+    monitor = commands.add_parser("logs", help="通过 Monitor 按 TraceId 查询或监听日志", description="通过 Monitor 按 TraceId 查询或监听日志。")
     log_modes = monitor.add_subparsers(dest="mode", required=True)
     for mode in ("query", "watch"):
         operation = log_modes.add_parser(mode)

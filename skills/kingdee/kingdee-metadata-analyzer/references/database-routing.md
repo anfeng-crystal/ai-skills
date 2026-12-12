@@ -5,7 +5,7 @@
 ## 只读入口
 
 ```text
-<python> <skill-root>/scripts/bootstrap-python-env.py -- <skill-root>/scripts/resolve-business-db.py --config <环境配置> --environment prod <entity1> <entity2>
+<python> <skill-root>/scripts/resolve-business-db.py --config <环境配置> --environment prod <entity1> <entity2>
 ```
 
 指定数据中心时加 `--datacenter-id <ID>`；已有登录配置不在默认命名位置时加 `--login-config <路径>`；已知管理中心库时加 `--management-db <库名>`。超时默认 10 秒，可用 `--timeout` 调整。

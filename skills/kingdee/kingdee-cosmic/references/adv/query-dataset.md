@@ -6,7 +6,7 @@
 - 适用：已有 `kd.cd.common` 依赖的单值/批量查询、DataSet 过滤、聚合和转换。
 - `QueryUtils` 负责取数，`AlgoUtils` 负责计算；它们是项目封装，不是平台通用 API。
 - 原生查询、`algoKey`、资源所有权和查询结果边界见 [实体查询与 DataSet 计算](../query-dataset.md)；报表流水线交 `kingdee-report`。
-- 实体查询无法表达，不等于获得直接 SQL 授权；下面 SQL 入口只用于已明确允许的场景。基础资料缓存加载须按目标缓存合同选择。
+- 常规插件选择实体重载。`DBRoute` 重载仍是底层 SQL，适用条件见[实体读写](../query-dataset.md#底层-db-的适用条件)。基础资料缓存加载须按目标缓存合同选择。
 
 ## 适用版本与执行合同
 
@@ -116,50 +116,17 @@ public class QueryDemo {
 ```
 
 ### 快速查询示例
-```java
-import kd.cd.common.util.QueryUtils;
-import kd.bos.orm.query.QFilter;
-import kd.bos.orm.query.QCP;
-import java.util.Map;
-import java.util.Set;
 
-public class QuickQueryDemo {
-    public void quickQuery() {
-        Object pk = QueryUtils.queryPkByNumber("my_bill", "BILL001");
-        if (pk != null) {
-            String name = QueryUtils.querySingleByPk("my_bill", pk, "name");
-        }
-        QFilter filter = new QFilter("status", QCP.equals, "C");
-        Set<String> names = QueryUtils.queryAsSet("my_bill", "name", filter.toArray());
+| 当前输入与目标 | 选用的项目封装 |
+| --- | --- |
+| 已知唯一业务编码，查名称 | `QueryUtils.querySingle("my_bill", "name", new QFilter("number", QCP.equals, number))` |
+| 已知主键，查名称 | `QueryUtils.querySingleByPk("my_bill", pk, "name")` |
+| 只要范围内的名称集合 | `QueryUtils.queryAsSet("my_bill", "name", filters)` |
+| 需要按主键回填名称 | `QueryUtils.queryAsMap("my_bill", "id", "name", filters)`。业务允许排除空名称时把非空条件传入，否则手动收集保留空值 |
 
-        // 本映射明确排除 name 为 null 的行；若业务需保留，改为手动收集
-        QFilter namePresent = new QFilter("name", QCP.is_notnull, null);
-        Map<Object, String> pkNameMap = QueryUtils.queryAsMap(
-            "my_bill", "id", "name", filter, namePresent);
-    }
-}
-```
+### 底层查询重载
 
-### 已授权的 SQL 查询
-
-此例保留参数化 SQL 入口，不构成直接 SQL 授权；先确认路由、表和字段。字符串重载经过项目 `DbUtils.fitSql` 后委托 `DB.queryDataSet`，不要假定 SQL 会逐字原样提交。
-
-```java
-import kd.cd.common.util.QueryUtils;
-import kd.cd.common.util.AlgoUtils;
-import kd.bos.algo.DataSet;
-import kd.bos.db.DBRoute;
-import java.util.List;
-
-public class SqlQueryDemo {
-    public void sqlQuery(DBRoute dbRoute) {
-        String sql = "SELECT id, name FROM my_table WHERE status = ?";
-        try (DataSet ds = QueryUtils.queryDataSet(dbRoute, sql, new Object[]{"C"})) {
-            List<Object> ids = AlgoUtils.listOf(ds, "id");
-        }
-    }
-}
-```
+项目的 `QueryUtils.queryDataSet(dbRoute, sql, params)` 会先经过 `DbUtils.fitSql`，再委托 `DB.queryDataSet`。核对实际提交的语句、参数和目标方言。业务代码选用该重载时遵循[底层 DB 的适用条件](../query-dataset.md#底层-db-的适用条件)。
 
 ## 实践建议
 

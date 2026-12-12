@@ -1,0 +1,7 @@
+{
+  "name": "darwin-skill-runtime",
+  "private": true,
+  "dependencies": {
+    "playwright-core": "1.62.0-alpha-1783623505000"
+  }
+}

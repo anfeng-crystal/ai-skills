@@ -3,15 +3,11 @@
 ## TL;DR
 - 适用：服务端单据操作插件，用于校验、状态转换和级联同步；各事件的事务边界不同。
 - 先抓：`AbstractOperationServicePlugIn` 的事件顺序，先分清事务前、事务中和事务后。
-- 跳转：若 `AbstractOperationServicePlugInExt` 足够，优先回 `adv/plugin-base.md`；纯 UI 联动别读本页。
+- 项目已使用 Ext 基类时参见[项目封装](../../adv/plugin-base.md)。
 - 继续读全文：当你要确认 `onPreparePropertys`、回滚边界、预置操作清单或常见误用时。
 
 ## 概述
 单据操作插件在服务端干预保存、提交、审核、删除等操作，包含事务前、事务内和提交后的事件；不能把所有回调都当作有同一事务保护。
-
-> **适用边界**
-> ✅ 本文档是原生兜底：当 `plugin-base.md`(封装层) 未覆盖你需要的操作事件时使用。
-> ❌ 如果封装层 `AbstractOperationServicePlugInExt` 已满足需求，优先读 `references/adv/plugin-base.md`。
 
 - 适用场景：单据操作的权限校验、数据校验、状态转换、级联数据同步
 - 执行环境：**服务端**，事务边界见下方事件说明。

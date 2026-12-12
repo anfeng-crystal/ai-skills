@@ -13,44 +13,41 @@
 
 ## B1. 新代码默认写法
 
-### 插件基类与封装优先级
+### 插件基类
 
-- **[B1.1]** **插件基类（封装层）**：新代码优先选择 `kd.cd.common.plugin` 包下的扩展基类：
-  `AbstractBillPlugInExt`、`AbstractFormPluginExt`、`AbstractListPluginExt`、`AbstractOperationServicePlugInExt`、`AbstractValidatorExt`
-- **[B1.2]** **原生插件基类**：BOTP 转换（`AbstractConvertPlugIn`）和反写（`AbstractWriteBackPlugIn`）没有 `*Ext` 封装版本，直接使用 `kd.bos.entity.botp.plugin` 包下的原生基类。
-- **[B1.3]** 如果必须给出原生写法：
-  先说明为什么仓库封装不适用，再给最小可行实现，不要把原生样板扩散成默认风格。
-- **[B1.4]** 历史项目中大量原生基类写法是可预期的；评估现有代码时，不要因为“不是 Ext 基类”就直接判错。
+- **[B1.1–B1.4]** 沿用现有工程的公开基类。通用实现用目标版本的原生插件 API；项目已有 `*Ext` 依赖且确需其能力时，可复用对应扩展基类。
 
 ### 工具类与实现风格
 
-- **[B1.5]** 需要错误汇总时，优先使用 `OpUtils.addErrorMessage(...)`、`OpUtils.getCompleteFailMsg(...)`、`PushResult.failThenThrow()`
+- **[B1.5]** 需要汇总错误且项目已采用相应封装时，可用 `OpUtils.addErrorMessage(...)`、`OpUtils.getCompleteFailMsg(...)`、`PushResult.failThenThrow()`。
 - **[B1.6]** 区分 null、空串和纯空白。项目已有且语义匹配时复用 `CharSequenceUtils` 等工具，保留原来的比较、空值和返回约定。
 - **[B1.7]** 集合判空可复用现有 `CollectionUtils`。一处简单判断可直接写，不专门引入依赖、工具类或包装方法。
 - **[B1.8]** 对异常优先使用日志框架记录；`*Ext` 基类里直接使用内置的 `public final Log log`，非插件类可直接使用 `kd.bos.logging.LogFactory`。
 - **[B1.9]** 修改沿用所在类的结构。仅新建插件时按项目约定参考 `assets/FormPluginTemplate.java`，按实际事件取舍。
 - **[B1.10]** 仅引入本次需要的依赖。共享方法须有相同的业务语义，字段同名不代表应共用常量。
 
-### 业务封装优先级
+### 已采用项目封装时
+
+以下封装建议仅用于项目已依赖并允许使用的工具。标准 SDK 工程沿用原生 API。
 
 - **[B1.11]** 对单据状态流转，优先使用 `OpUtils`；不要在**新代码**里散落调用多个 `OperationServiceHelper`。
 - **[B1.12]** 只有在需要连续调用多个操作时，才优先使用 `OperateChain`；单次 `save`、`submit`、`audit` 优先使用 `OpUtils`。
 - **[B1.13]** 对单据转换，优先使用 `BotpUtils`；不要在**新代码**里手拼 `PushArgs`/`DrawArgs` 等重复样板。
 - **[B1.14]** 处理基础资料（BaseData）相关业务动作时，先查 `BaseDataServiceHelper` 是否已有现成方法。
 - **[B1.15]** 在操作插件里，除非需要准备的字段非常多，否则不要使用 `allFields()`；优先按实际场景显式准备字段。
-- **[B1.16]** 对查询，优先使用 `QueryUtils` + `AlgoUtils`；不要先写裸 SQL 或循环查库。
+- **[B1.16]** 项目已用 `QueryUtils`、`AlgoUtils` 时可复用其实体查询和计算方法。标准 SDK 工程直接用 `QueryServiceHelper`、`QFilter` 或 ORM。
 - **[B1.17]** `QueryServiceHelper.query(...)` 查出来的是扁平结果集，默认只用于读取、分组、聚合；不要直接 `set(...)` 后 `SaveServiceHelper.update/save(...)`。
 - **[B1.18]** 查询基础资料时，优先使用 `BusinessDataServiceHelper.loadFromCache(...)`；不要对基础资料反复用普通查询接口查库。
 - **[B1.19]** 对动态对象取值，优先使用 `DynamicObjectUtils`；不要直接深链式 `get("a.b.c")`。
 - **[B1.20]** 对附件处理，优先使用 `AttachmentUtils` 和 uploader；不要直接散落调用 `AttachmentServiceHelper`。
-- **[B1.21]** `references/base/*` 只用于补齐原生知识、事件签名和缺失能力；不要因为能写原生 API 就绕开现有封装。
+- **[B1.21]** 原生事件与 API 查 `references/base/*`，项目封装查 `references/adv/*`。
 
 ### 查询、资源与提示语
 
 - **[B1.22]** 判断“是否存在”时，**新代码优先**使用 `QueryServiceHelper.exists(...)`，不要继续放大 `queryOne(...) != null` 这种写法。
 - **[B1.23]** 查询时只取实际需要的字段；除加载完整单据/基础资料外，不要默认 `allFields()` 或无选择地查整包数据。
 - **[B1.24]** `DataSet` 使用后要在最靠近创建/转换的位置关闭；优先用清晰的生命周期包裹，避免跨方法悬挂。
-- **[B1.25]** 需要参数化查询时，优先使用平台查询构造或 KSQL 参数，不要手拼 where 条件字符串。
+- **[B1.25]** 过滤条件用平台查询构造，实体 OQL 的值用参数绑定。底层 DB 的适用条件见[实体读写](../query-dataset.md#底层-db-的适用条件)。
 - **[B1.26]** 面向用户的提示语要体现业务语义和下一步动作，不要只抛底层异常文本。
 - **[B1.27]** 报表或大结果集处理时，优先复用已查询数据，并用 `algo` 做分组、去重、统计；不要把大聚合逻辑堆进 Java 循环。
 

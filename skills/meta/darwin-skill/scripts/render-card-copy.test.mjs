@@ -9,6 +9,15 @@ const root = process.env.DARWIN_CARD_TEST_ROOT || fileURLToPath(new URL('..', im
 const template = path.join(root, 'templates/result-card-gated.html.template');
 const renderer = path.join(root, 'scripts/render-result-card.py');
 const python = process.env.PYTHON || (process.platform === 'win32' ? 'python' : 'python3');
+test('renderer help and its quoted example run from the skill root', () => {
+  const help = spawnSync(python, [renderer, '--help'], { cwd: root, encoding: 'utf8' });
+  assert.equal(help.status, 0, help.stderr);
+  const example = help.stdout.match(/^\s*python3 (scripts\/\S+) (templates\/\S+) '([^'\n]+)'$/m);
+  assert.ok(example, help.stdout);
+  const result = spawnSync(python, example.slice(1), { cwd: root, encoding: 'utf8' });
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /改进1/);
+});
 const base = { skill_name: '示例 Skill', score_before: '85', score_after: '91', score_delta: '6',
   date: '2026-10-05', dimensions: [], improvements: ['保留原能力'], test_results: [] };
 

@@ -50,7 +50,7 @@ def invoke(mode, timeout, **data):
         raise ValueError("隔离浏览器仅支持 DEV 服务流程详情核对")
     if environment.selected == "prod":
         context = data.get("context", {})
-        allowed = mode in {"service-flow-check", "metadata-export"} or (
+        allowed = mode in {"service-flow-check", "metadata-export", "metadata-session", "metadata-import"} or (
             mode == "service-flow-operation" and context.get("operation") in {"run", "release", "instances"}
         ) or (mode == "integration-export" and context.get("entity") in {"isc_apic_mservice", "isc_data_copy"})
         if not allowed:

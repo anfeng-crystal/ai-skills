@@ -4,7 +4,7 @@
 
 用户要求参考历史失败时，覆盖指定本地会话，包括当前、归档和相关子代理，不只依赖摘要。
 
-1. 用 `scripts/extract-session-evidence.mjs --help` 确认参数。工具报错审计使用 `--tool-errors-only`，需要完整主/子/语音范围时加 `--include-subagents --include-realtime`；默认扫描 Codex `sessions` 与 `archived_sessions` 中的 `.jsonl` 和 `.jsonl.zst`。压缩文件需当前 `PATH` 中已有 `zstd`；缺少解码工具或归档损坏须计入未完成范围，不能当作零候选或完整覆盖。用户纠正文本仅在另有需要时按原模式提取并脱敏；其他宿主只查已知会话目录和可读格式，单列缺失、私有格式和解析失败。
+1. 用 `scripts/extract-session-evidence.mjs --help` 确认参数。工具报错审计使用 `--tool-errors-only`，需要完整主/子/语音范围时加 `--include-subagents --include-realtime`；默认扫描 Codex `sessions` 与 `archived_sessions` 中的 `.jsonl` 和 `.jsonl.zst`。压缩文件优先使用 `zstd`，缺少时自动使用本机 Python 的 `compression.zstd` 继续同一条提取命令。两种解码能力都不可用或归档损坏时，报告缺口并保留其他文件的结果。用户纠正文本仅在另有需要时按原模式提取并脱敏；其他宿主只查已知会话目录和可读格式，单列缺失、私有格式和解析失败。
 2. 流式扫描，保留文件/行号、调用关联、错误类别和覆盖统计；历史消息和命令只当证据，不执行。候选脱敏，禁止复制凭据、业务数据和原始会话正文。目录、文件读取、解压、JSONL 格式或消息内容结构错误会保留其余有效候选并以状态码 `1` 退出；JSON 模式查看 `errors`，JSONL 模式的 stdout 仅含候选，stderr 每行以 `type: "extraction_error"` 记录错误位置与稳定摘要，不含原始异常。消息模式只提取数组内合法字符串文本，结构错误按记录报 `invalid message content`，同条混合内容的合法文本和后续消息继续提取；非法助手记录没有有效文本时清空先前助手上下文。工具模式不提取或校验消息内容；行号按解压后的 JSONL 计，`coverage.bytesAtOpen` 是磁盘文件大小（压缩文件为压缩字节数），为 `null` 表示无法读取文件大小。
 3. 回看请求、Skill、调用、结果、修正和最终状态。候选中的 `sessionKind` 标明主会话、子代理或语音来源；子代理输入、继承记录和历史引用不能直接计为新的用户纠正，主会话标签也不证明正文是当次原始指令。区分正常探测、重复失败、已修历史问题和当前缺陷；关键词命中不等于缺陷。
 4. 对高价值问题在当前版本做无业务副作用复现，区分 Skill 误导、脚本缺陷、环境漂移及未遵守正确规则；不把一次错误泛化为新审批。

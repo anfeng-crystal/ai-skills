@@ -51,23 +51,31 @@ python scripts/kingdee-platform.py --env prod api-inspect /v2/app/query --expect
 ## 元数据
 
 ```sh
-python scripts/kingdee-platform.py --env prod metadata export 页面编码 --output 生产原包.zip
 python scripts/kingdee-platform.py --env dev metadata export 页面编码 --output 开发原包.zip
-python scripts/kingdee-platform.py metadata inspect 候选.zip
-python scripts/kingdee-platform.py metadata import 候选.zip
-python scripts/kingdee-platform.py metadata export 页面编码 --output 回导后.zip
+python scripts/kingdee-platform.py --env dev metadata inspect 开发候选.zip
+python scripts/kingdee-platform.py --env dev metadata session 开发候选.zip
+python scripts/kingdee-platform.py --env dev metadata import 开发候选.zip
+python scripts/kingdee-platform.py --env dev metadata export 页面编码 --output 开发回导后.zip
+
+python scripts/kingdee-platform.py --env prod metadata export 页面编码 --output 生产原包.zip
+python scripts/kingdee-platform.py --env prod metadata inspect 生产候选.zip
+python scripts/kingdee-platform.py --env prod metadata session 生产候选.zip
+python scripts/kingdee-platform.py --env prod metadata import 生产候选.zip
+python scripts/kingdee-platform.py --env prod metadata export 页面编码 --output 生产回导后.zip
 ```
 
-支持普通页面 ZIP 中的 `.dym` 和 `.dymx`，同一批次须属于同一应用和功能分组。保留原包，在副本上修改并更新审计属性，先 `inspect` 再 `import`。导入等待平台文件结果汇总，再分别按 ID、各自版本和 XML 核对设计态表单、实体。要比对平台产物时，用 `metadata export --output` 保存新包并核对成员差异；仅验证可导出时可用 `--discard`。要求验证业务页面时再从实际入口操作。需要回退时导入留存原包，按同样方法回读。
+支持普通页面 ZIP 中的 `.dym` 和 `.dymx`，同一批次须属于同一应用和功能分组。保留对应环境的原包，在副本上修改并更新审计属性，先 `inspect` 再 `import`。`session` 只打开目标应用的导入窗口以核对入口，不上传文件。导入等待平台文件结果汇总，再分别按 ID、各自版本和 XML 核对设计态表单、实体。要比对平台产物时，用 `metadata export --output` 保存新包并核对成员差异；仅验证可导出时可用 `--discard`。要求验证业务页面时再从实际入口操作。需要回退时导入留存原包，按同样方法回读。
+
+导入只接受一条 `import-completed` 汇总，成功文件数须等于 ZIP 主文件数，失败数须为 0。未确认时退出 1，先核对本次平台导入记录。原库已有相同定义也不能证明本次导入成功。
 
 `database-verification` 中，`runtime_form`、`runtime_entity` 为 `null` 表示已读到目标编码唯一且有内容的运行主记录，候选是否生效仍待核。为 `false` 表示主记录缺失、重复或内容为空。普通页面 ZIP 提供设计定义，当前命令无法据此自动确认运行态生效。
 
 | 汇总状态 | 含义与处理 |
 | --- | --- |
 | `needs_runtime_check` | 所有页面的设计态均匹配，运行主记录齐全。按授权从目标环境实际入口核验本次变更的字段、控件或操作，并与 CLI 回读结果分别记录。 |
-| `readback_mismatch` | 等待回读结束后，至少一项设计态不匹配或运行主记录不满足条件。按 `pages` 中为 `false` 的项定位，再核对平台导入记录。 |
+| `readback_mismatch` | 设计态不匹配、运行主记录不满足条件、缺少页面回读或出现未知状态。按 `pages` 中的状态和为 `false` 的项定位，再核对平台导入记录。 |
 
-两种状态都输出 `passed: false` 并退出 1。平台导入动作可能已经生效，不要凭该退出码重传。
+`needs_runtime_check` 输出 `passed: true` 并退出 0，表示导入和设计态回读通过。`readback_mismatch` 输出 `passed: false` 并退出 1。收到非零退出码时先核对原导入记录及目标状态，再决定是否重传。
 
 ## 单据导入与回读
 
@@ -146,7 +154,7 @@ python scripts/kingdee-platform.py logs query 0123456789abcdef --start 2026-11-2
 python scripts/kingdee-platform.py logs watch 0123456789abcdef --duration 30
 ```
 
-`resource` 读取验收样本及运行记录。容器日志通过项目现有的 Monitor 工具查询或监听。
+`resource` 读取验收样本及运行记录。`logs query/watch` 使用 Monitor。服务器直连见[容器日志](../../kingdee-observability/references/server-container-logs.md)。
 
 `query-template` 调用平台原生 KSQL 查询分析器，以模板编码查一条系统库记录。
 

@@ -85,11 +85,32 @@ function parseArgs(argv) {
 }
 
 function requireValue(argv, index, flag) {
-  if (!argv[index]) throw new Error(`${flag} requires a value`);
+  if (!argv[index] || argv[index].startsWith("--") || argv[index] === "-h") {
+    throw new Error(`${flag} requires a value`);
+  }
   return argv[index];
 }
 
+function archiveDecoder() {
+  if (childProcess.spawnSync("zstd", ["--version"], { stdio: "ignore" }).status === 0) {
+    return ["zstd", "--decompress", "--stdout", "--quiet", "--"];
+  }
+  // read1 preserves complete records even if a later frame is truncated.
+  const stream = [
+    "import sys", "from compression import zstd",
+    "with zstd.open(sys.argv[1], 'rb') as src:",
+    "    while chunk := src.read1(65536): sys.stdout.buffer.write(chunk)",
+  ].join("\n");
+  for (const python of process.platform === "win32" ? ["python", "python3"] : ["python3", "python"]) {
+    if (childProcess.spawnSync(python, ["-I", "-c", "from compression import zstd"], { stdio: "ignore" }).status === 0) {
+      return [python, "-I", "-c", stream];
+    }
+  }
+  return null;
+}
+
 async function extract(options) {
+  let decoderCommand;
   const candidates = [];
   const errors = [];
   const coverage = [];
@@ -124,13 +145,18 @@ async function extract(options) {
       try {
         bytesAtOpen = fs.statSync(file).size;
         if (file.endsWith(".jsonl.zst")) {
-          // Node 24.14 accepts truncated Zstd frames (nodejs/node#64592).
-          // Use the existing CLI, without a shell, and require its successful exit.
-          decoder = childProcess.spawn("zstd", ["--decompress", "--stdout", "--quiet", "--", file],
+          // Node 24.14 accepts truncated frames. Both backends below verify EOF.
+          if (decoderCommand === undefined) decoderCommand = archiveDecoder();
+          if (!decoderCommand) {
+            errors.push({ file, sourceLine, message: "no Zstandard decoder (zstd or Python compression.zstd)" });
+            continue;
+          }
+          const [program, ...args] = decoderCommand;
+          decoder = childProcess.spawn(program, [...args, file],
             { stdio: ["ignore", "pipe", "ignore"] });
           decoderDone = new Promise((resolve) => {
             decoder.once("error", (error) => resolve(error.code === "ENOENT"
-              ? "zstd executable not found" : "cannot decompress JSONL"));
+              ? `${program} executable not found` : "cannot decompress JSONL"));
             decoder.once("close", (code) => resolve(code === 0 ? null : "cannot decompress JSONL"));
           });
           input = decoder.stdout;
@@ -367,7 +393,7 @@ Options:
 The output is evidence discovery only. A matched message is not a confirmed skill defect
 until its preceding action, task scope, and actual runtime evidence are reviewed.
 Read or parse errors preserve other candidates and exit 1; JSONL errors have type extraction_error.
-Scans .jsonl and .jsonl.zst; compressed files need the zstd executable on PATH.
+Scans .jsonl and .jsonl.zst using zstd or Python's compression.zstd module.
 Missing decoders and corrupt archives are reported as errors, not silently skipped.
 sourceLine counts decoded lines; coverage.bytesAtOpen is the on-disk file size.
 `);

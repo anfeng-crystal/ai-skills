@@ -79,12 +79,13 @@ test("corrupt and truncated archives fail without losing valid sibling evidence"
   }
 });
 
-test("a missing Zstandard executable reports the uncovered archive and still reads plain sessions", (t) => {
+test("a Zstandard executable lost after the probe reports the archive and still reads plain sessions", (t) => {
   const temp = fixture(t);
   fs.writeFileSync(path.join(temp, "archive.jsonl.zst"), "not-decoded");
   fs.writeFileSync(path.join(temp, "valid.jsonl"), session);
   const result = run(temp, ["--tool-errors-only"], `import cp from "node:child_process";
     const original = cp.spawn;
+    cp.spawnSync = (command) => ({ status: command === "zstd" ? 0 : 1 });
     cp.spawn = (_command, args, options) => original("nonexistent-test-zstd-executable", args, options);`);
   assert.equal(result.status, 1, result.stderr);
   const report = JSON.parse(result.stdout);
@@ -93,6 +94,38 @@ test("a missing Zstandard executable reports the uncovered archive and still rea
   assert.deepEqual(report.errors, [{ file: path.join(temp, "archive.jsonl.zst"), sourceLine: 0,
     message: "zstd executable not found" }]);
   assert.equal(report.coverage.find((item) => item.sourceFile.endsWith(".zst")).lines, 0);
+});
+
+const python = process.platform === "win32" ? "python" : "python3";
+const pythonZstd = spawnSync(python, ["-I", "-c", "from compression import zstd"]).status === 0;
+test("missing zstd resumes the same extraction with Python and still detects incomplete frames",
+  { skip: !pythonZstd || !zlib.zstdCompressSync }, (t) => {
+    const root = fixture(t);
+    const frame = zlib.zstdCompressSync(session);
+    const file = path.join(root, "events.jsonl.zst");
+    const noCli = `import cp from 'node:child_process';const probe=cp.spawnSync;
+      cp.spawnSync=(program,...args)=>program==='zstd'?{status:null}:probe(program,...args);`;
+    fs.writeFileSync(file, frame);
+    let result = run(root, ["--tool-errors-only"], noCli);
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(JSON.parse(result.stdout).candidates[0].sourceLine, 5);
+    fs.appendFileSync(file, frame.subarray(0, 5));
+    result = run(root, ["--tool-errors-only"], noCli);
+    assert.equal(result.status, 1);
+    const report = JSON.parse(result.stdout);
+    assert.equal(report.candidates.length, 1);
+    assert.deepEqual(report.errors, [{ file, sourceLine: 5, message: "cannot decompress JSONL" }]);
+  });
+
+test("an uncovered archive is reported when neither decoder is available", (t) => {
+  const root = fixture(t);
+  fs.writeFileSync(path.join(root, "plain.jsonl"), session);
+  fs.writeFileSync(path.join(root, "compressed.jsonl.zst"), "not-read");
+  const result = run(root, ["--tool-errors-only"], "import cp from 'node:child_process'; cp.spawnSync=()=>({status:null});");
+  assert.equal(result.status, 1);
+  const report = JSON.parse(result.stdout);
+  assert.equal(report.candidates.length, 1);
+  assert.match(report.errors[0].message, /no Zstandard decoder/);
 });
 
 test("an archive disappearing after stat reports failure and does not abort later files", { skip: !hasZstd }, (t) => {

@@ -2,11 +2,11 @@
 """
 Darwin Skill 成果卡片渲染脚本
 
-用法:
-  python3 render-result-card.py <template_path> <data_json>
+从 Skill 根目录运行
+  python3 scripts/render-result-card.py <template_path> <data_json>
 
 示例:
-  python3 render-result-card.py templates/result-card-tech.html.template '{"skill_name":"test","score_before":"85","score_after":"91","score_delta":"6.0","date":"2026-04-29","dimensions":[{"name":"工作流清晰度","before":11,"after":14,"delta":3}],"improvements":["改进1","改进2"],"test_results":[{"id":"test1","status":"通过","delta":"+1"}]}'
+  python3 scripts/render-result-card.py templates/result-card-tech.html.template '{"skill_name":"test","score_before":"85","score_after":"91","score_delta":"6.0","date":"2026-04-29","dimensions":[{"name":"工作流清晰度","before":11,"after":14,"delta":3}],"improvements":["改进1","改进2"],"test_results":[{"id":"test1","status":"通过","delta":"+1"}]}'
 """
 
 import sys
@@ -129,6 +129,9 @@ def render_template(template_path, data):
 
 
 def main():
+    if sys.argv[1:] in (["--help"], ["-h"]):
+        print(__doc__)
+        return
     if len(sys.argv) != 3:
         print(__doc__)
         sys.exit(1)

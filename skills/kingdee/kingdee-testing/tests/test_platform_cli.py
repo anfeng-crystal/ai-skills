@@ -203,12 +203,13 @@ class PlatformCliTests(unittest.TestCase):
                     menu.run_browser({}, mode)
             run.assert_called_once()
 
-    def test_prod_reads_and_exports_use_the_production_runner(self):
+    def test_prod_reads_and_metadata_transfer_use_the_production_runner(self):
         import environment
         import runner
         import dataintegration
         self.addCleanup(environment.select, "dev")
-        for command, mode in [("metadata", "inspect"), ("metadata", "export"), ("integration-object", "show-entity"),
+        for command, mode in [("metadata", "inspect"), ("metadata", "export"), ("metadata", "session"),
+                              ("metadata", "import"), ("integration-object", "show-entity"),
                               ("data-integration", "show"), ("template", "show")]:
             environment.check_operation(argparse.Namespace(env="prod", command=command, mode=mode))
         with self.assertRaises(ValueError):
@@ -229,9 +230,63 @@ class PlatformCliTests(unittest.TestCase):
             self.assertEqual(payload["origin"], "https://prod.example.test")
             runner.invoke("metadata-export", 20, context={"code": "example"})
             self.assertEqual(run.call_args.args[1]["account"], "22")
-            with self.assertRaises(ValueError):
-                runner.invoke("metadata-import", 20, context={"code": "example"})
-            self.assertEqual(run.call_count, 2)
+            runner.invoke("metadata-session", 20, context={"app_code": "target"})
+            self.assertEqual(run.call_args.args[1]["account"], "22")
+            runner.invoke("metadata-import", 20, context={"app_code": "target"},
+                          path="/approved/package.zip", sha256="verified", expectedFiles=1)
+            payload = run.call_args.args[1]
+            self.assertEqual(payload["origin"], "https://prod.example.test")
+            self.assertEqual(payload["mode"], "metadata-import")
+            self.assertEqual(payload["expectedUser"], "202")
+            self.assertEqual(payload["sha256"], "verified")
+            self.assertEqual(payload["expectedFiles"], 1)
+            self.assertEqual(run.call_count, 4)
+
+    def test_metadata_import_exit_status_reflects_design_readback(self):
+        args = argparse.Namespace(mode="import", zip=Path("package.zip"), timeout=20, verify_timeout=5)
+        page = Mock(code="app_page", entity={"number": "app_page"})
+        completed = [{"step": "import-completed", "files": 1, "failed": 0}]
+        for status, expected in (("needs_runtime_check", 0), ("readback_mismatch", 1), ("unknown", 1)):
+            with self.subTest(status=status), \
+                 patch.object(cli, "read_package", return_value=(("app", "unit"), [page], "verified")), \
+                 patch.object(cli, "portal_context", return_value={"app_code": "app", "unit_name": "unit"}), \
+                 patch.object(cli, "metadata_state", return_value={"form": [1]}), \
+                 patch.object(cli, "invoke", return_value=completed) as invoke, \
+                 patch.object(cli, "verify_page", return_value={"form": "app_page", "status": status}), \
+                 patch.object(cli, "emit") as emit:
+                self.assertEqual(cli.metadata(args), expected)
+                self.assertEqual(invoke.call_args.args[0], "metadata-import")
+                self.assertEqual(emit.call_args.args[0]["passed"], expected == 0)
+                self.assertEqual(emit.call_args.args[0]["status"], "readback_mismatch" if expected else status)
+
+    def test_metadata_import_requires_this_attempts_summary_even_if_design_already_matches(self):
+        args = argparse.Namespace(mode="import", zip=Path("package.zip"), timeout=20, verify_timeout=5)
+        page = Mock(code="app_page", entity={"number": "app_page"})
+        completed = {"step": "import-completed", "files": 1, "failed": 0}
+        for events in ([{"step": "metadata-session"}, {"step": "uploaded"}],
+                       [completed, completed], [{**completed, "files": 2}], [{**completed, "failed": 1}],
+                       [{"step": "import-completed", "files": 1}]):
+            with self.subTest(events=events), \
+                 patch.object(cli, "read_package", return_value=(("app", "unit"), [page], "verified")), \
+                 patch.object(cli, "portal_context", return_value={"app_code": "app", "unit_name": "unit"}), \
+                 patch.object(cli, "metadata_state", return_value={"form": [1]}), \
+                 patch.object(cli, "invoke", return_value=events) as invoke, \
+                 patch.object(cli, "verify_page", return_value={"status": "needs_runtime_check"}) as verify, \
+                 patch.object(cli, "emit") as emit:
+                with self.assertRaisesRegex(ValueError, "未确认本次元数据导入"):
+                    cli.metadata(args)
+                invoke.assert_called_once()
+                verify.assert_not_called()
+                self.assertEqual([call.args[0]["step"] for call in emit.call_args_list], ["package-verified"])
+
+    def test_metadata_readback_rejects_incomplete_batches(self):
+        good = {"status": "needs_runtime_check"}
+        for results in ([], [good, {}], [good, {"status": "readback_mismatch"}]):
+            with self.subTest(results=results), patch.object(cli, "verify_page", side_effect=results), \
+                 patch.object(cli, "emit") as emit:
+                self.assertEqual(cli.verify_metadata_pages(range(len(results)), 0), 1)
+                self.assertEqual(emit.call_args.args[0], {"step": "database-verification", "passed": False,
+                                                        "status": "readback_mismatch", "pages": results})
 
     def test_entity_sync_checks_the_same_row_and_requested_property(self):
         import integrationobjects as objects
@@ -309,7 +364,7 @@ class PlatformCliTests(unittest.TestCase):
             env = {**os.environ, "KINGDEE_PROJECT_ROOT": tmp}
             for filename, arguments in [
                 ("kingdee-platform.py", ["schedule-detect", "example"]),
-                ("kingdee-platform.py", ["metadata", "import", "absent.zip"]),
+                ("kingdee-platform.py", ["bill", "import", "sample", "absent.xlsx"]),
                 ("kingdee-platform.py", ["platform-menu", "disp", "--check-platform"]),
                 ("kingdee-platform.py", ["resource", "schedule-run"]),
                 ("kingdee-menu.py", ["example", "--preview", "--parent", "group"]),

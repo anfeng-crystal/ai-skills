@@ -5,6 +5,8 @@
   {"query": "苍穹基础资料树形列表点击节点后右侧缺数据，没有使用报表", "should_trigger": false},
   {"query": "只用 KingScript 写一份报表查询脚本，已有字段映射，不用改 Java", "should_trigger": false},
   {"query": "帮我写一个苍穹报表取数插件", "should_trigger": true},
+  {"query": "苍穹分包人员报表首开和手动查询都慢，需要优化取数并核对导出", "should_trigger": true},
+  {"query": "苍穹单据列表和 F7 都按项目过滤，批量保存分录时重复查料很慢，保留原保存校验", "should_trigger": false},
   {"query": "这个报表怎么用 DataSet 做多表关联", "should_trigger": true},
   {"query": "AbstractReportListDataPlugin 的 query 方法怎么写", "should_trigger": true},
   {"query": "报表里 groupBy 之后怎么 sum 聚合", "should_trigger": true},

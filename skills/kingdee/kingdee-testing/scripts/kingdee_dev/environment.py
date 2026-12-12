@@ -53,7 +53,7 @@ def check_operation(args):
     # Keep reads scoped to the selected project. Native writes have a separate, narrow allowlist.
     if args.command == "api-inspect":
         return
-    if args.command == "metadata" and args.mode in {"inspect", "export"}:
+    if args.command == "metadata" and args.mode in {"inspect", "export", "session", "import"}:
         return
     if args.command == "integration-object" and args.mode == "show-entity":
         return
@@ -74,4 +74,4 @@ def check_operation(args):
         return
     if args.command == "data-integration" and args.mode in {"show", "export"}:
         return
-    raise ValueError("生产入口仅支持限定查询、服务流程运行发布及指定资源导出")
+    raise ValueError("所选操作不在生产入口支持范围内")
