@@ -43,7 +43,7 @@ JSON
 
 ### 核实登记和单项授权
 
-使用开放服务云的原生表单完成导入和授权。客户端 CLI 只负责认证与查询。`kingdee-testing` 的 `api-inspect` 可在已配置相应库路由时[只读核对登记](../../kingdee-testing/references/platform-cli-manual.md#openapi-登记核对)。集成云的 `webapi import-dts` 处理 `isc_apic_webapi`，不能用于此处的 `openapi_apilist`。
+客户端 CLI 只负责认证与查询。获准在目标环境临时登记、授权和恢复时，可用 `kingdee-testing` 的 [api-catalog verify](../../kingdee-testing/references/platform-cli-manual.md#清单接口验证) 执行以下原生流程。只需检查登记且已配置相应库路由时，用 [api-inspect](../../kingdee-testing/references/platform-cli-manual.md#openapi-登记核对)。集成云的 `webapi import-dts` 处理 `isc_apic_webapi`，不能用于此处的 `openapi_apilist`。
 
 1. 在获准的环境中按编码和完整路径查重，记录原有登记和目标应用授权。登记已存在时复用并核对。若编码或路径冲突，先核对原记录，不覆盖。只有缺少登记且已获导入授权时，才使用用户提供的 DTS。检查包内仅有目标 `openapi_apilist`，编码为 `queryOpenApi`，业务对象为 `openapi_scriptapi`，操作为 `query`，并核对过滤条件及可见字段。
 2. 在“开放服务云 → OpenAPI → API管理”选择“导入”打开 `openapi_import`，上传 DTS 并核对文件大小。将导入模式从默认覆盖改为“忽略已有”（`ignore`），再确认。跟进 `openapi_importing_asyn` 任务至完成，独立回读编码、内码、实际路径、状态、启用标志、POST 动词、查询操作及入参、过滤、请求头和返回定义。超时先查原任务与登记。

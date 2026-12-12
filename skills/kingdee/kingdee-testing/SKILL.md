@@ -1,6 +1,6 @@
 ---
 name: kingdee-testing
-description: "验证苍穹插件、接口和页面的业务行为，运行 Gradle 测试、本地启动、部署交接和清理。用平台 CLI 操作菜单、导入导出、集成云和调度，核对 OpenAPI 登记或创建 DEV 增强型 Token 测试应用。不用于安全测试。"
+description: "验证苍穹插件、接口和页面的业务行为，运行 Gradle 测试、本地启动、部署交接和清理。用平台 CLI 操作菜单、导入导出、集成云和调度，核对 OpenAPI 登记、验证 queryOpenApi 或创建增强型 Token 测试应用。不用于安全测试。"
 license: MIT
 metadata:
   author: "anfeng"
@@ -21,7 +21,8 @@ metadata:
 | --- | --- |
 | 插件、服务、集成 | [测试策略](references/test-strategy.md)按依赖选[单测与离线执行](references/unit-test-generation.md)、[隔离运行](references/cosmic-runtime-harness.md)或[回归](references/regression-playbook.md) |
 | Gradle | 用 `scripts/run_gradle_tests.py` 跑[目标模块](references/test-strategy.md#gradle-验证)，核对实际执行的用例 |
-| 菜单、单据、取包回导、集成云、调度、OpenAPI 登记只读核对、DEV 第三方测试应用 | 查[平台命令索引](references/platform-cli.md)和对应的[参数及结果](references/platform-cli-manual.md) |
+| 菜单、单据、取包回导、集成云、调度、OpenAPI 登记只读核对 | 查[平台命令索引](references/platform-cli.md)和对应的[参数及结果](references/platform-cli-manual.md) |
+| 第三方应用、清单接口 | 按目标工程和环境用 [api-app](references/platform-cli-manual.md#增强型-token-测试应用) 核对或创建测试应用。获准临时登记和授权时，用 [api-catalog verify](references/platform-cli-manual.md#清单接口验证) 验证并恢复。已有权限只需调用时，用 [OpenAPI 客户端](../kingdee-openapi-client/SKILL.md) |
 | 报表穿透、列表、F7、分录、保存或跨端回写 | 从[指定页面](references/ui-testing.md)实测，复用 CLI 导出与回读 |
 | 直接 HTTP 探测 | 依[请求范围](references/execution-contract.md)做[运行验证](references/dev-runtime-verification.md) |
 | 打包、部署、本地启动、交接或清理 | 核对[交付证据](references/delivery-evidence.md)。明确要求启动就启动或复用匹配实例并验证就绪。用户自测时交接地址、版本和样本，保留至约定时点 |

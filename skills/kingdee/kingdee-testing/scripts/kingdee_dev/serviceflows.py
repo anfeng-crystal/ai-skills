@@ -4,6 +4,7 @@ from pathlib import Path
 import re
 from time import monotonic, sleep
 
+import environment
 from database import cursor, route_database
 from resources import service_flow
 from runner import invoke
@@ -18,6 +19,10 @@ FLOW_PRIORITIES = {"-9000", "-7000", "-5000", "-3000", "+0000", "+3000", "+5000"
 
 
 def add_service_flow_command(commands):
+    legacy_show = commands.add_parser("service-flow-check", help="只读核对服务流程详情，兼容 service-flow show")
+    legacy_show.add_argument("code")
+    legacy_show.add_argument("--timeout", type=int, default=30)
+    legacy_show.set_defaults(command="service-flow", mode="show", verify_timeout=0, handler=run_service_flow)
     command = commands.add_parser("service-flow", help="管理服务流程和运行实例")
     modes = command.add_subparsers(dest="mode", required=True)
     for mode in ("create", "show", "link-start-end", "release", "run", "wait", "instances", "export", "enable", "disable"):
@@ -26,8 +31,9 @@ def add_service_flow_command(commands):
         subcommand.add_argument("--timeout", type=int, default=60)
         subcommand.set_defaults(verify_timeout=0, handler=run_service_flow)
         if mode == "show":
-            subcommand.add_argument("--isolated-browser", action="store_true",
-                                    help="仅 DEV，使用临时无头 Chromium 读取详情，不使用现有浏览器配置")
+            for reader in (subcommand, legacy_show):
+                reader.add_argument("--isolated-browser", action="store_true",
+                                    help="使用临时无头 Chromium 只读核对所选环境的详情，不接管其他设备")
         if mode == "create":
             subcommand.add_argument("--name", required=True)
             subcommand.add_argument("--parameters", type=Path, help="包含有序简单值变量的 JSON 数组")
@@ -321,8 +327,8 @@ def require_unused_flow_code(code):
 
 def run_service_flow(args):
     isolated = getattr(args, "isolated_browser", False)
-    if isolated and (args.env != "dev" or args.mode != "show"):
-        raise ValueError("隔离浏览器仅支持 DEV 服务流程详情核对")
+    if isolated and (args.mode != "show" or args.env != environment.selected):
+        raise ValueError("隔离浏览器仅支持所选环境的服务流程详情核对")
     if not FLOW_CODE.fullmatch(args.code):
         raise ValueError("请输入服务流程的准确编码")
     name = getattr(args, "name", None)

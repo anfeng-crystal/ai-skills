@@ -4,7 +4,7 @@
 
 脚本在本 Skill 的 `scripts/`，从业务工程运行，入口参数 `--env dev` 或 `--env prod` 放在子命令前。老项目中的 `kingdee-dev.py`、`kingdee-dev-menu.py` 保留为兼容入口。站点、数据中心和库路由读取工程内的 `ok-cosmic.<环境>.json` 和 `config/kingdee-cli.<环境>.json`。首次登录需要的凭据读取工程私有 `.env` 或进程环境；已有会话可直接复用。
 
-两端均可核对 OpenAPI 登记、单据编码、指定模板、集成对象、数据集成方案、菜单和页面元数据。生产支持菜单 `--open`、`metadata inspect/export/session/import`、`data-integration show/export`、`mservice-api export`、`service-flow show/resources/export/run/release/wait/instances`，以及带范围的资源和日志查询。生产模板列表须按编码或表单筛选。导入、运行与发布分别需要目标授权。其他命令以实际支持范围为准。
+两端均可使用 `api-app`、`api-catalog verify`，也可核对 OpenAPI 登记、单据编码、指定模板、集成对象、数据集成方案、菜单和页面元数据。生产支持菜单 `--open`、`metadata inspect/export/session/import`、`data-integration show/export`、`mservice-api export`、`service-flow show/resources/export/run/release/wait/instances`，以及带范围的资源和日志查询。生产模板列表须按编码或表单筛选。应用创建、授权、导入、运行与发布分别需要目标授权。其他命令以实际支持范围为准。
 
 1. `kingdee-platform.py` 操作资源，`kingdee-menu.py` 定位菜单。原生表单命令由 CLI 复用目标数据中心的登录会话，调用方直接读取命令结果。
 2. 先按要完成的开发操作或验收点选择命令，从同环境回读唯一业务编码、表单、菜单或实例。普通应用用菜单脚本的位置参数 `表单标识`；有歧义时补充 `--app`、`--parent`、`--name`。集成、调度用下表的菜单命令。在线执行前核对任务许可、数据源指向、目标对象和原状态。
@@ -22,7 +22,8 @@
 | 值转换 | `test --expect` 比对实际返回值，映射、缓存和引用管理按相关编码回读 |
 | 数据集成 | 根据启动方案和执行内码核对成功数量或分批结果，并读回目标单据及关系。定时触发核对对应作业 |
 | 服务流程 | `release` 核对新的发布版本，`run` 或 `wait` 核对实例归属与终态。需要输出值时提供 `--expect-values`，并确认 `service-flow-output-verified`。资源写入回读 `service-flow-resources` 中的顺序、类别、别名、引用内码和来源 |
-| API 文件导入 | `--parse-only` 应到 `READY/PARSED`，覆盖导入核对任务终态和主资源状态，再回读登记并重导出比较。对已有编码按需显式传 `--replace` |
+| 集成云 API 文件导入 | `--parse-only` 应到 `READY/PARSED`，覆盖导入核对任务终态和主资源状态，再回读登记并重导出比较。对已有编码按需显式传 `--replace` |
+| 清单接口验证 | `api-catalog verify` 核对 OpenAPI 登记和第三方应用的单项授权，验证清单自查及另一条独立登记，再核对原有授权和登记是否恢复 |
 | 调度试运行 | 隔离计划和作业的新运行记录，终态为 `COMPLETED`。并发产生多条新运行时须唯一关联本次 TraceId |
 
 输出路径使用已有目录下的新文件名。一般下载省略 `--output` 时只验证产物。元数据导出在 `--output` 与 `--discard` 中选择一项。
@@ -54,6 +55,8 @@
 示例的 `BreakOnError` 模式已用于基础资料到单据的同步验收。目标操作参数值为字符串。定时频率数值表示每小时次数。事件参数可重复提供，使用源对象登记的事件编码。启用增量同步后核对目标单据实际更新。
 
 ### 服务流程
+
+两端都可用 `service-flow show 流程编码 --isolated-browser` 在临时 Chromium 中只读核对详情。按 `--env` 选用对应环境的账号，禁止接管其他设备。登录配置与核对步骤见[操作手册](platform-cli-manual.md)。
 
 创建流程的 `--parameters` 读取有序 JSON 数组。每行提供 `name` 与平台简单类型 `type`，可加字符串 `description`、`default` 以及布尔 `input`、`output`、`array`。
 
@@ -92,7 +95,8 @@
 
 | 命令族 | 操作与子命令 |
 | --- | --- |
-| `api-app` | 仅 DEV。按编码 `show`、不保存的 `preview`、缺失时才创建的 `ensure`，见[增强型 Token 测试应用](platform-cli-manual.md#dev-增强型-token-测试应用) |
+| `api-app` | 按编码 `show`、不保存的 `preview`、缺失时才创建的 `ensure`，见[增强型 Token 测试应用](platform-cli-manual.md#增强型-token-测试应用) |
+| `api-catalog` | `verify` 可按需临时导入指定的 `queryOpenApi` 定义、添加单项授权并在验证后恢复。见[清单接口验证](platform-cli-manual.md#清单接口验证)。仅查询已授权登记用 [catalog-check](../../kingdee-openapi-client/references/query-and-probe.md#核对-queryopenapi-清单) |
 | `api-inspect` | 按完整路径核对 HTTP 动词、登记方法名、自定义分类与分组，见[参数与断言](platform-cli-manual.md#openapi-登记核对) |
 | `metadata` | `inspect`、`session`、`import`、`export`。`session` 只核对导入窗口。`import` 成功确认文件汇总、设计态回读和运行主记录存在，运行态生效及业务验收仍需单独核对。 |
 | `bill`、`template` | 单据 `check`、`import`、`export`、`preview`。`check --expect present` 或 `--expect absent` 为每个编码断言一条或零条，返回 `counts`、`passed` 与相应退出码。模板 `list`、`show`、`configure`、`download`、`copy-print`、`export-print` |

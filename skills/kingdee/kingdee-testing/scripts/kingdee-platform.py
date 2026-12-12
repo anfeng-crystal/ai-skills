@@ -17,9 +17,10 @@ from packages import read_package
 from runner import invoke, monitor_logs, verify_page
 from templates import FORMS, configure_context, template_details, template_matches, template_rows
 from resources import (PLATFORM_FORMS, SOURCES, conversion_rule, junit_result, read_resource, schedule_program,
-                       service_flow, workflow_model)
+                       workflow_model)
 from openapi import check_api_configuration, get_meta_fields
 from api_app import add_api_app_command
+from api_catalog import add_api_catalog_command
 from integration import GROUPS, add_integration_management_commands, list_integration_menu
 from fixtures import add_fixture_command
 from serviceflows import add_service_flow_command
@@ -311,13 +312,6 @@ def workflow_check(args):
     return 0
 
 
-def service_flow_check(args):
-    flow = service_flow(args.code)
-    invoke("service-flow-check", args.timeout, context={"id": str(flow["fid"]), "code": args.code})
-    emit({"step": "service-flow-readback", **flow})
-    return 0
-
-
 def conversion_check(args):
     rule = conversion_rule(args.rule_id)
     pairs = set(rule.pop("field_pairs"))
@@ -441,10 +435,6 @@ def main():
     workflow.add_argument("code")
     workflow.add_argument("--timeout", type=int, default=30)
     workflow.set_defaults(verify_timeout=0)
-    flow = commands.add_parser("service-flow-check", help="加载 DEV 服务流程并回读参数和资源引用")
-    flow.add_argument("code")
-    flow.add_argument("--timeout", type=int, default=30)
-    flow.set_defaults(verify_timeout=0)
     menu = commands.add_parser("integration-menu", help="列出集成管理七组菜单及其表单标识")
     menu.add_argument("--group", choices=GROUPS)
     menu.set_defaults(verify_timeout=0)
@@ -458,6 +448,7 @@ def main():
         menu_parser.add_argument("--check-platform", action="store_true", help="加载指定功能的 DEV 原生入口")
         menu_parser.add_argument("--timeout", type=int, default=timeout)
     add_api_app_command(commands)
+    add_api_catalog_command(commands)
     add_fixture_command(commands)
     add_service_flow_command(commands)
     add_junit_case_command(commands)
@@ -504,7 +495,7 @@ def main():
                 "resource": resource, "logs": monitor_logs, "query-template": query_template,
                 "junit": junit, "api-metadata": api_metadata,
                 "schedule-detect": schedule_detect, "workflow-check": workflow_check,
-                "service-flow-check": service_flow_check, "conversion-check": conversion_check,
+                "conversion-check": conversion_check,
                 "integration-menu": list_integration_menu}[args.command](args)
     except (ValueError, ImportError, OSError, BadZipFile, ParseError) as error:
         parser.exit(1, f"{error}\n")

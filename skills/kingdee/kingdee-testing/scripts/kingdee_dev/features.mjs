@@ -221,7 +221,7 @@ async function loadServiceFlow() {
         code, { timeout: remaining() });
     const pageId = await page.evaluate(() =>
         document.querySelector('[data-form-id="isc_service_flow"]')?.getAttribute("data-page-id"));
-    if (!pageId) throw new Error("DEV 服务流程表单没有加载");
+    if (!pageId) throw new Error("服务流程表单没有加载");
     if (isolated) step("service-flow-form-matched");
     const result = await action(rememberNativePage(pageId, "isc_service_flow"), "", "loadData");
     if (isolated) {

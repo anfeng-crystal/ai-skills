@@ -19,14 +19,14 @@ python scripts/kingdee-menu.py --help
 
 用 `python scripts/kingdee-platform.py 命令 子命令 --help` 查看参数。下文的业务编码、时间和文件名均为示例，执行前替换成任务授权的对象。下载使用已有目录下的新文件名。元数据导出在 `--output` 和 `--discard` 中选择一项。
 
-## DEV 增强型 Token 测试应用
+## 增强型 Token 测试应用
 
-从目标工程运行。只在获准创建测试应用时用 `ensure`。平台以项目 DEV 站点、数据中心及登录身份为准。正在使用 ego-browser 时，可在子命令末尾加 `--task-space <任务空间编号>`，命令在该代理的任务空间另开临时页，结束时只关闭该页。
+从目标工程运行。用 `--env dev` 或 `--env prod` 选择该工程的站点、数据中心和登录身份。下例以 `dev` 演示，切换环境时同时换用对应的应用编码和独立私有文件。只在获准创建测试应用时用 `ensure`。正在使用 ego-browser 时，可在子命令末尾加 `--task-space <任务空间编号>`，命令在该代理的任务空间另开临时页，结束时只关闭该页。
 
 ```sh
-python scripts/kingdee-platform.py --env dev api-app preview DevTokenTest
-python scripts/kingdee-platform.py --env dev api-app ensure DevTokenTest --name "DEV 增强型令牌测试" --output ~/.config/kingdee-openapi/dev-test.json
-python scripts/kingdee-platform.py --env dev api-app show DevTokenTest --output ~/.config/kingdee-openapi/dev-test.json
+python3 scripts/kingdee-platform.py --env dev api-app preview ExampleTokenTest
+python3 scripts/kingdee-platform.py --env dev api-app ensure ExampleTokenTest --name "增强型令牌测试" --output /path/to/private.json
+python3 scripts/kingdee-platform.py --env dev api-app show ExampleTokenTest --output /path/to/private.json
 ```
 
 - 先用当前登录人的用户内码读取用户详情，从页面和原生表单核对 `bos_user.username`、工号，再按编码精确匹配应用。代理人选择器会核对用户内码、工号、姓名及启用、审核状态。网页登录手机号或工号不能替代接口用户名。
@@ -47,6 +47,33 @@ python scripts/kingdee-platform.py --env prod api-inspect /v2/app/query --expect
 按完整路由唯一读取。基础输出 `http_method`（旧字段 `method_name`）是 GET、POST 等 HTTP 方法。`--registration` 或任一预期参数另查 `handler_method`（登记方法名）、`custom_sort_code`（自定义分类）和 `group_code`（分组）。命令只读。两个分类引用独立，即便编码同名也不能混用。目标版本缺少对应表列时，按实际登记元数据核实，不能把基础查询成功当成分类通过。
 
 预期不符时命令输出回读并以非零退出。另核对发布状态、启用状态和变更涉及的入参/出参。登记、部署和实际调用分别验收。集成云 Web API 或微服务登记使用各自的命令和字段。
+
+## 清单接口验证
+
+仅当获准在目标环境临时登记、授予指定测试应用单项访问权并在验后恢复时，使用 `api-catalog verify`。已有登记和权限且只需调用时，直接用 [catalog-check](../../kingdee-openapi-client/references/query-and-probe.md#联机验证和恢复)。这里使用开放服务云 API 管理的 `openapi_apilist`，集成云 `webapi import-dts` 处理另一类登记。
+
+从工程根目录运行，脚本路径指向本 Skill。选择 `--env dev` 或 `--env prod`，用同一环境[现有增强型 Token 测试应用](#增强型-token-测试应用)的私有 JSON，另选一条独立核实的查询登记，替换示例名称和路径。复用当前代理控制的 ego-browser 任务空间时可加 `--task-space <任务空间编号>`。
+
+```sh
+python3 scripts/kingdee-platform.py --env dev api-catalog verify \
+  --dts /path/to/queryOpenApi.dts --config /path/to/private.json \
+  --name '示例地址查询' --expected-path /v2/base/example/regions
+```
+
+- `--dts` 指向用户提供的单一零代码 `queryOpenApi` 查询定义。命令从包内读取编码、内码、标题和实际路径，检查业务对象、查询操作、过滤及字段范围，按本次文件计算 SHA-256。Skill 不分发原包。
+- `--config` 对应当前站点和数据中心内已启用、未过期的增强型测试应用。须关闭“授权全部 API”，已有授权清单为空或只含 `queryOpenApi`。命令不新建应用、不续期、不重置密钥。默认使用同级安装的 `kingdee-openapi-client`，也可用 `KINGDEE_OPENAPI_CLIENT_SKILL` 指定该 Skill 目录。
+- `--db-route` 可指定项目中已配置的 `eip` 或 `sys` 库路由。默认先看项目是否配置 `eip`，未配置时使用 `sys`。按网关约定选择 `--token-header accesstoken`（默认）或 `--token-header access_token`。自签名证书优先配置受信任的证书。获准临时关闭校验时，`--insecure` 仅传给 OpenAPI 客户端，不改变原生表单的登录和证书设置。
+- 原生操作按编码、内码和路径核对登记，缺失时用“忽略已有”模式导入。仅当测试应用缺少该接口的授权时新增这一项。授权表单可能返回空的分录内码，命令会从登记库核对分录内码、应用与分录的事务版本及修改人。
+- 清单自查和按名称查询都要与独立登记比对路径、请求方式和版本原码、请求头及返回定义数量。逐项核对字段内容时另查登记明细。`--expected-path` 只用于比对返回的登记，命令不给被查接口授权，也不向其发送业务请求。
+
+| 输出步骤 | 核对内容 |
+| --- | --- |
+| `api-catalog-preflight` | `registered`、`authorized` 记录原有登记和授权，`sha256` 标识输入包 |
+| `api-catalog-action` | 按 `action` 核对实际发生的导入、授权、撤权、停用和删除，并查 `passed`。导入另查任务结果中的 `imported`、`failed`、`ignored`，忽略已有记录不代表本次新增 |
+| `api-catalog-check` | `target=self` 和 `target=reference` 都须 `passed=true`。分别检查 `catalog` 中的匹配计数及分页范围 |
+| `api-catalog-cleanup` | `created` 和 `granted` 表示本次确认新增的登记和授权。将最终 `registered`、`authorized` 与初始值对照，确认 `restored=true`。无法回读时两个状态均为 `null` |
+
+即使清单查询失败，命令也会尝试撤回本次新增授权，并在确认归属和引用后清理本次新增的临时登记。遇到并发变更、响应丢失或恢复未确认，先核对原生任务、登记内码和应用授权，再决定如何恢复。缺少清理结果、`restored=false` 或状态未知时，不能假定已恢复。可参照[原生登记与单项授权步骤](../../kingdee-openapi-client/references/query-and-probe.md#核实登记和单项授权)逐项核对。
 
 ## 元数据
 
@@ -160,7 +187,7 @@ python scripts/kingdee-platform.py logs watch 0123456789abcdef --duration 30
 
 `workflow-check` 加载指定流程设计，并回读关联的发布定义。`schedule-detect` 执行原生试运行检测，等待同一计划和作业创建新的调度运行记录，只在结果为 `COMPLETED` 时返回成功。
 
-`conversion-check` 读取当前转换规则定义并核对指定字段映射。`service-flow-check` 加载指定服务流程并回读发布状态、启动方式、参数名称和引用的资源。
+`conversion-check` 读取当前转换规则定义并核对指定字段映射。`service-flow-check` 是 `service-flow show` 的兼容入口，沿用 30 秒的默认超时。两端均可加 `--isolated-browser`，只读核对流程的发布状态、启动方式、参数和资源引用。
 
 ## 数据集成和值转换
 
@@ -194,6 +221,7 @@ python scripts/kingdee-platform.py data-integration trigger-disable 新启动编
 ```sh
 python scripts/kingdee-platform.py service-flow show 流程编码
 python scripts/kingdee-platform.py --env dev service-flow show 流程编码 --isolated-browser
+python scripts/kingdee-platform.py --env prod service-flow show 流程编码 --isolated-browser
 python scripts/kingdee-platform.py service-flow resources 流程编码
 python scripts/kingdee-platform.py --env prod service-flow export 流程编码 --output 生产原包.dts
 python scripts/kingdee-platform.py --env prod service-flow export 流程编码 --expect-dts 已核实的生产原包.dts --output 生产回读.dts
@@ -208,7 +236,7 @@ python scripts/kingdee-platform.py service-flow wait 指定流程编码 --instan
 python scripts/kingdee-platform.py integration-tool convert-code --from curl --to isc --input 请求.curl --output 转换.isc
 ```
 
-`show` 默认使用 ego-browser。DEV 只读详情需要与现有浏览器完全隔离时，加 `--isolated-browser`。使用工程的 `KINGDEE_DEV_USERNAME` 和 `KINGDEE_DEV_PASSWORD`，临时登录，不允许接管其他设备。若有已绑定身份，须与其一致。临时 Chromium 和专用会话文件在退出时清理。核对 `service-flow-loaded` 中 `numberMatch=true`、`items` 为正数及最终 `service-flow-readback`。此选项不执行流程。
+`show` 默认使用 ego-browser。需要隔离只读详情时，加 `--isolated-browser`。按 `--env` 选择站点、数据中心和账号。DEV 使用 `KINGDEE_DEV_USERNAME` 和 `KINGDEE_DEV_PASSWORD`，生产使用 `KINGDEE_PROD_USERNAME` 和 `KINGDEE_PROD_PASSWORD`。临时登录必须与该账号已绑定的身份一致，不允许接管其他设备。退出时清理临时 Chromium 和专用会话文件。核对 `service-flow-loaded` 中的流程编码、`numberMatch=true`、正数 `items` 和最终的 `service-flow-readback`。此选项不执行流程。
 
 隔离模式需要 Node.js、Playwright 和无头 Chromium。完整仓库按[依赖检查和浏览器安装](../../../automation/playwright/references/cli.md)恢复组件。独立安装时在能被脚本解析的依赖目录安装 Playwright 并运行 `npx playwright install chromium --only-shell`。浏览器启动失败时不会切换到用户的浏览器。
 

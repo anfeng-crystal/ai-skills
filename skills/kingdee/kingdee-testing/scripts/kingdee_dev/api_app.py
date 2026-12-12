@@ -1,12 +1,13 @@
-"""Provision an enhanced AccessToken test application via the DEV OpenAPI form."""
+"""Verify or provision an enhanced AccessToken test application on the selected site."""
 from pathlib import Path
 import re
 
+import environment
 from runner import invoke
 
 
 def add_api_app_command(commands):
-    parser = commands.add_parser("api-app", help="通过 DEV 第三方应用表单核对或新建增强型 Token 测试应用")
+    parser = commands.add_parser("api-app", help="在所选环境核对或新建增强型 Token 测试应用")
     modes = parser.add_subparsers(dest="mode", required=True)
     for mode, help_text in (
         ("show", "按编码回读并核对已有测试应用"),
@@ -26,8 +27,8 @@ def add_api_app_command(commands):
 
 
 def run_api_app(args):
-    if args.env != "dev":
-        raise ValueError("第三方应用测试仅支持 DEV")
+    if args.env not in {"dev", "prod"} or args.env != environment.selected:
+        raise ValueError("第三方应用目标与当前平台环境不一致")
     if not re.fullmatch(r"[A-Za-z0-9_-]{1,20}", args.code):
         raise ValueError("应用编码须为 1 至 20 位字母、数字、下划线或短横线")
     if args.task_space is not None and args.task_space <= 0:
@@ -43,7 +44,7 @@ def run_api_app(args):
             raise ValueError("请指定独立的私有 JSON 配置路径")
         context["output"] = str(output)
     events = invoke("api-app", args.timeout, context=context, taskSpaceId=args.task_space)
-    if not any(event.get("step") == "api-app-readback" and event.get("code") == args.code
-               and event.get("passed") is True for event in events):
-        raise ValueError("未确认 DEV 第三方应用，请按编码回读")
+    results = [event for event in events if event.get("step") == "api-app-readback"]
+    if len(results) != 1 or results[0].get("code") != args.code or results[0].get("passed") is not True:
+        raise ValueError("未确认目标环境中的第三方应用，请按编码回读")
     return 0

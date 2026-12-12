@@ -25,7 +25,7 @@ NATIVE_PARTS = (BROWSER_SESSION_SCRIPT, NATIVE.with_name("operation_routes.mjs")
                 NATIVE.with_name("webapi.mjs"), NATIVE.with_name("webapi_category.mjs"), NATIVE.with_name("metadata_export.mjs"),
                 NATIVE.with_name("filetransfer.mjs"), NATIVE.with_name("custom_api.mjs"), NATIVE.with_name("mservice_api.mjs"),
                 NATIVE.with_name("external_api.mjs"), NATIVE.with_name("flow_api.mjs"), NATIVE.with_name("integration_tools.mjs"),
-                NATIVE.with_name("api_app.mjs"))
+                NATIVE.with_name("api_app.mjs"), NATIVE.with_name("api_catalog.mjs"))
 
 
 def browser_executable():
@@ -45,14 +45,17 @@ def browser_executable():
 
 def invoke(mode, timeout, **data):
     isolated = data.get("isolatedBrowser", False)
-    if isolated and (environment.selected != "dev" or mode != "service-flow-check"
-                     or data.get("context", {}).get("operation") != "show"):
-        raise ValueError("隔离浏览器仅支持 DEV 服务流程详情核对")
+    if isolated and (mode != "service-flow-check" or data.get("context", {}).get("operation") != "show"):
+        raise ValueError("隔离浏览器仅支持服务流程详情核对")
     if environment.selected == "prod":
         context = data.get("context", {})
         allowed = mode in {"service-flow-check", "metadata-export", "metadata-session", "metadata-import"} or (
             mode == "service-flow-operation" and context.get("operation") in {"run", "release", "instances"}
         ) or (mode == "integration-export" and context.get("entity") in {"isc_apic_mservice", "isc_data_copy"})
+        if context.get("entity") == "third_app":
+            allowed = allowed or (mode == "api-app" and context.get("operation") in {"show", "preview", "ensure"})
+            if mode == "api-catalog" and context.get("api", {}).get("code") == "queryOpenApi":
+                allowed = context.get("operation") in {"import", "grant", "revoke", "disable", "delete"}
         if not allowed:
             raise ValueError("生产平台不支持此动作")
         _, origin, account = production_platform_settings()

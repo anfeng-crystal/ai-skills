@@ -4,7 +4,8 @@ const fs = await import("node:fs/promises");
 const crypto = await import("node:crypto");
 const flowHomeOperation = mode === "service-flow-operation" && context.operation === "release";
 const isolated = input.isolatedBrowser ? await (await import("./isolated_flow_browser.mjs")).openFlowBrowser(origin) : null;
-const sharedSpace = mode === "api-app" && input.taskSpaceId;
+const apiAdmin = mode === "api-app" || mode === "api-catalog";
+const sharedSpace = apiAdmin && input.taskSpaceId;
 const task = isolated ? null : await taskSpace(sharedSpace || "苍穹 " + input.environment.toUpperCase() + " CLI " + Date.now());
 const page = isolated ? isolated.page : sharedSpace ? await task.newPage() : task.page("p1");
 const deadline = Date.now() + timeout * 1000;
@@ -71,11 +72,11 @@ async function action(pageId, key, methodName, args = [], postData = [], verifyF
     }
     if (polling) polled.add(pageId);
     if (!response.ok) throw new Error("平台动作返回 HTTP " + response.status);
-    if (input.mode === "api-app") input.serverTime = Date.parse(response.headers?.date ?? response.headers?.Date);
+    if (["api-app", "api-catalog"].includes(input.mode)) input.serverTime = Date.parse(response.headers?.date ?? response.headers?.Date);
     const result = typeof response.body === "string" ? JSON.parse(response.body) : response.body;
     verifyNativeOperationResolution(result, pageId, methodName, key, args, traceIds);
     if (!Array.isArray(result)) {
-        if (input.mode === "api-app") throw new Error("第三方应用动作返回异常，请核对会话与上一步操作");
+        if (["api-app", "api-catalog"].includes(input.mode)) throw new Error("第三方应用动作返回异常，请核对会话与上一步操作");
         const replyKeys = result && typeof result === "object" ? Object.keys(result).slice(0, 8) : [];
         const error = result?.errorCode ?? result?.code ?? "";
         const permittedCode = /^[-a-zA-Z0-9_]{1,60}$/.test(String(error)) ? error : "";
@@ -376,6 +377,8 @@ try {
         await exportPrintTemplate();
     } else if (mode === "api-app") {
         await operateApiApp();
+    } else if (mode === "api-catalog") {
+        await operateApiCatalog();
     } else if (mode === "form-check") {
         await checkPlatformForm();
     } else if (mode === "integration-menu-check") {
@@ -485,8 +488,8 @@ try {
     if (err instanceof BrowserSessionRequired) {
         step("platform-session-required");
         process.exitCode = 75;
-    } else if (mode === "api-app") {
-        step("api-app-failed", { error: err.apiAppMessage || "第三方应用操作未确认，请核对上一步及原编码" });
+    } else if (apiAdmin) {
+        step(mode + "-failed", { error: err.apiAppMessage || "第三方应用操作未确认，请核对上一步及原编码" });
         process.exitCode = 1;
     } else {
         console.log("DEVCLI " + JSON.stringify({ error: isolated ? "隔离浏览器未确认服务流程详情" : String(err.message).slice(0, 500) }));

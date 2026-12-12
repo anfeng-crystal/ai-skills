@@ -239,8 +239,8 @@ async function checkApiAppEditor(editor, user, principal, requestedStopTime) {
 }
 
 async function operateApiApp() {
-    if (input.environment !== "dev" || context.entity !== "third_app" ||
-        !["show", "preview", "ensure"].includes(context.operation)) rejectApiApp("仅支持 DEV 第三方应用");
+    if (!["dev", "prod"].includes(input.environment) || context.entity !== "third_app" ||
+        !["show", "preview", "ensure"].includes(context.operation)) rejectApiApp("第三方应用环境、实体或操作无效");
     const user = await readApiAppUser();
     const { list, id } = await lookupApiApp();
     const { code, entity, operation } = context;

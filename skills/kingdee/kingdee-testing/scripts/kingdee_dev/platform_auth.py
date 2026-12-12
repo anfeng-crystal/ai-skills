@@ -93,11 +93,11 @@ def browser_session_cache(origin, account):
 
 @contextmanager
 def isolated_browser_session(origin, account, expected_user):
-    """Verify a fresh DEV login without replacing or rotating a shared session."""
+    """Verify a fresh login for the selected environment without rotating a shared session."""
     import requests
 
-    if environment.selected != "dev" or os.environ.get("KINGDEE_DEV_ALLOW_SESSION_TAKEOVER") == "1":
-        raise ValueError("隔离浏览器仅支持 DEV 且不可接管已登录设备")
+    if os.environ.get(f"KINGDEE_{environment.selected.upper()}_ALLOW_SESSION_TAKEOVER") == "1":
+        raise ValueError("隔离浏览器不可接管已登录设备")
     username, password = platform_credentials()
     module = session_module()
     with TemporaryDirectory(prefix="kingdee-flow-") as directory:

@@ -1,4 +1,4 @@
-// Only the DEV service-flow detail check opts into this ephemeral browser.
+// Only the service-flow detail check opts into this ephemeral browser.
 // Keep navigation, signed form actions and identity checks in the shared native scripts.
 export async function openFlowBrowser(origin) {
     let browser;

@@ -53,6 +53,10 @@ def check_operation(args):
     # Keep reads scoped to the selected project. Native writes have a separate, narrow allowlist.
     if args.command == "api-inspect":
         return
+    if args.command == "api-app" and args.mode in {"show", "preview", "ensure"}:
+        return
+    if args.command == "api-catalog" and args.mode == "verify":
+        return
     if args.command == "metadata" and args.mode in {"inspect", "export", "session", "import"}:
         return
     if args.command == "integration-object" and args.mode == "show-entity":

@@ -84,11 +84,12 @@ test("a read-only lookup never opens an editor for fuzzy results and rejects dup
     await assert.rejects(duplicate.operateApiApp(), /编码重复/);
 });
 
-test("production and a different entity cannot reach any form action", async () => {
-    const prod = workflow({}, { input: { environment: "prod" } });
-    await assert.rejects(prod.operateApiApp(), /仅支持 DEV/);
-    const other = workflow({ entity: "not_the_app" });
-    await assert.rejects(other.operateApiApp(), /仅支持 DEV/);
+test("a different environment, entity or action cannot reach any form action", async () => {
+    for (const run of [workflow({}, { input: { environment: "unknown" } }),
+        workflow({ entity: "not_the_app" }), workflow({ operation: "delete" })]) {
+        await assert.rejects(run.operateApiApp(), /环境、实体或操作无效/);
+        assert.deepEqual(run.events, []);
+    }
 });
 
 function sampleForm(overrides = {}) {
@@ -234,13 +235,41 @@ test("the portal login is never substituted for the distinct bos_user.username",
     assert.equal(events.at(-1).configMatch, true);
 });
 
+test("the selected site and data center must both match the existing private configuration", async t => {
+    const temp = await fs.mkdtemp(join(tmpdir(), "kingdee-app-target-"));
+    t.after(() => fs.rm(temp, { recursive: true, force: true }));
+    const output = join(temp, "profile.json");
+    const origin = "https://second.invalid";
+    const { hooks, calls } = sampleHooks(sampleForm());
+    const { operateApiApp, events } = workflow({ operation: "show", output }, {
+        ...hooks, origin,
+        input: { environment: "prod", account: "202", expectedUser: "333" },
+        navigateNativePage: async url => assert.equal(url, origin + "/ierp/?formId=bos_user&pkId=333"),
+    });
+    const good = { base_url: origin + "/ierp", accountId: "202", client_id: "Demo",
+        username: "api-user", client_secret: "private-test" };
+    for (const change of [{ accountId: "101" }, { base_url: "https://first.invalid/ierp" }, { client_id: "Other" }]) {
+        const original = JSON.stringify({ ...good, ...change });
+        await fs.writeFile(output, original, { mode: 0o600 });
+        await assert.rejects(operateApiApp(), /私有配置/);
+        assert.equal(events.at(-1).configMatch, false);
+        assert.equal(await fs.readFile(output, "utf8"), original);
+    }
+    await fs.writeFile(output, JSON.stringify(good), { mode: 0o600 });
+    await operateApiApp();
+    assert.equal(events.at(-1).configMatch, true);
+    assert.equal(events.at(-1).passed, true);
+    assert.ok(!JSON.stringify(events).includes(good.client_secret));
+    assert.ok(!calls.some(([, , method]) => ["updateValue", "itemClick"].includes(method)));
+});
+
 test("a mismatched profile field fails before accessing the application list", async () => {
     const { operateApiApp } = workflow({}, { page: { waitForFunction: async () => {}, evaluate: async () =>
         ({ pageId: "actor", number: "EMP01", username: "user-login" }) } });
     await assert.rejects(operateApiApp(), /用户名或工号/);
 });
 
-test("a new application uses the verified username, the submitted key, and a single 24-hour Save", async t => {
+async function checkNewApplication(t, environment, operation) {
     const temp = await fs.mkdtemp(join(tmpdir(), "kingdee-app-create-"));
     t.after(() => fs.rm(temp, { recursive: true, force: true }));
     const output = join(temp, "config.json");
@@ -248,9 +277,9 @@ test("a new application uses the verified username, the submitted key, and a sin
     let saved = false;
     let submitted;
     const calls = [];
-    const { operateApiApp, events } = workflow({ output }, {
+    const { operateApiApp, events } = workflow({ output, operation }, {
         ...hooks,
-        input: { environment: "dev", expectedUser: "333", account: "101", serverTime: Date.parse("2030-01-01T01:10:00Z") },
+        input: { environment, expectedUser: "333", account: "101", serverTime: Date.parse("2030-01-01T01:10:00Z") },
         rememberNativeGrid: (id, owner, data) => {
             if (owner === "third_app" && !saved) return { dataindex: { number: 0, third_app_id: 1 }, rows: [] };
             return hooks.rememberNativeGrid(id, owner, data);
@@ -282,6 +311,14 @@ test("a new application uses the verified username, the submitted key, and a sin
         },
     });
     await operateApiApp();
+    if (operation === "preview") {
+        assert.deepEqual(calls, ["new"]);
+        assert.equal(events.at(-1).preview, true);
+        assert.equal(events.at(-1).present, false);
+        await assert.rejects(fs.stat(output), { code: "ENOENT" });
+        assert.ok(!JSON.stringify(events).includes(submitted));
+        return;
+    }
     assert.deepEqual(calls, ["new", "save"]);
     assert.equal(events.at(-1).configMatch, true);
     assert.equal(events.at(-1).passed, true);
@@ -289,7 +326,14 @@ test("a new application uses the verified username, the submitted key, and a sin
     await operateApiApp();
     assert.deepEqual(calls, ["new", "save"]);
     assert.equal(events.at(-1).attempted, false);
-});
+}
+
+for (const environment of ["dev", "prod"]) {
+    test(`${environment} uses the verified username, submitted key and a single 24-hour Save`,
+        t => checkNewApplication(t, environment, "ensure"));
+    test(`${environment} preview validates a new application without committing it or writing a secret`,
+        t => checkNewApplication(t, environment, "preview"));
+}
 
 test("show reports expired or missing dates separately and ensure never renews them", async () => {
     for (const [laststoptime, expected] of [["2030-01-01 09:10:00", "expired"], [null, "unknown"], ["invalid", "unknown"]]) {
