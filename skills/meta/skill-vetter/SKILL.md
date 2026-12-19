@@ -1,6 +1,6 @@
 ---
 name: skill-vetter
-description: "安装或吸收第三方、incoming Skill 前，静态审查本地解包目录的脚本、权限、联网和凭据风险。只读不执行。自有 Skill 的质量优化用 darwin-skill，安装同步用 skill-installer。"
+description: "安装或吸收第三方及 incoming Skill 前，只读静态审查本地包的脚本、权限、联网和凭据风险，禁止执行。自有优化用 darwin-skill，分发用 skill-installer。"
 license: MIT
 metadata:
   author: "anfeng"

@@ -65,7 +65,7 @@ def parser_from_script(script):
         raise ParserCaptured(parser)
 
     deps = {
-        "requests": SimpleNamespace(), "dotenv": SimpleNamespace(load_dotenv=lambda *args: None),
+        "requests": SimpleNamespace(Response=object), "dotenv": SimpleNamespace(load_dotenv=lambda *args: None),
         "lxml": SimpleNamespace(html=SimpleNamespace(HtmlElement=object)),
         "imagedl": SimpleNamespace(imagedl=None), "yars": SimpleNamespace(YARS=None),
         "utils": SimpleNamespace(display_results=None, export_to_csv=None, export_to_json=None),

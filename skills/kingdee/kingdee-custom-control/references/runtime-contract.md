@@ -37,6 +37,10 @@
 
 Cosmic V8.0.1 SDK 可证实 `IFormView.addCustomControls`、`loadCustomControlMetas`、`onGetControl` 和 `CustomEventArgs.getKey/getEventName/getEventArgs` 的服务端链路；该证据仅确认所查 SDK，不证明这些接口在 7.0 项目中的存在、签名或行为，也不能反推前端工程或 ZIP 格式。生成/修改调用前使用 `kingdee-sdk-helper` 对实际目标项目依赖/JAR 或同目标版本官方资料重查；已有目标证据可复用，不写死 `CustomControl` import，不自动升级项目依赖。
 
+## 同值下发和重复执行
+
+经典控件分别记录发送次数、目标实例收到的更新次数和处理次数。所核 7.0 的 `kd.bos.ext.form.control.CustomControl.setData(Object)` 依次调用代理的 `setFieldProperty` 和 `postBack`，不保证每次同值下发都触发 `update`。在目标页对比连续同值、变值和双实例，区分未派发、发错实例与重复绑定。若业务要求同一指令可重复触发，按双方约定的请求标识区分新指令与重试，勿给所有状态值强加时间戳。
+
 ## 数据合同
 
 - 为每个方法/事件保存最小 JSON 样例：名称、方向、必填字段、类型、空值、最大量级、错误结果。

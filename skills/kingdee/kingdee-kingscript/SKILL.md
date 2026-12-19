@@ -1,6 +1,6 @@
 ---
 name: kingdee-kingscript
-description: "开发、排查或审查苍穹服务端 KingScript 脚本插件，查脚本 SDK 声明、TS 事件签名和报表插件。页面 JS/CSS、KDApi 控件包、ISCB 和 Java 插件各用对应入口。"
+description: "开发、排查或审查苍穹服务端 KingScript 和报表脚本插件，查 SDK 声明、TS 事件签名。页面 JS/CSS、KDApi、ISCB、Java 除外。"
 license: MIT
 metadata:
   author: "anfeng"
@@ -43,4 +43,4 @@ metadata:
 
 ## 输出与交接
 
-- 用简体中文先给结论。按任务说明复用选择、实际改动或诊断依据，区分已核实的版本与签名、本地验证、真实运行、假设和缺口。
+- 简体中文先给结论。评审按接收者各列一次签名与改法，合并说明依据和缺口。注明类型检查覆盖范围，插件挂载和运行另验。实施时说明复用、改动与实测。

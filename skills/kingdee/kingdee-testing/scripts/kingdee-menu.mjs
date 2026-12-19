@@ -183,9 +183,11 @@ async function openMenu(page) {
     return destination;
 }
 
-const task = await taskSpace("苍穹 " + input.environment.toUpperCase() + " 菜单 " + form.code + " " + Date.now());
-const page = task.page("p1");
+const task = await createTaskSpace("苍穹 " + input.environment.toUpperCase() + " 菜单 " + form.code + " " + Date.now());
+let page;
 try {
+    // 扩展可接管新标签页 p1，直接使用由浏览器创建的空白页。
+    page = await task.newPage();
     if (mode === "refresh") {
         await refreshCache(page);
         await task.finish({ keep: [] });
@@ -210,7 +212,8 @@ try {
         await task.finish({ keep: [] }).catch(() => {});
     } else {
         console.error(error.message);
-        console.error("浏览器停在当前步骤，可检查当前菜单任务空间。");
+        if (page) console.error("浏览器停在当前步骤，可检查当前菜单任务空间。");
+        else await task.finish({ keep: [] }).catch(() => {});
         process.exitCode = 1;
     }
 }

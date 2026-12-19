@@ -1,11 +1,12 @@
 """Exercise the CLI query and its assertions without a live data center."""
-from contextlib import contextmanager, redirect_stderr, redirect_stdout
+from contextlib import ExitStack, contextmanager, redirect_stderr, redirect_stdout
 import importlib.util
 import io
 import json
 from pathlib import Path
 import sqlite3
 import sys
+from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
@@ -14,6 +15,7 @@ ENTRY = Path(__file__).resolve().parents[1] / "scripts" / "kingdee-platform.py"
 spec = importlib.util.spec_from_file_location("registration_cli", ENTRY)
 cli = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(cli)
+import environment
 import openapi
 
 
@@ -31,14 +33,27 @@ class RegistrationTest(unittest.TestCase):
             INSERT INTO public.t_open_apiservice VALUES
                 ('api','/v2/app/query','1','C','1','2','0',NULL,NULL,'query ',NULL,101);
         """)
-        for name, side_effect in (("cursor", self.cursor), ("route_database", lambda route: route)):
-            mock = patch.object(openapi, name, side_effect=side_effect)
-            mock.start()
-            self.addCleanup(mock.stop)
+        stack = ExitStack()
+        self.addCleanup(stack.close)
+        root = Path(stack.enter_context(TemporaryDirectory()))
+        stack.enter_context(patch.object(environment, "PROJECT_ROOT", root))
+        stack.enter_context(patch.object(environment, "selected", "dev"))
+        stack.callback(environment.read_profile.cache_clear)
+        self.config = root / "config"
+        self.config.mkdir()
+        self.routes("dev", {"sys": "sys"})
+        self.routes("prod", {"sys": "sys"})
+        self.expected_db = "sys"
+        self.read = stack.enter_context(patch.object(openapi, "cursor", side_effect=self.cursor))
+
+    def routes(self, env, routes):
+        path = self.config / f"kingdee-cli.{env}.json"
+        path.write_text(json.dumps({"dbRoutes": routes}), encoding="utf-8")
+        environment.read_profile.cache_clear()
 
     @contextmanager
     def cursor(self, route):
-        self.assertEqual(route, "sys")
+        self.assertEqual(route, self.expected_db)
         cursor = self.db.cursor()
 
         class Query:
@@ -63,13 +78,52 @@ class RegistrationTest(unittest.TestCase):
                 code = exc.code
         return code, json.loads(out.getvalue() or "{}"), err.getvalue()
 
+    def test_inspect_prefers_sys_and_accepts_eip_only(self):
+        for routes, expected in (({"sys": "legacy"}, "legacy"),
+                                 ({"eip": "api", "sys": "legacy"}, "legacy"),
+                                 ({"eip": "api"}, "api")):
+            with self.subTest(routes=routes):
+                self.routes("dev", routes)
+                self.expected_db = expected
+                self.read.reset_mock()
+                code, result, err = self.inspect()
+                self.assertEqual(code, 0, err)
+                self.assertEqual(result["route"], "/v2/app/query")
+                self.read.assert_called_once_with(expected)
+
+    def test_invalid_mapping_does_not_open_a_database(self):
+        for routes in ({}, {"other": "unrelated"}, {"eip": " "}, {"sys": None, "eip": "api"}):
+            with self.subTest(routes=routes):
+                self.routes("dev", routes)
+                code, _, err = self.inspect()
+                self.assertEqual(code, 1)
+                self.assertIn("kingdee-cli.dev.json", err)
+                self.read.assert_not_called()
+
+    def test_failed_sys_read_does_not_retry_eip(self):
+        self.routes("dev", {"sys": "legacy", "eip": "api"})
+        self.read.side_effect = ValueError("query failed")
+        code, _, err = self.inspect()
+        self.assertEqual(code, 1)
+        self.assertIn("query failed", err)
+        self.read.assert_called_once_with("legacy")
+
+    def test_missing_production_profile_does_not_use_dev(self):
+        (self.config / "kingdee-cli.prod.json").unlink()
+        code, _, err = self.inspect(env="prod")
+        self.assertEqual(code, 1)
+        self.assertIn("kingdee-cli.prod.json", err)
+        self.read.assert_not_called()
+
     def test_production_reads_the_selected_registration_without_switching_environment(self):
-        import environment
-        self.addCleanup(environment.select, "dev")
-        code, result, err = self.inspect(env="prod")
-        self.assertEqual(code, 0, err)
-        self.assertEqual(environment.selected, "prod")
-        self.assertEqual(result["environment"], "prod")
+        for route in ("sys", "eip"):
+            with self.subTest(route=route):
+                self.routes("prod", {route: "prod_api"})
+                self.expected_db = "prod_api"
+                code, result, err = self.inspect(env="prod")
+                self.assertEqual(code, 0, err)
+                self.assertEqual(environment.selected, "prod")
+                self.assertEqual(result["environment"], "prod")
 
     def test_legacy_lookup_does_not_require_registration_tables(self):
         code, result, _ = self.inspect()
@@ -98,6 +152,11 @@ class RegistrationTest(unittest.TestCase):
         self.assertEqual(row["custom_sort_code"], "target")
         self.assertIsNone(row["group_code"])
         self.assertEqual(self.inspect("--registration")[1]["custom_sort_id"], "201")
+        self.routes("dev", {"eip": "api"})
+        self.expected_db = "api"
+        code, row, err = self.inspect("--registration")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(row["custom_sort_id"], "201")
 
     def test_ambiguous_route_and_empty_expectations_fail(self):
         self.assertEqual(self.inspect("--expect-handler", "  ")[0], 1)

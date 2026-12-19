@@ -2,12 +2,12 @@
 
 ## TL;DR
 - 适用：服务端单据操作插件，用于校验、状态转换和级联同步；各事件的事务边界不同。
-- 先抓：`AbstractOperationServicePlugIn` 的事件顺序，先分清事务前、事务中和事务后。
+- 先核对事件所处的操作阶段、调用方事务和真正的提交点。
 - 项目已使用 Ext 基类时参见[项目封装](../../adv/plugin-base.md)。
 - 继续读全文：当你要确认 `onPreparePropertys`、回滚边界、预置操作清单或常见误用时。
 
 ## 概述
-单据操作插件在服务端干预保存、提交、审核、删除等操作，包含事务前、事务内和提交后的事件；不能把所有回调都当作有同一事务保护。
+服务端操作插件干预保存、提交、审核、删除等操作。调用方可能已经开启事务。
 
 - 适用场景：单据操作的权限校验、数据校验、状态转换、级联数据同步
 - 执行环境：**服务端**，事务边界见下方事件说明。
@@ -17,15 +17,15 @@
 - 继承关系：`AbstractOperationServicePlugIn implements IOperationServicePlugIn, IOperationService`
 - 执行位置：**服务端**。
 
-## 核心事件（时间顺序）
+## 核心事件与职责
 
-- `onPreparePropertys(PreparePropertysEventArgs e)`：// 加载单据数据包前触发；用于补齐操作所需字段，避免后续取值为空
-- `onAddValidators(AddValidatorsEventArgs e)`：// 校验器加载完毕后、执行校验前触发；用于增删校验器
-- `beforeExecuteOperationTransaction(BeforeOperationArgs e)`：// 校验通过后、开启事务前触发；用于最后整理数据
-- `beginOperationTransaction(BeginOperationTransactionArgs e)`：// 事务开启后、数据库提交前触发；用于事务内同步处理
-- `endOperationTransaction(EndOperationTransactionArgs e)`：// 数据写库后、事务提交前触发；用于事务内后置处理
-- `rollbackOperation(RollbackOperationArgs e)`：// 事务提交失败回滚后触发；用于无事务资源补偿
-- `afterExecuteOperationTransaction(AfterOperationArgs e)`：// 事务提交后触发；用于消息通知、日志等后续处理
+- `onPreparePropertys(PreparePropertysEventArgs e)` 在按主键加载时通过 `e.getFieldKeys()` 补齐所需字段。
+- `onAddValidators(AddValidatorsEventArgs e)` 通过 `e.addValidator(...)` 注册校验器。按主键加载时，注册可能早于插件补字段，此时不要依赖完整单据。
+- `beforeExecuteOperationTransaction(BeforeOperationArgs e)` 在本次操作申请事务句柄前做最后整理。
+- `beginOperationTransaction(BeginOperationTransactionArgs e)` 在常规操作事务内、执行主操作前触发。
+- `endOperationTransaction(EndOperationTransactionArgs e)` 位于主操作执行点之后、关闭句柄之前。取消或空批可跳过实际写入。
+- `rollbackOperation(RollbackOperationArgs e)` 在部分异常分支标记回滚后即派发，不能证明物理回滚已经完成。
+- `afterExecuteOperationTransaction(AfterOperationArgs e)` 是操作后处理。事务方法返回且后续流程允许时才派发。
 
 ## 插件内上下文方法
 
@@ -57,22 +57,22 @@ result.setMessage("处理结果提示");
    - 单据状态有固定转换路径，不是任意转换
    - 同一操作绑定多个插件时避免重复状态转换
 
-2. **onPreparePropertys中不要漏字段**
-   - 若操作依赖某字段，必须在此添加
-   - 否则系统加载的数据包会缺失此字段
-   - 读和写都算依赖；操作参数 `OperateOption` 的 key 与单据字段标识分属不同合同，不要用同一个常量混指两者。
+2. **按入口核对读写字段**
+   - 区分下文的主键加载与直接传包。操作参数 `OperateOption` 的 key 与单据字段标识分开维护。
 
-3. **规则校验优先放onAddValidators，事务前事件只做最后整理**
-   - 明确的业务规则优先注册校验器，失败会在事务开启前阻断
+3. **注册与执行校验分开**
+   - 在 `kd.bos.entity.validate.AbstractValidator` 的 `public void validate()` 中遍历 `getDataEntities()` 返回的 `ExtendedDataEntity[]`。用 `row.getDataEntity()` 取当前数据，用 `addErrorMessage(row, message)` 将错误归到对应单据。批量时记录当前数据索引。金额先核字段来源和默认值，见 [DynamicObject 的空值与零](../sdk/sdk-dynamic-object.md)。
+   - 排查漏校验先确认页面已发请求。所核 7.0 服务端 `ValidationService` 遇普通错误仍可能执行后续校验器。检查前置条件、警告选项、分页和异常。重复消息可能被过滤，不能用提示条数推断调用次数。
+   - `EntityOperateService` 在校验后按错误索引和 `OperateOptionConst.STRICTVALIDATION` 决定是否中止本次操作。核实调用方传值。非严格时仍可能回滚，用 `getSuccessPkIds()`、`getAllErrorOrValidateInfo()` 和回读结果逐单核实，不能只看 `isSuccess()`。
    - `beforeExecuteOperationTransaction` 更适合最后整理数据、轻量兜底校验与整体取消
 
 4. **区分写库和提交**
-   - `beginOperationTransaction` 尚未写库，`endOperationTransaction` 已写库但尚未提交；两者都在当前操作事务内
+   - 两个事件均位于本次操作的事务句柄内。核对实际写入、取消和异常分支。
    - 需要随主操作回滚的数据库更新必须参与该事务；外部服务、独立事务不因此获得回滚保护
 
-5. **提交后的处理放afterExecuteOperationTransaction**
-   - 此时主事务已提交，只放允许独立失败的后续动作，并处理重试与幂等
-   - 需要与主操作原子完成的级联更新不能统一后移到此事件
+5. **区分操作返回和事务提交**
+   - 所核 7.0 的 `EntityOperateService` 走 `TX.required` 时可复用外层事务。内层关闭句柄可能只减引用计数，外层稍后仍可回滚。部分异常标记回滚、记录失败后正常返回，仍可能触发 after。
+   - 须等提交成功才做的事，在目标事务有效时按实际版本登记 `TX.addCommitListener(CommitListener)`，区分 `onCommitted()` 和 `onRollbacked()`。原子更新留在同一事务。外部通知另核幂等、重试和收件结果。
 
 ## 字段准备取决于操作输入
 
@@ -91,16 +91,16 @@ result.setMessage("处理结果提示");
 | 后台检查无引用 | 后续执行物理清除 |
 | 后台检查存在引用 | 保留禁用状态且不允许启用；不能仅因记录仍在就判断任务卡住 |
 
-依赖最终删除结果的逻辑不能放在表单 `afterDoOperation` 中做结论或追加删除。官方正文建议移到 `AfterTransAction`，但该写法不能直接复制为 Java 方法名。V7.0.1 文档与实际 7.0 SDK 的服务端提交后入口为：
+后台异步删除不能从表单 `afterDoOperation` 推断完成，也不要再删一次。资料中的 `AfterTransAction` 不能直接作为 Java 方法名。目标 7.0 服务端签名如下。
 
 | 所在对象 | 真实调用 |
 |---|---|
 | `AbstractOperationServicePlugIn` | `afterExecuteOperationTransaction(AfterOperationArgs e)` |
 | `AfterOperationArgs`（继承 `OperationArgs`） | `e.getOperationKey()`；不是表单事件的 `getOperateKey()` |
 | 操作插件实例 | `this.getOperationResult()`；不是 `e.getOperationResult()` |
-| `AfterOperationArgs` | `e.getDataEntities()` / `e.getSelectedRows()` 只包含**当前操作成功项** |
+| `AfterOperationArgs` | `e.getDataEntities()` 和 `e.getSelectedRows()` 分别核对，不能视为已提交项清单 |
 
-这是版本化 SDK 的提交后操作合同，尚不能仅凭该回调名认定它就是目标后台物理删除的完成点。将逻辑迁入前，确认插件挂载的真实操作阶段、后台任务及其结果；验收同时核查引用关系、状态/删除标记、任务结果和目标记录是否仍存在。`OperationResult.isSuccess()` 或成功数据包都不能独立证明后续异步步骤完成。需要原子完成的写入仍按事务内事件处理，不能统一搬到提交后。
+核实真实操作、任务阶段和后台结果，再查引用关系、状态或删除标志与目标记录。返回成功和回调参数都不能单独证明异步删除完成。
 
 “禁用资料不可删除”的业务校验可能阻止该后台任务继续删除。先定位具体校验及其业务用途，形成只影响已授权场景的调整方案；不能为修异步删除直接取消所有禁用校验、清引用或绕过平台强删。只读诊断先检查参数、已有校验和任务证据，不以批量删除试探原因。
 
@@ -110,11 +110,11 @@ result.setMessage("处理结果提示");
 
 ### ❌ 把所有校验都堆进beforeExecuteOperationTransaction
 - 这样会弱化校验器机制，后续复用和错误定位都更差
-- 明确规则优先放 `onAddValidators`，事务前事件只保留少量兜底检查
+- 在 `onAddValidators` 注册校验器，在 `validate()` 执行业务规则，事务前事件只保留少量兜底检查。
 
 ### ❌ 把endOperationTransaction当成提交后
 - 此事件仍在事务内，失败可进入回滚；已写库不等于已提交
-- `afterExecuteOperationTransaction` 才是提交后事件，后续失败不能撤销已提交的主事务
+- 即使到了 `afterExecuteOperationTransaction`，也要区分已完成的独立事务与仍待外层决定的事务。
 
 ### ❌ 多个操作绑定同一状态转换
 ```java
@@ -125,14 +125,11 @@ result.setMessage("处理结果提示");
 ```
 
 ### ❌ 在afterExecuteOperationTransaction里修改单据
-- 此时主事务已提交，仅修改内存对象不会自动持久化
+- 操作后仅修改内存对象不会自动持久化。
 - 主操作需要保存的字段应在写库前准备；后续另行保存是独立动作，须明确其事务与失败处理
 
-### ❌ 忽视onPreparePropertys导致字段缺失
-```java
-// 如果操作插件要读某字段但没在onPreparePropertys添加
-// 系统加载的数据包就不含此字段，导致getValue返回null
-```
+### ❌ 把空值直接判为漏加载
+先核对调用入口、字段准备和实际数据包，区分字段未加载与业务值为空。
 
 ### ❌ 在操作插件里查询与操作无关的数据
 - 操作插件应只关注当前操作的单据数据

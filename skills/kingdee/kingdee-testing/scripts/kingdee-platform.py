@@ -32,7 +32,7 @@ from custom_api import add_custom_api_command
 from mservice_api import add_mservice_api_command
 from external_api import add_external_api_command
 from flow_api import add_flow_api_command
-from metadata_export import export_metadata
+from metadata_export import export_metadata, read_for_inspection
 
 
 def emit(data):
@@ -52,7 +52,8 @@ def metadata(args):
     if args.mode == "export":
         return export_metadata(args)
     package = args.zip.resolve()
-    (app_id, unit_id), pages, digest = read_package(package)
+    reader = read_for_inspection if args.mode == "inspect" else read_package
+    (app_id, unit_id), pages, digest = reader(package)
     context = portal_context(app_id, unit_id)
     design_present = {page.code: bool(metadata_state(page.code, page.entity["number"])["form"]) for page in pages}
     emit({

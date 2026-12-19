@@ -6,8 +6,10 @@ const flowHomeOperation = mode === "service-flow-operation" && context.operation
 const isolated = input.isolatedBrowser ? await (await import("./isolated_flow_browser.mjs")).openFlowBrowser(origin) : null;
 const apiAdmin = mode === "api-app" || mode === "api-catalog";
 const sharedSpace = apiAdmin && input.taskSpaceId;
-const task = isolated ? null : await taskSpace(sharedSpace || "苍穹 " + input.environment.toUpperCase() + " CLI " + Date.now());
-const page = isolated ? isolated.page : sharedSpace ? await task.newPage() : task.page("p1");
+const task = isolated ? null : sharedSpace ? await useTaskSpace(sharedSpace)
+    : await createTaskSpace("苍穹 " + input.environment.toUpperCase() + " CLI " + Date.now());
+// 新空间的 p1 可能是受保护的扩展页。共享空间也只操作本次打开的空白页。
+let page = isolated?.page;
 const deadline = Date.now() + timeout * 1000;
 const formEndpoint = "/ierp/form/batchInvokeAction.do";
 let authHeaders = {};
@@ -344,6 +346,7 @@ async function finishImport(progressId) {
 }
 
 try {
+    if (!isolated) page = await task.newPage();
     const portalId = flowHomeOperation ? null : await authenticate();
     if (flowHomeOperation) {
         await publishServiceFlowFromHome();
@@ -500,6 +503,6 @@ try {
         await isolated.close();
         if (!process.exitCode) step("isolated-browser-closed");
     }
-    else if (sharedSpace) await page.close();
+    else if (sharedSpace) await page?.close();
     else await task.finish({ keep: [] });
 }

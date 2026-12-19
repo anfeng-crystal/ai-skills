@@ -1,6 +1,6 @@
 ---
 name: skill-installer
-description: "把本地 Skill 纳入统一源，跨宿主同步、迁移或移除托管链接，审计分发漂移及 Hermes 接入。仅下载 Codex 官方精选或 GitHub Skill 时用系统同名入口。"
+description: "本地 Skill 入库、跨宿主同步、迁移、移除托管链接、分发审计及 Hermes 接入。仅下载 Codex 精选或 GitHub Skill 用系统同名入口。"
 license: MIT
 metadata:
   author: "anfeng"

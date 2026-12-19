@@ -77,7 +77,8 @@ flowchart TD
     B --> C["registerListener"]
     C --> D["beforeBindData"]
     D --> E["afterBindData"]
-    E --> F["itemClick / listRowClick / setFilter / beforeShowBill"]
+    C --> S["查询时 setFilter"]
+    E --> F["itemClick / listRowClick / beforeShowBill"]
 ```
 
 ### 放置策略
@@ -86,20 +87,22 @@ flowchart TD
 |---|---|---|
 | `registerListener` | 列表按钮、行点击、超链接等监听注册 | 依赖已选中行的数据处理 |
 | `beforeBindData` | 绑定前过滤准备 | 直接改行数据对象 |
+| `setFilter` | 核对目标列表查询条件，按业务追加过滤 | 清空已有权限条件 |
 | `afterBindData` | 列表展示、过滤容器状态协同 | 批量持久化写库 |
 | `itemClick` / `listRowClick` | 批量动作入口、打开页面、交互编排 | 事务内核心业务逻辑 |
 
 ## 操作插件
 
-操作插件运行在服务端事务链路，要先分清“字段准备”“校验”“事务内处理”“事务后处理”。
+按主键加载时，注册校验器可能早于插件补字段。直接传数据包时，字段由调用方准备。不要依赖两个回调的固定顺序。
 
 ```mermaid
 flowchart TD
-    A["onPreparePropertys"] --> B["onAddValidators"]
-    B --> C["beforeExecuteOperationTransaction"]
+    A["按需补字段 onPreparePropertys"] -.-> V["校验器 validate()"]
+    B["注册校验器 onAddValidators"] --> V
+    V -->|校验通过| C["beforeExecuteOperationTransaction"]
     C --> D["beginOperationTransaction"]
     D --> E["endOperationTransaction"]
-    E --> F["afterExecuteOperationTransaction"]
+    E -->|事务方法返回，后续流程允许| F["afterExecuteOperationTransaction"]
     F --> G["onReturnOperation"]
     D --> R["rollbackOperation"]
 ```
@@ -109,10 +112,11 @@ flowchart TD
 | 事件 | 适合放什么 | 不要放什么 |
 |---|---|---|
 | `onPreparePropertys` | 补操作所需字段 | 业务校验、状态写回 |
-| `onAddValidators` | 注册校验器、前置阻断 | 事务内数据修改 |
+| `onAddValidators` | 注册校验器 | 假定单据已完整加载 |
+| `AbstractValidator.validate()` | 按当前单据校验并记录错误 | 事务内数据修改 |
 | `beforeExecuteOperationTransaction` | 最后整理、轻量兜底校验 | 大量规则校验堆叠 |
 | `beginOperationTransaction` / `endOperationTransaction` | 事务内同步处理、状态更新 | 事务后通知类逻辑 |
-| `afterExecuteOperationTransaction` | 消息通知、日志、外部后续动作 | 再修改主单据事务数据 |
+| `afterExecuteOperationTransaction` | 结果整理、日志 | 据此认定外层已提交或外部消息已送达 |
 
 ## 转换插件
 

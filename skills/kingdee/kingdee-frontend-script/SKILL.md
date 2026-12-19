@@ -1,6 +1,6 @@
 ---
 name: kingdee-frontend-script
-description: "编写、排查或验证苍穹前端页面脚本、PC/移动扩展 index.js 和 index_m.js、设计器自定义 CSS。覆盖 didMount 与卸载、联动、表格和树渲染、fetchData、页面调用控件。独立控件打包、服务端插件和普通网站另行处理。"
+description: "开发、排查和验证苍穹 PC 或移动页脚本 index.js、index_m.js、设计器 CSS、didMount 与卸载、联动、表格和树、fetchData 与控件调用。独立控件包、后端和普通网站除外。"
 license: MIT
 metadata:
   author: "anfeng"

@@ -20,13 +20,19 @@
 
 
 - 基类：`kd.bos.form.plugin.impt.BatchImportPlugin`
-- 继承关系：`BatchImportPlugin implements Callable<Object>, IImportDataPlugin`
+- 批处理基类实现 `Callable<Object>`、`IImportDataPlugin` 等接口，没有 `afterImportData` 回调。遇到同名方法，核对实际挂载和调用的重载。
+
+| 声明接口 | 导入后回调 |
+| --- | --- |
+| `kd.bos.entity.plugin.IImportPlugin` | `void afterImportData(List<Object>, List<ImportLogger.ImportLog>)` |
+| `kd.bos.entity.plugin.IImportServicePlugin` | 继承上一接口，另有 `List<String> afterImportData()` |
+| `kd.bos.entity.datamodel.events.IDataModelListener` | `void afterImportData(ImportDataEventArgs)`，属于数据模型事件 |
 
 ## 核心事件
 
-- `save(List<ImportBillData> rowdatas, ImportLogger logger)`：每批导入数据保存时进入，是最核心的校验与过滤拦截点。
-- `getBatchImportSize()`：初始化批量导入策略时调用，用于确定批次大小。
-- `isForceBatch()`：初始化导入模式时调用，用于决定是否强制批处理。
+- `protected int getBatchImportSize()` 控制批量大小。基类构造时就可能调用，避免依赖尚未初始化的子类实例字段。
+- `protected boolean isForceBatch()` 影响未满批时是否继续收集数据。一单可跨多行，末批也可能不足，不能按固定单据数推算批次。
+- 默认流程先执行 `beforeSave(...)` 和图片校验，仍有单据才调用 `protected ApiResult save(List<ImportBillData> rowdatas, ImportLogger logger)`。批内校验只覆盖当前批，跨批去重时另核前后批次。
 
 ## 插件内上下文方法
 
@@ -58,7 +64,7 @@ logger.signTotalRow(data.getEndIndex() - data.getStartIndex() + 1);
 ## 实践建议
 
 1. 导入校验优先集中在 `save(...)`。
-2. 大数据量场景要明确 `getBatchImportSize()` 和 `isForceBatch()`。
+2. 验证分批时覆盖跨行单据、混合成败、整批被拒及不足一批的尾单，分别核对原行号、错误统计和实际保存结果。
 3. 自定义移除失败单据时，先按 `getStartIndex()` 记录失败，再以 `getEndIndex() - getStartIndex() + 1` 调用 `signTotalRow`；不能把导入批次重排后的序号当 Excel 原行号。保留行范围，否则被移除单据不会进入后续默认结果统计。
 4. `super.save(...)` 会执行实际保存。先校验并过滤，再调用一次并原样返回结果；不能先调用它再删非法行，也不能丢弃结果后返回 `null`。
 5. 本地 7.0 的默认 `save` 对空批直接返回 `null`，`buildResult` 跳过该结果；这个 `null` 不表示框架将再次默认保存。全部被拒绝时由前面逐单日志说明原因，模板继续调用默认保存方法让它处理空批。

@@ -1,6 +1,6 @@
 ---
 name: kingdee-sql-and-data
-description: "苍穹数据库对账、索引分析、数据变更和测试造数取号。解释和校验 KSQL 方言，生成预置脚本、DDL 和导入模板，检查数据库配置泄露。ISCB 流程打包用 kingdee-iscb-script。"
+description: "苍穹查库对账、索引、数据变更、造数取号、KSQL 解释与校验、预置脚本、DDL、导入模板及配置泄露检查。ISCB 打包用 kingdee-iscb-script。"
 license: MIT
 metadata:
   author: "anfeng"
@@ -9,15 +9,18 @@ metadata:
 ---
 
 # 苍穹 SQL 与数据
-> Cross-platform Agent Skill · 脚本路径相对本 Skill。
+
+> Cross-platform Agent Skill
 
 ## 任务路由与操作模式
 
-开发报表取数或排查首开慢用[苍穹报表](../kingdee-report/SKILL.md)，单据过滤和保存用[实体读写](../kingdee-cosmic/references/query-dataset.md)。涉及独立对账、执行计划或索引分析时再查库。
+已给离线库时用对应引擎只读打开，先查表结构，无需连接平台。同步对账按动作关联实例终态与两端快照，逐笔核值和各自修改时间。保留缺失值，重试、补写和最终现状分开说明。
+
+报表取数和性能用[苍穹报表](../kingdee-report/SKILL.md)，单据过滤、保存用[实体读写](../kingdee-cosmic/references/query-dataset.md)。脚本相对本 Skill。
 
 | 任务 | 入口与边界 |
 |---|---|
-| 查询样本、对账、评估索引 | 按[只读查询](references/db-query.md)核对环境和路由。PostgreSQL 用 `scripts/kingdee-readonly-query.py` |
+| 联机查询、对账、索引 | 按[只读查询](references/db-query.md)核对环境和路由。PostgreSQL 用 `scripts/kingdee-readonly-query.py` |
 | 造数或取号 | 按[前置数据与临时键](references/test-fixtures.md)只补缺失条件，不预写被测结果。独立新建时只复用引用，保留原单。取号不启动苍穹、不建草稿。另有启动要求时仍需交接[就绪实例](../kingdee-testing/references/delivery-evidence.md#本地就绪与用户验收) |
 | 增删改或迁移 | 核对[变更契约](references/approved-data-change.md)，新增主表或分录查[键来源](references/insert-with-platform-id.md) |
 | KSQL 校验 | `scripts/validate_ksql.py` 做[本地方言预检](references/ksql-spec.md)。ISCB 服务流程转 `kingdee-iscb-script` |
@@ -27,7 +30,7 @@ metadata:
 
 ## 数据核对流程
 
-复用同环境已核实的路由和映射。字典核对引用实体、编码与转换结果。无法核实时标 `contract_incomplete`，继续独立步骤。
+复用同环境已核实的路由和映射。字典核对引用实体、编码与转换结果。未证实标 `contract_incomplete`，继续独立步骤。
 
 ## 写入门禁与失败处理
 

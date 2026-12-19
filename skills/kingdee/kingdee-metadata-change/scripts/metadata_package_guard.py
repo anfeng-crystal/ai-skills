@@ -160,11 +160,192 @@ def compare_packages(before: Path, after: Path, strict_members: bool) -> tuple[d
     return result, 2 if invalid else 0
 
 
+# These are template style IDs verified for each model. XML tags come from the template, not the style name.
+_COMMON = ("FieldAp EntryFieldAp EntryAp EntryFieldContainerAp OperationColumnAp CardEntryAp CardEntryField "
+           "Button Label Hyperlink Image AttachmentPanel FlexPanel Tab TabPage FieldgroupPanel")
+_PC = _COMMON + " EntryFieldGroupAp FlatFieldAp FloatButton BarItem Toolbar FieldsetPanel BillList ListColumn"
+_MOBILE = _COMMON + " MToolbar MBarItem MTabBar MTabBarItem MTabBarForm"
+_STYLES = {
+    "DynamicFormModel": _PC + " Form", "BillFormModel": _PC + " BillForm", "BaseFormModel": _PC + " BasedataForm",
+    "MobileFormModel": _MOBILE + " MobileForm", "MobileBillFormModel": _MOBILE + " MobileBillForm",
+    "ReportFormModel": "EntryFieldAp EntryFieldGroupAp ReportListAp ReportForm Button",
+    "BillListCardViewModel": "Button BarItem ListColumn_n Label", "MobileListModel": "MToolbar_n MBarItem_n",
+}
+
+
+def review_xml(archive, name):
+    if archive.getinfo(name).file_size > 20 * 1024 * 1024:
+        raise ValueError("oversized XML")
+    data = archive.read(name)
+    if b"<!DOCTYPE" in data.upper() or b"<!ENTITY" in data.upper():
+        raise ValueError("unexpected XML declaration")
+    return ET.fromstring(data)
+
+
+def model_options(jar, model):
+    root = review_xml(jar, "DomainModelTypeDefiners.xml")
+    defs = {n.findtext("TypeName"): n for n in root.findall("Definers/DomainModelTypeDefiner")}
+    chain = []
+    key = model
+    while key:
+        if key in chain or len(chain) >= 12:
+            raise ValueError("invalid model inheritance")
+        chain.append(key)
+        key = defs[key].findtext("ParentTypeName")
+
+    def styles(kind):
+        layers = {}
+        for key in reversed(chain):
+            for ref in defs[key].findall(kind + "Resources/Resource/FileName"):
+                name = ref.text or ""
+                if name == "PropertyGroupType.xml":
+                    continue
+                if "/" in name or "\\" in name or not name.endswith(("Property.xml", "Template.xml")):
+                    raise ValueError("unexpected SDK resource")
+                for layer in review_xml(jar, name).findall("Style"):
+                    layers.setdefault(layer.get("Id"), []).append((name, layer))
+        return layers
+
+    templates, properties = styles("Element"), styles("Property")
+    names, editors = {}, {}
+    for key, layers in properties.items():
+        for file, node in layers:
+            if node.findtext("PropertyName") in ("Lock", "Visible"):
+                names[key] = node.findtext("PropertyName")
+            if key and node.find("Editor") is not None:
+                editors[key] = (file + "#" + key, node.find("Editor"))
+
+    def ancestors(key, seen):
+        if key in seen:
+            return
+        seen.add(key)
+        for _, node in templates.get(key, []):
+            for parent in node.get("style", "").split(","):
+                if parent:
+                    yield from ancestors(parent, seen)
+        yield key
+
+    rules = {}
+    for key in _STYLES[model].split():
+        tags = {s.findtext("Id") for _, s in templates.get(key, []) if s.findtext("Id")}
+        if len(tags) != 1:
+            continue
+        tag = tags.pop()
+        mapped = {}
+        for parent in ancestors(key, set()):
+            for file, node in properties.get(parent, []):
+                for prop in node.findall("Properties/Property"):
+                    ref, name = prop.get("style"), prop.get("oid")
+                    if ref in names:
+                        mapped[names[ref]] = editors.get(ref)
+                    elif name in ("Lock", "Visible"):
+                        if prop.get("action") == "remove":
+                            mapped.pop(name, None)
+                        elif prop.get("action") == "edit" and name in mapped and prop.find("Editor") is not None:
+                            mapped[name] = (file + "#" + parent + "." + name, prop.find("Editor"))
+        for name, rule in mapped.items():
+            if rule:
+                source, node = rule
+                editor = json.loads((node.text or "") + "".join(c.tail or "" for c in node))
+                if isinstance(editor, dict) and editor.get("type") == "mcombo" and editor.get("items"):
+                    values = [item["id"] for item in editor["items"]]
+                    if all(isinstance(v, str) for v in values):
+                        rules[tag, name] = {"source": source, "options": values}
+    return rules
+
+
+def page_scope(member, design, form):
+    model = child_text(design, "ModelType") or child_text(form, "ModelType")
+    page = {"member": member, "number": child_text(design, "Number") or child_text(form, "Key"),
+            "id": child_text(design, "Id") or child_text(form, "Id"), "modelType": model,
+            "controlCount": 0, "controlTypes": Counter(), "states": [],
+            "review": dict.fromkeys(("UI", "interaction", "style", "logic"), "not-verified-online")}
+
+    def visit(node, current):
+        # Nested list and mobile designs need their own evidence. Never borrow the enclosing page's editor.
+        tag = node.tag
+        if node is not form and (tag.endswith(("Meta", "Metadata"))
+                                 or (tag == "ListFormAp" and current != "BillListCardViewModel")
+                                 or (tag.startswith("Mobile") and not (current or "").startswith("Mobile"))):
+            current = None
+        current = child_text(node, "ModelType") or current
+        if tag.endswith("Ap"):
+            page["controlCount"] += 1
+            page["controlTypes"][tag] += 1
+        index = page["controlCount"]
+        for child in node:
+            if child.tag in ("Lock", "Visible"):
+                page["states"].append({"control": tag, "key": child_text(node, "Key"), "oid": node.get("oid"),
+                                       "id": child_text(node, "Id"), "index": index,
+                                       "modelType": current, "property": child.tag, "value": child.text or ""})
+            else:
+                visit(child, current)
+
+    visit(form, model)
+    return page
+
+
+def review_page(path, sdk_jar=None):
+    pages = []
+    try:
+        with zipfile.ZipFile(path) as archive:
+            entries = archive.infolist()
+            if (len(entries) != len(set(archive.namelist())) or sum(i.file_size for i in entries) > 50 * 1024 * 1024
+                    or any(not safe_member(i.filename) or ".." in i.filename.split("/") for i in entries)):
+                raise ValueError("unsafe or oversized page package")
+            for info in entries:
+                if info.is_dir() or Path(info.filename).suffix.lower() not in {".dym", ".xml"}:
+                    continue
+                root = review_xml(archive, info.filename)
+                if root.tag == "FormMetadata":
+                    pages.append(page_scope(info.filename, root, root))
+                for design in [root] if root.tag == "DesignFormMeta" else root.findall("./DesignMetas/DesignFormMeta"):
+                    for form in design.findall("DataXml/FormMetadata"):
+                        pages.append(page_scope(info.filename, design, form))
+        if not pages:
+            raise ValueError("no page design")
+    except (OSError, ValueError, RuntimeError, zipfile.BadZipFile, ET.ParseError, EOFError):
+        return {"error": "invalid page package or missing form metadata"}, 2
+
+    rules = {}
+    sdk = "not-provided"
+    states = [item for page in pages for item in page["states"]]
+    if sdk_jar:
+        try:
+            with zipfile.ZipFile(sdk_jar) as jar:
+                if len(jar.infolist()) != len(set(jar.namelist())):
+                    raise zipfile.BadZipFile("ambiguous SDK resources")
+                sdk = "opened"
+                for model in {s["modelType"] for s in states} & _STYLES.keys():
+                    try:
+                        rules[model] = model_options(jar, model)
+                    except (KeyError, TypeError, ValueError, ET.ParseError, RuntimeError):
+                        sdk = "incomplete"
+        except (OSError, zipfile.BadZipFile, EOFError):
+            sdk = "unreadable"
+    for item in states:
+        rule = rules.get(item["modelType"], {}).get((item["control"], item["property"]))
+        values = [v for v in item["value"].split(",") if v]
+        if item["control"] in ("FieldAp", "EntryFieldAp"):
+            item["fieldBinding"] = "needs-review"
+        if rule and values:
+            bad = [v for v in values if v not in rule["options"]]
+            item.update(rule, status="unlisted-option" if bad else "listed-by-editor", unlisted=bad)
+        else:
+            item.update(status="needs-review", reason="no-confirmed-editor" if values else "empty-selection")
+    invalid = sum(s["status"] == "unlisted-option" for s in states)
+    return {"pages": pages, "sdk": sdk, "unlistedCount": invalid,
+            "pendingCount": sum(s["status"] == "needs-review" for s in states)}, 2 if invalid else 0
+
+
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     subparsers = parser.add_subparsers(dest="command", required=True)
     inspect_parser = subparsers.add_parser("inspect", help="Inspect one ZIP without extracting it")
     inspect_parser.add_argument("package", type=Path)
+    review = subparsers.add_parser("review-page", help="Review page scope and native state options offline")
+    review.add_argument("package", type=Path)
+    review.add_argument("--sdk-jar", type=Path, help="Local bos-metadata JAR for the target version")
     compare_parser = subparsers.add_parser("compare", help="Compare two ZIPs without modifying them")
     compare_parser.add_argument("before", type=Path)
     compare_parser.add_argument("after", type=Path)
@@ -174,7 +355,9 @@ def parse_args() -> argparse.Namespace:
 
 def main() -> int:
     args = parse_args()
-    if args.command == "inspect":
+    if args.command == "review-page":
+        result, code = review_page(args.package, args.sdk_jar)
+    elif args.command == "inspect":
         result = inspect_package(args.package)
         code = 0
         if (

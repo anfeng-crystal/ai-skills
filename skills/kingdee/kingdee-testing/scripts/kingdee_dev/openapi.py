@@ -5,6 +5,7 @@ import json
 import os
 import re
 
+import environment
 from database import route_database, cursor, dev_settings
 
 
@@ -25,7 +26,10 @@ def inspect_api(path, *, registration=False):
         joins = """
             LEFT JOIN public.t_openapi_custom_sort c ON c.fid = s.fcustomsort
             LEFT JOIN public.t_open_customgroup g ON g.fid = s.fgroup"""
-    with cursor(route_database("sys")) as query:
+    # An explicitly configured sys must pass its own validation, even when eip exists.
+    routes = environment.profile().get("dbRoutes", {})
+    route = "eip" if "eip" in routes and "sys" not in routes else "sys"
+    with cursor(route_database(route)) as query:
         query.execute(f"""
             SELECT trim(s.fnumber) AS code, trim(s.furlformat) AS route, trim(s.fhttpmethod) AS method,
                    s.fstatus AS status, s.fenable AS enabled, s.fapiservicetype AS development_mode,

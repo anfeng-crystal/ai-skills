@@ -1,6 +1,6 @@
 ---
 name: kingdee-cosmic-login
-description: "列出苍穹数据中心，登录、验证或恢复控制台页面会话，检查现有 Cookie 和 CSRF。外部 OpenAPI 令牌、KCS 登录和一般页面开发另行处理。"
+description: "列出苍穹数据中心，登录、验证或恢复控制台 Cookie 和 CSRF 会话。OpenAPI 令牌、KCS 登录和页面开发除外。"
 license: MIT
 metadata:
   author: "anfeng"
@@ -13,7 +13,7 @@ metadata:
 
 ## 触发条件与会话输入
 
-只处理苍穹控制台的页面会话。外部 OpenAPI 增强型 Token 或旧应用令牌交 `kingdee-openapi-client`。API、元数据、测试和业务动作由发起任务按原授权执行，登录成功不证明接口有权调用。
+仅处理控制台页面会话。外部 OpenAPI 增强型 Token 或旧应用令牌交 `kingdee-openapi-client`。API、元数据、测试和业务动作由发起任务按原授权执行，登录成功不证明接口有权调用。
 
 ## 登录与检查流程
 

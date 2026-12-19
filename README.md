@@ -10,6 +10,16 @@ This repo is the shared skill source for supported agents on Windows, macOS and 
 | 按已定设计实现视觉并核对还原 | [visual-implementation](skills/core/visual-implementation/SKILL.md) |
 | 实现和验证实际页面、组件与交互 | [frontend-development](skills/core/frontend-development/SKILL.md) |
 
+| 苍穹开发任务 | 从哪里开始 |
+| --- | --- |
+| 选择插件挂载点，核对操作校验、引入及 F7 事件 | [kingdee-cosmic](skills/kingdee/kingdee-cosmic/SKILL.md) |
+| 核对表单继承、按钮和绑定，审查元数据包或恢复指定版本 | [只读分析](skills/kingdee/kingdee-metadata-analyzer/SKILL.md) · [变更与回退](skills/kingdee/kingdee-metadata-change/SKILL.md) |
+| 用 `review-page` 检查页面包，对照设计与保存后的预览，排查显隐、锁定、背景及交互 | [页面包检查](skills/kingdee/kingdee-metadata-change/SKILL.md) · [页面验收](skills/kingdee/kingdee-testing/references/ui-testing.md) |
+| 排查报表查询、过滤、导出及数据集生命周期 | [kingdee-report](skills/kingdee/kingdee-report/SKILL.md) |
+| 验证预览与保存、跨端同步、依赖、回退、超时恢复和报表性能 | [kingdee-testing](skills/kingdee/kingdee-testing/SKILL.md) · [验收材料与命令](skills/kingdee/kingdee-testing/references/backend-checks.md) |
+
+已有本地复现工程时，按工程入口重现问题并核对修复后的业务结果。平台验收按实际环境和授权范围取证，分别核对配置、运行版本和页面行为。
+
 ## What Is Included / 包含内容
 
 - The installer scans `skills/` for visible directories containing `SKILL.md`. `skills/incoming/` is reserved for review and excluded from default distribution.

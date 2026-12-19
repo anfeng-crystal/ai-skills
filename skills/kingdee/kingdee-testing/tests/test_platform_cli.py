@@ -401,3 +401,129 @@ class PlatformCliTests(unittest.TestCase):
                         cli.schedule_detect(args)
                 else:
                     self.assertEqual(cli.schedule_detect(args), expected)
+
+
+class SharedPageTests(unittest.TestCase):
+    MAIN = """<DeployMetadata><Id>F1</Id><Version>7</Version><BizappId>A1</BizappId><BizunitId>U1</BizunitId>
+<DesignMetas><DesignFormMeta><Id>F1</Id><Version>7</Version><Number>sales_view</Number>
+<BizappId>A1</BizappId><EntityId>E1</EntityId>
+<DataXml><FormMetadata><Id>F1</Id><Key>sales_view</Key></FormMetadata></DataXml>
+</DesignFormMeta></DesignMetas></DeployMetadata>"""
+    LANG = """<DeployMetadata><Id>F1</Id><Version>7</Version><DesignMetas>
+<DesignFormMetaL><Id>F1</Id><Number>sales_view</Number><LocaleId>zh_CN</LocaleId>
+<DataXml><FormMetadata/></DataXml></DesignFormMetaL></DesignMetas></DeployMetadata>"""
+    ENTITY = """<DesignEntityMeta><Id>E1</Id><Version>7</Version><Number>sales_view</Number>
+<DataXml><EntityMetadata/></DataXml></DesignEntityMeta>"""
+    LOCATION = dict(app_id="A1", unit_id="U1", form_id="F1", code="sales_view", app_code="app", unit_name="unit")
+
+    def setUp(self):
+        import environment
+        from contextlib import ExitStack
+
+        stack = ExitStack()
+        self.addCleanup(stack.close)
+        stack.enter_context(patch.object(environment, "selected", "dev"))
+        self.path = Path(stack.enter_context(tempfile.TemporaryDirectory())) / "page.zip"
+        self.bundle()
+        self.cursor = stack.enter_context(patch("metadata_export.cursor"))
+        self.query = self.cursor.return_value.__enter__.return_value
+        self.query.fetchall.return_value = [{"entity_number": "sales"}]
+
+    def bundle(self, main=MAIN, lang=LANG, extra=None):
+        from zipfile import ZipFile
+
+        with ZipFile(self.path, "w") as z:
+            z.writestr("sales_view.dym", main)
+            z.writestr("sales_view.zh_CN.dymx", lang)
+            if extra:
+                z.writestr(*extra)
+
+    def test_strict_readers_reject_even_when_a_binding_exists(self):
+        with self.assertRaises(ValueError):
+            cli.read_package(self.path)
+        with patch.object(cli, "invoke") as invoke, patch.object(cli, "portal_context") as context:
+            for mode in ("session", "import"):
+                with self.subTest(mode=mode), self.assertRaises(ValueError):
+                    cli.metadata(argparse.Namespace(mode=mode, zip=self.path))
+            invoke.assert_not_called()
+            context.assert_not_called()
+        self.cursor.assert_not_called()
+
+    def test_ordinary_package_is_unchanged(self):
+        self.bundle(self.MAIN.replace("</DesignMetas>", self.ENTITY + "</DesignMetas>"))
+        expected = cli.read_package(self.path)
+        self.assertEqual(cli.read_for_inspection(self.path), expected)
+        self.assertIn("xml", expected[1][0].entity)
+        self.cursor.assert_not_called()
+
+    def test_inspect_uses_current_readonly_binding(self):
+        with patch.object(cli, "portal_context", return_value=self.LOCATION), patch.object(cli, "invoke") as invoke, \
+                patch.object(cli, "metadata_state", return_value={"form": [1]}) as state, \
+                patch.object(sys, "argv", [str(ENTRY), "metadata", "inspect", str(self.path)]), \
+                redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(cli.main(), 0)
+            self.assertEqual(json.loads(output.getvalue())["design_present"], {"sales_view": True})
+            state.assert_called_once_with("sales_view", "sales")
+            invoke.assert_not_called()
+        self.cursor.assert_called_once_with()
+        sql, args = self.query.execute.call_args.args
+        self.assertTrue(sql.strip().startswith("SELECT "))
+        self.assertIn("e.fid = f.fentityid", sql)
+        self.assertIn("parent.fnumber = e.fnumber AND parent.fentityid = e.fid", sql)
+        self.assertIn("LIMIT 2", sql)
+        self.assertEqual(sql.count("%s"), len(args))
+        self.assertEqual(args, ("sales_view", "F1", "E1", "A1", "U1"))
+
+    def test_export_only_publishes_a_verified_download(self):
+        from packages import file_sha256
+
+        def download(mode, timeout, **kwargs):
+            self.assertEqual(mode, "metadata-export")
+            Path(kwargs["output"]).write_bytes(self.path.read_bytes())
+
+        out = self.path.with_name("download.zip")
+        args = argparse.Namespace(mode="export", form="sales_view", output=out, timeout=30)
+        with patch("metadata_export.metadata_location", return_value=self.LOCATION), \
+                patch("metadata_export.invoke", side_effect=download), redirect_stdout(io.StringIO()) as stream:
+            self.query.fetchall.return_value = []
+            with self.assertRaises(ValueError):
+                cli.metadata(args)
+            self.assertFalse(out.exists())
+            self.query.fetchall.return_value = [{"entity_number": "sales"}]
+            self.assertEqual(cli.metadata(args), 0)
+            self.assertEqual(out.read_bytes(), self.path.read_bytes())
+            self.assertEqual(json.loads(stream.getvalue())["sha256"], file_sha256(out))
+            with self.assertRaises(ValueError):
+                cli.metadata(args)
+            args.output = None
+            self.assertEqual(cli.metadata(args), 0)
+
+    def test_no_unambiguous_external_owner(self):
+        for codes in ([], ["sales", "sales"], [None], [""], ["sales_view"], ["SALES_VIEW"]):
+            self.query.fetchall.return_value = [{"entity_number": code} for code in codes]
+            with self.subTest(codes=codes), self.assertRaises(ValueError):
+                cli.read_for_inspection(self.path)
+
+    def test_bad_scope_identity_or_structure_never_reaches_database(self):
+        for key in ("app_id", "form_id", "unit_id", "code"):
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                cli.read_for_inspection(self.path, {**self.LOCATION, key: "other"})
+        for old, new in (("<EntityId>E1</EntityId>", ""), ("E1", "F1"), ("<EntityId>", "<EntityId>X</EntityId><EntityId>"),
+                         ("<Id>F1", "<Id>F2"), ("<Version>7", "<Version>8"), ("<BizappId>A1", "<BizappId>A2"),
+                         ("<Key>sales_view", "<Key>other"), ("<FormMetadata>", "<FormMetadata><EntityId>other</EntityId>"),
+                         ("<DesignMetas>", "<DesignMetas><Other/>"), ("<DataXml>", "<DataXml><Extra/>"),
+                         ("<DesignMetas>", "<DesignMetas>" + self.ENTITY * 2)):
+            self.bundle(self.MAIN.replace(old, new, 1))
+            with self.subTest(old=old), self.assertRaises(ValueError):
+                cli.read_for_inspection(self.path)
+        for lang in (self.LANG.replace("sales_view", "other"), self.LANG.replace("7", "8"), self.LANG.replace("F1", "F2", 1),
+                     self.LANG.replace("DesignFormMetaL", "DesignEntityMetaL"), self.LANG.replace("F1", "F2")):
+            self.bundle(lang=lang)
+            with self.subTest(lang=lang), self.assertRaises(ValueError):
+                cli.read_for_inspection(self.path)
+        for extra in (("nested/sales_view.dym", self.MAIN), ("../bad.dym", self.MAIN), ("other.txt", "invalid"),
+                      ("other.dym", self.MAIN.replace("sales_view", "other"))):
+            self.bundle(extra=extra)
+            with self.subTest(extra=extra[0]), self.assertRaises(ValueError):
+                cli.read_for_inspection(self.path)
+        self.cursor.assert_not_called()

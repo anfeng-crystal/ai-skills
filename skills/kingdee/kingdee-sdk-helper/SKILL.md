@@ -1,6 +1,6 @@
 ---
 name: kingdee-sdk-helper
-description: "定位金蝶云苍穹 Java SDK 类、方法重载和 Javadoc，核对目标项目的签名与版本兼容性。报表 Algo/DataSet 专项用 kingdee-report，单据字段和插件挂载用 kingdee-metadata-analyzer。"
+description: "查苍穹 Java SDK 类、重载、Javadoc 和项目版本兼容性。Algo/DataSet 用 kingdee-report，字段与挂载用 kingdee-metadata-analyzer。"
 license: MIT
 metadata:
   author: "anfeng"
@@ -14,7 +14,7 @@ metadata:
 
 ## 触发与路由
 
-查苍穹 Java API、同名类、继承方法或版本差异时使用。纯查询不依赖项目。业务插件实现交 `kingdee-cosmic`，报表 Algo/DataSet 签名交 `kingdee-report`。通用 Java 或只需解释已有代码时无需检索。
+同名类、继承方法或版本差异可先查索引，纯查询无需项目。业务插件实现交 `kingdee-cosmic`，报表 Algo/DataSet 签名交 `kingdee-report`。通用 Java 或只需解释已有代码时无需检索。
 
 ## 输入与查询流程
 

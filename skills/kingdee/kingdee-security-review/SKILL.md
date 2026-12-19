@@ -1,6 +1,6 @@
 ---
 name: kingdee-security-review
-description: "审查苍穹代码、OpenAPI 鉴权、MCP 租户范围和角色权限，核实风险线索与授权边界，生成脱敏报告。普通插件开发、登录与客户端工具发现另行处理。"
+description: "审查苍穹代码、OpenAPI 鉴权、MCP 租户和角色权限，核实风险及授权边界，脱敏报告。普通开发、登录和客户端发现除外。"
 license: MIT
 metadata:
   author: "anfeng"

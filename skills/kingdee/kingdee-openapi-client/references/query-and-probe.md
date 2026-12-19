@@ -13,7 +13,7 @@
 | 查一个已知路由 | `queryByUrl` | `urlformat` 使用目标接口登记的完整路径。核对返回的 `number`、`urlformat` 与方法原码。可读取响应实际包含的明细定义 |
 | 在指定分类内找候选 | `queryByCustomsort` | 必填 `customsort_number` 为自定义分类编码，另可按 `enable` 和 `version` 等值过滤。分组编码不能代替分类编码。分类结果可能不带接口明细 |
 
-两种查询均传 `pageNo`、`pageSize`。已验证的分页从 1 开始，固定筛选及页大小，核对 `data.totalCount`、每页 `rows` 和跨页唯一性。只读到部分页面时保留未完成状态。检查器可先按编码与路径匹配。若响应只含 `httpmethod` 原码，核对登记字典，不能据此填造 `httpmethod_title` 或 `version_title`。要求按缺失的标题筛选时，候选仍未确认。
+两种查询即使只匹配一行也传 `pageNo`、`pageSize`。遇到 HTTP 200、业务码 400，先检查分页与必传参数。已验证的分页从 1 开始，固定筛选及页大小，核对 `data.totalCount`、每页 `rows` 和跨页唯一性。只读到部分页面时保留未完成状态。检查器可先按编码与路径匹配。若响应只含 `httpmethod` 原码，核对登记字典，不能据此填造 `httpmethod_title` 或 `version_title`。要求按缺失的标题筛选时，候选仍未确认。
 
 ## 联机核验一页业务数据
 

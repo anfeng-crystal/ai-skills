@@ -32,7 +32,7 @@ def canonical(element):
     )
 
 
-def read_package(path):
+def read_package(path, *, resolve_shared=None):
     if path.suffix.lower() != ".zip" or not path.is_file() or path.stat().st_size > MAX_PACKAGE:
         raise ValueError("请传入不超过 50 MB 的普通页面元数据 ZIP")
     with ZipFile(path) as package:
@@ -44,6 +44,7 @@ def read_package(path):
             raise ValueError("ZIP 中存在重名成员")
         main = {}
         language = set()
+        form_language_only = True
         for member in members:
             name = PurePosixPath(member.filename)
             if name.is_absolute() or ".." in name.parts or "\\" in member.filename:
@@ -64,25 +65,52 @@ def read_package(path):
                 side_units = root.findall("./DesignMetas/*")
                 if not side_units or any(unit.findtext("Number") != number for unit in side_units):
                     raise ValueError(f"{number} 的语言包与声明不符")
+                if (len(side_units) != 1 or side_units[0].tag != "DesignFormMetaL"
+                        or side_units[0].findtext("Id") != root.findtext("Id")):
+                    form_language_only = False
                 language.add((number, root.findtext("Id"), version))
                 continue
             form = root.findall("./DesignMetas/DesignFormMeta")
             entity = root.findall("./DesignMetas/DesignEntityMeta")
-            if number in main or len(form) != 1 or len(entity) != 1:
+            if number in main or len(form) != 1 or len(entity) > 1 or (not entity and resolve_shared is None):
                 raise ValueError("每个页面须有唯一表单和实体设计定义")
             if form[0].findtext("Number") != number or not all(
                 root.findtext(key) for key in ("Id", "BizappId", "BizunitId", "Version")
             ):
                 raise ValueError(f"{number} 的页面标识、应用或功能分组不完整")
-            main[number] = (root, Page(number, unit_payload(form[0]), unit_payload(entity[0])))
+            main[number] = (root, unit_payload(form[0]), unit_payload(entity[0]) if entity else None)
     if not main or language - {
-        (code, root.findtext("Id"), root.findtext("Version")) for code, (root, _) in main.items()
+        (code, root.findtext("Id"), root.findtext("Version")) for code, (root, _, _) in main.items()
     }:
         raise ValueError("页面包为空或存在缺少同版本主包的语言包")
-    scopes = {(root.findtext("BizappId"), root.findtext("BizunitId")) for root, _ in main.values()}
+    scopes = {(root.findtext("BizappId"), root.findtext("BizunitId")) for root, _, _ in main.values()}
     if len(scopes) != 1:
         raise ValueError("一个导入批次须属于同一应用及功能分组")
-    return scopes.pop(), [page for _, page in main.values()], file_sha256(path)
+    scope = scopes.pop()
+    pages = []
+    for code, (root, design, entity) in main.items():
+        if entity is None:
+            # Only the read-only callers can resolve an external entity, after the entire ZIP is checked.
+            if len(main) != 1 or not form_language_only or len(root.findall("./DesignMetas/*")) != 1:
+                raise ValueError("共享实体页面须为单表单包，语言包只能包含对应表单")
+            entity_id = shared_reference(root, design)
+            entity = resolve_shared(code, design["id"], entity_id, *scope)
+        pages.append(Page(code, design, entity))
+    return scope, pages, file_sha256(path)
+
+
+def shared_reference(root, design):
+    form = root.find("./DesignMetas/DesignFormMeta")
+    xml = form.find("DataXml/FormMetadata")
+    entity_id = form.findtext("EntityId")
+    if (len(form.findall("EntityId")) != 1 or not (entity_id or "").strip() or entity_id == design["id"]
+            or root.findtext("Id") != design["id"] or root.findtext("Version") != design["version"]
+            or form.findtext("BizappId") != root.findtext("BizappId")
+            or xml is None or xml.findtext("Id") != design["id"] or xml.findtext("Key") != design["number"]
+            or xml.findtext("EntityId", entity_id) != entity_id
+            or xml.findtext("BizappId", root.findtext("BizappId")) != root.findtext("BizappId")):
+        raise ValueError("共享实体页面的表单、版本、应用或实体引用不一致")
+    return entity_id
 
 
 def unit_payload(node):

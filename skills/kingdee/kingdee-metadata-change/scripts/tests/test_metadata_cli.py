@@ -138,3 +138,75 @@ class MetadataCliTests(unittest.TestCase):
                 plan = self.cli("plan", root, self.baseline, "--contract", self.spec)
                 self.assertEqual((verify.returncode, plan.returncode), (1, 2))
                 self.assertNotIn("Traceback", verify.stderr + plan.stderr)
+
+
+class PageReviewTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.page = Path(temp.name) / "page.zip"
+        self.jar = Path(temp.name) / "sample.jar"
+        with zipfile.ZipFile(self.jar, "w") as jar:
+            jar.writestr("DomainModelTypeDefiners.xml", """<Root><Definers>
+              <DomainModelTypeDefiner><TypeName>DynamicFormModel</TypeName>
+              <ElementResources><Resource><FileName>DemoTemplate.xml</FileName></Resource></ElementResources>
+              <PropertyResources><Resource><FileName>DemoProperty.xml</FileName></Resource></PropertyResources>
+              </DomainModelTypeDefiner><DomainModelTypeDefiner><TypeName>BillFormModel</TypeName>
+              <ParentTypeName>DynamicFormModel</ParentTypeName>
+              <PropertyResources><Resource><FileName>BillProperty.xml</FileName></Resource></PropertyResources>
+              </DomainModelTypeDefiner></Definers></Root>""")
+            jar.writestr("DemoTemplate.xml", """<Root><Style Id="FieldAp" style="Control"><Id>FieldAp</Id></Style>
+              <Style Id="EntryFieldAp"><Id>EntryFieldAp</Id></Style><Style Id="Control"/>
+              <Style Id="EntryAp" style="Control"><Id>EntryAp</Id></Style>
+              <Style Id="BarItem" style="Control"><Id>BarItemAp</Id></Style></Root>""")
+            jar.writestr("DemoProperty.xml", """<Root>
+              <Style Id="Control"><Properties><Property style="General"/><Property style="Show"/></Properties></Style>
+              <Style Id="FieldAp"><Properties><Property oid="Lock" action="remove"/><Property style="Field"/></Properties></Style>
+              <Style Id="EntryFieldAp"><Properties><Property style="Field"/></Properties></Style>
+              <Style Id="Field"><PropertyName>Lock</PropertyName><Editor>{"type":"mcombo","items":[{"id":"new"}]}</Editor></Style>
+              <Style Id="General"><PropertyName>Lock</PropertyName><Editor>{"type":"mcombo","items":[{"id":"view"}]}</Editor></Style>
+              <Style Id="Show"><PropertyName>Visible</PropertyName><Editor>{"type":"mcombo","items":[{"id":"view"}]}</Editor></Style>
+              </Root>""")
+            jar.writestr("BillProperty.xml", """<Root><Style Id="Field">
+              <Editor>{"type":"mcombo","items":[{"id":"new"},{"id":"sample"}]}</Editor></Style></Root>""")
+
+    def check_page(self, body, code=0, *, sdk=True, model="BillFormModel"):
+        script = Path(__file__).resolve().parents[1] / "metadata_package_guard.py"
+        with zipfile.ZipFile(self.page, "w") as z:
+            z.writestr("form.dym", f"""<DeployMetadata><DesignMetas><DesignFormMeta>
+              <Number>example</Number><Id>f1</Id><ModelType>{model}</ModelType><EntityId>shared</EntityId>
+              <DataXml><FormMetadata>{body}</FormMetadata></DataXml></DesignFormMeta></DesignMetas></DeployMetadata>""")
+            z.writestr("form.dymx", "<DeployMetadata><DesignMetas><DesignFormMetaL/></DesignMetas></DeployMetadata>")
+        original = self.page.read_bytes()
+        cmd = [sys.executable, str(script), "review-page", str(self.page)]
+        if sdk:
+            cmd.extend(["--sdk-jar", str(self.jar)])
+        proc = subprocess.run(cmd, capture_output=True, timeout=15)
+        self.assertEqual(proc.returncode, code, proc.stderr or proc.stdout)
+        self.assertEqual(original, self.page.read_bytes())
+        return json.loads(proc.stdout)
+
+    def test_exact_editor_scope_and_whole_page(self):
+        result = self.check_page("""<Items><FieldAp><Key>line</Key><Lock>,new,sample,</Lock><Visible>view</Visible></FieldAp>
+            <EntryFieldAp oid="child"><Lock>view</Lock></EntryFieldAp><EntryAp><Lock>,view,</Lock></EntryAp>
+            <BarItemAp><Lock>VIEW</Lock></BarItemAp><LabelAp/></Items>""", 2)
+        page, = result["pages"]
+        self.assertEqual((page["member"], page["number"], page["id"], page["modelType"], page["controlCount"]),
+                         ("form.dym", "example", "f1", "BillFormModel", 5))
+        self.assertEqual(page["review"], dict.fromkeys(["UI", "interaction", "style", "logic"], "not-verified-online"))
+        states = page["states"]
+        self.assertEqual((result["unlistedCount"], result["pendingCount"]), (2, 0))
+        self.assertEqual([(s["control"], s["property"], s["unlisted"]) for s in states if s["unlisted"]],
+                         [("EntryFieldAp", "Lock", ["view"]), ("BarItemAp", "Lock", ["VIEW"])])
+        self.assertEqual((states[0]["key"], states[2]["oid"]), ("line", "child"))
+        self.assertEqual(states[0]["source"], "BillProperty.xml#Field")
+        self.check_page("<FieldAp><Lock>sample</Lock></FieldAp>", 2, model="DynamicFormModel")
+
+    def test_unconfirmed_scope_stays_pending(self):
+        body = "<FieldAp><Lock>view</Lock></FieldAp>"
+        self.assertEqual(self.check_page(body, sdk=False)["pendingCount"], 1)
+        self.assertEqual(self.check_page(body, model="Unknown")["pendingCount"], 1)
+        pending = self.check_page(f"""<ListMeta>{body}</ListMeta><MobileFormMeta>{body}</MobileFormMeta>
+            <OtherAp><Lock>bad</Lock></OtherAp><BarItem><Lock>bad</Lock></BarItem><FieldAp><Lock/></FieldAp>""")
+        self.assertEqual((pending["unlistedCount"], pending["pendingCount"]), (0, 5))
+        self.assertIsNone(pending["pages"][0]["states"][0]["modelType"])

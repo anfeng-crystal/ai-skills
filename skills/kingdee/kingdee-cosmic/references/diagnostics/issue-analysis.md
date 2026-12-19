@@ -62,6 +62,10 @@
 
 列表或 F7 漏行、多行、搜索不可见时，先固定实际入口、目标实体、问题账号及组织、应可见/不可见的样例和当前过滤方案。菜单/角色权限、同表单据存在、管理员可见都不能单独解释问题账号的数据范围。
 
+F7 先分入口。普通字段查 `beforeF7Select(BeforeF7SelectEvent)`，过滤容器查 `filterContainerBeforeF7Select(BeforeFilterF7SelectEvent)`。核对传给目标列表的条件，再查其实际挂载的 `setFilter(SetFilterEvent)` 和合并后的条件。
+
+排查“显示禁用”时，核对目标页是否有 `isshowdisabled`。标准列表绑定前，若 `isF7ClickByFilter()` 为真、`enable` 是有别名的 `BillStatusProp`，平台可能按勾选状态重建启用条件。用同一账号对照勾选前后的条件和样例，保留组织、权限和其他业务过滤。
+
 当前官方方法适用于 V5.0.12+：实体运行监控的“方法执行监听”使用类型 `list`、方法 `BillList.generalFilterParameter`；在获准复现范围内刷新目标列表后，查看 `list.BillList.generalFilterParameter` 行。先分析已有导出；新采集的当前账号限制、启停与授权边界沿用 `kingdee-observability` 的[实体监控卡](../../../kingdee-observability/references/entity-runtime-monitor.md)，由已授权执行工具实施。社区中的增授权限、清除或复制权限是另外的变更，不能作为诊断默认步骤。
 
 | 实际日志字段 | 定位用途 |
