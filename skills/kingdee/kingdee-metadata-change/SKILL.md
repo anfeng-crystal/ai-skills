@@ -40,6 +40,8 @@ metadata:
 
 ## 整页检查
 
+页面元数据的布局、样式或交互有变更时，默认先用随本 Skill 提供的[本地设计器](assets/designer/README.md)打开原包和候选副本，保存本地草稿后检查设计与预览。启动：`python3 assets/designer/runtime/local-ui/serve.py`。缺本机厂商资源或运行依赖时说明阻碍，不能声称已验证；平台权限、插件、真实业务和落库仍须按授权在目标环境验收。
+
 检查原包到当前候选的全部差异。核对普通页面 ZIP 时先用 `python3 scripts/metadata_package_guard.py review-page "<包.zip>"`，有对应版本时加 `--sdk-jar "<本地元数据 JAR>"`。按模型、控件和绑定复核显式 `Lock`、`Visible`。查 `unlistedCount` 和 `pendingCount`，已选标签可能包含无效值，退出码 0 也可能仍有待核项。
 
 按[整页验收](../kingdee-testing/references/ui-testing.md)检查 UI、交互、样式和业务逻辑。导入前可在本地验证布局和交互，逐控件标出模拟与未测项。苍穹原生预览须在获准的隔离对象保存后再开。若已导入，重开真实入口并分项报告结果和缺口。

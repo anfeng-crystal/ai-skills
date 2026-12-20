@@ -35,3 +35,6 @@ skills/meta/darwin-skill/optimization-report-*.md
 skills/meta/darwin-skill/result-cards-*.md
 skills/meta/darwin-skill/showcase.html
 skills/meta/darwin-skill/SKILL-optimized.md
+
+# Local designer compiled output
+**/assets/designer/**/*.class

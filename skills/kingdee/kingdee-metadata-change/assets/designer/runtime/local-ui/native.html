@@ -1,0 +1,33 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; script-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<title>苍穹设计模块</title>
+<link rel="stylesheet" href="/native-designer6/native-designer.css">
+<style>html,body,#host{height:100%;width:100%;margin:0;font:12px/1.5 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif}body{overflow:hidden}#host:empty::before{content:"正在加载本机苍穹设计模块…";display:block;padding:30px;color:#687684}</style>
+<script src="/native-designer6/native-designer.js"></script>
+</head><body><div id="host"></div><script>
+'use strict';
+const target=document.getElementById('host');
+let instance;
+async function start(request){
+ const ref=parent.nativeUI;
+ const notify=message=>ref.message(String(message));
+ try{
+  const opts={mode:"custom",key:request.key,part:request.part,data:request.data,onNotice:notify,onChange:d=>ref.edited(d),onSave:d=>ref.save(d),onReady:()=>{}};
+  if(request.kind==='form')instance=await CQNativeDesigner.open(target,opts);
+  else{
+   await new Promise((resolve,reject)=>{
+    const s=document.createElement('script');s.onload=resolve;s.onerror=()=>reject(Error('原厂规则编辑模块未加载'));s.src='/native-rule-designer6/native-rules.js';document.head.append(s)
+   });
+   const model=request.data.modelType;
+   if(!/^[A-Za-z0-9]+Model$/.test(model))throw Error('页面模型不可用');
+   const meta=await (await fetch('/native-designer6/native-meta-'+model+'.json')).json();
+   instance=await CQNativeRules.open(target,{...opts,meta,metaType:request.kind==='biz'?'entitymeta':'formmeta',onData:opts.onChange,onMessage:(t,v)=>notify(v??t),validateFormula:expr=>ref.validate(expr)})
+  }
+  ref.ready()
+ }catch(e){ref.message('本机原厂模块未就绪。'+String(e.message??e).slice(0,135),true)}
+}
+window.nativeData=()=>instance?.getData?.();
+window.stopNative=()=>instance?.dispose?.()??instance?.destroy?.();
+if(parent!==window&&parent.nativeUI)start(parent.nativeUI.input());
+</script></body></html>
