@@ -50,6 +50,13 @@ async function clickVisible(page, locator, label) {
     return page.click(locator, { label });
 }
 
+async function clickNamed(page, selector, text, label) {
+    // The DOM waiter accepts CSS, while the click locator also supports exact text.
+    await page.waitForFunction(({ selector, text }) => [...document.querySelectorAll(selector)]
+        .some(node => node.getClientRects().length && node.textContent.trim() === text), { selector, text }, { timeout });
+    return page.click(css(selector + ":text-is(" + literal(text) + ")"), { label });
+}
+
 async function treeNode(page, tree, pathNames) {
     return page.evaluate(({ tree, pathNames }) => {
         const names = [];
@@ -93,23 +100,33 @@ async function prepareMenu(page) {
     const appCard = '.devportal_card:has([title=' + literal(app.code) + '])';
     const cloudOption = 'span[title=' + literal(app.cloud_name) + ']';
     await page.waitForSelector(css('label[title="业务云"]'), { state: "visible", timeout });
-    const inCloud = await page.evaluate(name => [...document.querySelectorAll("label[title]")]
-        .some(node => node.title === name && node.getClientRects().length), app.cloud_name);
-    const optionVisible = await page.evaluate(selector =>
-        [...document.querySelectorAll(selector)].some(node => node.getClientRects().length), cloudOption);
-    if (!inCloud || optionVisible) {
-        if (!optionVisible) await clickVisible(page, css('[data-page-id$="_changeBizCloud"]'), "打开业务云选择");
+    const guide = '#dialogShow [data-form-id="bos_devp_useguide"]';
+    const state = await page.evaluate(({ name, cloudOption, appCard, guide }) => {
+        const visible = selector => [...document.querySelectorAll(selector)].some(node => node.getClientRects().length);
+        return {
+            ready: visible(appCard),
+            current: [...document.querySelectorAll("label[title]")].some(node => node.title === name && node.getClientRects().length),
+            dropdown: visible(cloudOption),
+            welcome: visible(guide),
+        };
+    }, { name: app.cloud_name, cloudOption, appCard, guide });
+    if (state.welcome) {
+        await clickVisible(page, css(guide + ' a[data-btn-key="cancel"]'), "关闭开发平台欢迎引导");
+        await page.waitForSelector(css(guide), { state: "hidden", timeout });
+    }
+    if ((!state.ready && !state.current) || state.dropdown) {
+        if (!state.dropdown) await clickVisible(page, css('[data-page-id$="_changeBizCloud"]'), "打开业务云选择");
         await clickVisible(page, css(cloudOption), "选择挂载应用业务云");
     }
     await clickVisible(page, css(appCard + ' [title="菜单管理"]'), "打开目标应用菜单管理");
-    await page.waitForSelector(css("#menuoperateflexpanel + div a:text-is(" + literal(app.name) + ")"), { state: "visible", timeout });
+    await page.waitForFunction(name => [...document.querySelectorAll("#menuoperateflexpanel + div a")]
+        .some(node => node.getClientRects().length && node.textContent.trim() === name), app.name, { timeout });
     await selectMenuParent(page);
     await clickVisible(page, css("#btnnewson"), "新增指定位置的子级菜单");
     await page.waitForSelector(css(editor + " #menuname input"), { state: "visible", timeout });
     await clickVisible(page, css(editor + " #formname .kdfont-zidingyi"), "打开页面选择列表");
     const search = css(picker + ' input[placeholder="搜索编码/名称"]');
     await page.waitForSelector(search, { state: "visible", timeout });
-    const owningApp = css(picker + " a:text-is(" + literal(form.app_name) + ")");
     const ownerVisible = () => page.evaluate(({ picker, name }) =>
         [...document.querySelectorAll(picker + " a")].some(a => a.textContent.trim() === name && a.getClientRects().length),
         { picker, name: form.app_name });
@@ -125,7 +142,7 @@ async function prepareMenu(page) {
     if (await ownerVisible() && !await ownerSelected()) {
         const firstCode = await page.evaluate(scope =>
             document.querySelector(scope + " tr[data-row-key] td [title]")?.title, picker);
-        await clickVisible(page, owningApp, "限定表单所属应用");
+        await clickNamed(page, picker + " a", form.app_name, "限定表单所属应用");
         await page.waitForFunction(({ picker, firstCode }) => {
             const row = document.querySelector(picker + " tr[data-row-key] td [title]");
             return row && row.title !== firstCode;
@@ -160,10 +177,10 @@ async function prepareMenu(page) {
 async function openMenu(page) {
     const { id, path } = menu;
     await openEntry(page, "pc_main_console");
-    await clickVisible(page, css('.kd-cq-homepage-tab-item .kd-cq-homepage-tab-item-text:text-is("应用")'), "切换到首页应用目录");
+    await clickNamed(page, ".kd-cq-homepage-tab-item .kd-cq-homepage-tab-item-text", "应用", "切换到首页应用目录");
     const appCard = '.kd-cq-application-center div[draggable="false"] > div > div:first-child';
     const popup = page.waitForEvent("popup", { timeout: 3500 }).catch(() => null);
-    const receipt = await clickVisible(page, css(appCard + ":text-is(" + literal(app.name) + ")"), "打开目标应用卡片");
+    const receipt = await clickNamed(page, appCard, app.name, "打开目标应用卡片");
     const opened = await popup;
     if (receipt?.popups?.length > 1) throw new Error("打开应用时出现多个浏览器标签页");
     const popupLabel = receipt?.popups?.[0]?.label;
@@ -175,45 +192,50 @@ async function openMenu(page) {
     }
     for (const [index, name] of path.entries()) {
         const scope = index === 0 ? nav + ' .kd-cq-treemenu-first-level' : '.kd-cq-treemenu-popper';
-        const locator = css(scope + ' span:text-is(' + literal(name) + ')');
-        await clickVisible(destination, locator, index + 1 === path.length ? "打开定位到的测试页面" : "展开定位到的父菜单");
+        await clickNamed(destination, scope + " span", name, index + 1 === path.length ? "打开定位到的测试页面" : "展开定位到的父菜单");
     }
     await destination.waitForFunction(prefix => [...document.querySelectorAll("[data-page-id]")]
         .some(node => node.dataset.pageId.startsWith(prefix) && node.getClientRects().length), id + "root", { timeout });
     return destination;
 }
 
-const task = await createTaskSpace("苍穹 " + input.environment.toUpperCase() + " 菜单 " + form.code + " " + Date.now());
+const task = input.taskSpaceId ? await useTaskSpace(input.taskSpaceId) : await createTaskSpace("苍穹 " + input.environment.toUpperCase() + " 菜单 " + form.code + " " + Date.now());
 let page;
+async function complete(keep) {
+    if (!input.taskSpaceId) return task.finish({ keep: keep ? [keep.label] : [] });
+    // Never release the caller's space or close another operation's page.
+    if (page && keep?.label !== page.label) await page.close();
+    if (keep) console.log("已保留页面 " + keep.label);
+}
 try {
     // 扩展可接管新标签页 p1，直接使用由浏览器创建的空白页。
     page = await task.newPage();
     if (mode === "refresh") {
         await refreshCache(page);
-        await task.finish({ keep: [] });
+        await complete();
     } else if (mode === "open") {
         const destination = await openMenu(page);
-        await task.finish({ keep: [destination.label] });
+        await complete(destination);
     } else {
         await prepareMenu(page);
         if (mode === "preview") {
             console.log("已填写待保存菜单 " + target.path.join(" → "));
-            await task.finish({ keep: [page.label] });
+            await complete(page);
         } else {
             await clickVisible(page, css(editor + ' [data-btn-key="confirm"]'), "保存测试菜单挂载");
             await page.waitForSelector(css(editor + ' [data-btn-key="confirm"]'), { state: "hidden", timeout });
-            await task.finish({ keep: [] });
+            await complete();
         }
     }
 } catch (error) {
     if (error instanceof BrowserSessionRequired) {
         console.log("KINGDEE_PLATFORM_SESSION_REQUIRED");
         process.exitCode = 75;
-        await task.finish({ keep: [] }).catch(() => {});
+        await complete().catch(() => {});
     } else {
         console.error(error.message);
         if (page) console.error("浏览器停在当前步骤，可检查当前菜单任务空间。");
-        else await task.finish({ keep: [] }).catch(() => {});
+        else await complete().catch(() => {});
         process.exitCode = 1;
     }
 }

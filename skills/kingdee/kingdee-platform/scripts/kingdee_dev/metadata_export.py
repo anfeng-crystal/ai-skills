@@ -109,7 +109,8 @@ def export_metadata(args):
         if args.transport == "cli":
             export_cli(location, args.timeout, archive)
         else:
-            invoke("metadata-export", args.timeout, context=location, output=str(archive), discardAfterVerify=not output)
+            invoke("metadata-export", args.timeout, context=location, output=str(archive),
+                   discardAfterVerify=not output, taskSpaceId=getattr(args, "task_space", None))
         scope, pages, digest = read_for_inspection(archive, location)
         if (scope != (location["app_id"], location["unit_id"]) or len(pages) != 1 or
                 (pages[0].code, pages[0].design["id"]) != (args.form, location["form_id"])):

@@ -163,7 +163,7 @@ def read_plan(conn, args):
         return inspect(cursor, args)
 
 
-def run_browser(plan, mode, menu=None):
+def run_browser(plan, mode, menu=None, *, task_space=None):
     if environment.selected == "prod":
         if mode != "open":
             raise ValueError("生产菜单只允许定位和打开")
@@ -173,6 +173,8 @@ def run_browser(plan, mode, menu=None):
     executable = browser_executable()
     inputs = {"environment": environment.selected, "expectedUser": known_browser_user(origin, account),
                "mode": mode, "plan": plan, "menu": menu, "base": f"{origin}/ierp/", "account": account}
+    if task_space is not None:
+        inputs["taskSpaceId"] = task_space
     if mode == "refresh":
         with metadata_cursor() as query:
             binding = read_entity_bindings(query, {"bos_devportal_bizapplist"}).get("bos_devportal_bizapplist")
@@ -363,14 +365,15 @@ def sql_remove(conn, args):
         conn.set_session(readonly=True)
 
 
-def refresh_platform(plan):
-    if run_browser(plan, "refresh"):
+def refresh_platform(plan, task_space=None):
+    if run_browser(plan, "refresh", task_space=task_space):
         raise ValueError("平台缓存刷新未确认。请单独运行 --refresh，避免重复写入菜单")
 
 
 def execute(conn, args, plan):
+    space = getattr(args, "task_space", None)
     if args.refresh:
-        refresh_platform(plan)
+        refresh_platform(plan, space)
         return 0
     if not (args.preview or args.mount or args.mount_sql or args.remove_sql or args.open):
         print(json.dumps(plan, ensure_ascii=False, indent=2))
@@ -379,7 +382,7 @@ def execute(conn, args, plan):
     if args.mount_sql:
         plan = sql_mount(conn, args)
         print(f"SQL 挂载已提交，菜单 ID {args.mount_sql[0]}", flush=True)
-        refresh_platform(plan)
+        refresh_platform(plan, space)
         target = plan["target"]
         if not args.hidden:
             plan = verify_mount(conn, args)
@@ -387,7 +390,7 @@ def execute(conn, args, plan):
     if args.remove_sql:
         plan = sql_remove(conn, args)
         print(f"SQL 移除已提交，菜单 ID {args.remove_sql}", flush=True)
-        refresh_platform(plan)
+        refresh_platform(plan, space)
         return 0
     if args.preview or args.mount:
         if target is None:
@@ -404,7 +407,7 @@ def execute(conn, args, plan):
         if existing:
             plan = verify_mount(conn, args)
         if not existing:
-            code = run_browser(plan, "preview" if args.preview else "mount")
+            code = run_browser(plan, "preview" if args.preview else "mount", task_space=space)
             if args.preview:
                 return code
             plan = verify_mount(conn, args)
@@ -415,7 +418,7 @@ def execute(conn, args, plan):
         if len(paths) != 1:
             raise ValueError(f"匹配的运行态菜单有 {len(paths)} 条，请用 --app、--parent 或 --name 定位")
         menu = paths[0]
-        status = run_browser(plan, "open", menu)
+        status = run_browser(plan, "open", menu, task_space=space)
         if status == 0:
             print("已从首页打开 " + " → ".join([plan["app"]["name"], *menu["path"]]))
         return status
@@ -442,7 +445,11 @@ def main():
     parser.add_argument("--hidden", action="store_true", help="SQL 挂载时仅保存不可见的设计态菜单")
     parser.add_argument("--open", action="store_true", help="从当前环境首页打开唯一匹配的运行态菜单")
     parser.add_argument("--env", choices=("dev", "prod"), default="dev", help="读取项目的对应环境配置，默认 dev")
+    parser.add_argument("--task-space", type=int, help="复用当前代理控制的 ego-browser 任务空间，保留预填页或打开的业务页")
     args = parser.parse_args()
+    if args.task_space is not None and (args.task_space <= 0 or not any((
+            args.preview, args.mount, args.open, args.refresh, args.mount_sql, args.remove_sql))):
+        parser.error("--task-space 须为正整数，只能与需要浏览器的操作一起使用")
     environment.select(args.env)
     if args.env == "prod" and any((args.preview, args.mount, args.mount_sql, args.remove_sql, args.refresh)):
         parser.error("生产菜单只允许定位和打开，禁止预填、挂载、移除或刷新")

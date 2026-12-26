@@ -130,7 +130,7 @@ dialog{max-width:min(500px,92vw);border:none;padding:23px 26px;color:var(--ink);
 #screen .cqFull{grid-column:1/-1}
 #screen .cqField .cqCaption{line-height:20px;font-size:14px;color:#666;max-width:100%;flex-shrink:0}
 #screen .cqHorizontal .cqCaption{text-align:right}
-#screen .cqRequired{color:red}
+#screen .cqRequired{display:inline-block;vertical-align:top;color:red;font-family:SimSun,sans-serif}
 #screen .cqValue{position:relative;width:100%;min-width:0;color:#3d4653;display:flex;align-items:center;height:22px;border-bottom:1px solid #999}
 #screen .cqValue:focus-within{border-color:#5582f3}
 #screen .running .cqValue{height:25px}
@@ -139,13 +139,13 @@ dialog{max-width:min(500px,92vw);border:none;padding:23px 26px;color:var(--ink);
 #screen .cqValue:has(:disabled){border-color:#e2e2e2}
 #screen .cqValue input::placeholder{color:transparent}
 #screen .cqValue .kd-select-placeholder{display:none}
-.cqLang{font-size:12px;color:#666}.cqPerson{border:1px solid #3d4653;width:8px;height:8px;border-radius:50%;position:absolute;right:5px;top:3px}
+.cqLang{position:absolute;right:0;top:50%;transform:translateY(-50%);font-size:12px;color:#666}.cqPerson{border:1px solid #3d4653;width:8px;height:8px;border-radius:50%;position:absolute;right:5px;top:3px}
 .cqPerson:before{content:'';width:13px;height:7px;border-radius:8px 8px 0 0;border:1px solid #3d4653;border-bottom:0;position:absolute;left:-4.5px;top:6px}
-.cqAttach{height:138px;flex:none;padding-top:10px}
-.cqAttachHeader{display:flex;height:30px;align-items:flex-start;line-height:20px}.cqAttachHeader>span{margin-left:20px;color:#999;font-size:14px}
+.cqAttach{height:138px;flex:none;padding:10px 0}
+.cqAttachHeader{display:flex;height:30px;align-items:flex-start;line-height:20px;padding-bottom:10px}.cqAttachHeader>span{margin-left:20px;color:#999;font-size:14px}
 .running .cqAttachHeader{height:38px}.running .cqAttachHeader>span{margin-top:4px}
 .cqUpload{border-color:#d9d9d9;color:#212121;width:92px;padding:0 8px}
-.cqDropFile{width:100%;height:80px;color:#7f93bc;font-size:16px!important;border:1px dashed #e5e5e5;background:#fafafa;overflow:hidden}
+.cqDropFile{display:flex;justify-content:center;align-items:center;width:100%;height:80px;padding:0;color:#999;font-size:14px!important;border:1px dashed #e5e5e5;background:#fafafa;overflow:hidden}
 .cqDropFile:hover{border-color:#5582f3}
 .cqProgress{flex:0 0 8px;height:8px;background:transparent;border-radius:4px}
 .cqProgress>div{height:100%;width:60%;background:#5582f3;border-radius:4px}
@@ -153,11 +153,19 @@ dialog{max-width:min(500px,92vw);border:none;padding:23px 26px;color:var(--ink);
 .cqCommon,.cqMore{min-height:40px;display:flex;flex-wrap:wrap}
 .cqCommon{background:#faebd7}.cqMore{background:#a9a9a9}
 .cqReportList{display:flex;flex:1 1 auto;flex-direction:column;color:#3d4653}
-.cqRowBand{display:flex;background:#e8e9ef;min-height:148px;overflow:auto}
-.cqSeq{display:flex;flex-direction:column;flex-shrink:0}
-.cqSeq button,.cqReportCol{background:#fff;border:0;border-bottom:1px solid #e5e5e5;color:#3d4653;width:40px;text-align:center}
-.cqSeq button:first-child,.cqReportCol{background:#f4f4f4;height:34px}
-.cqSeq button:hover{background:#def}.cqReportCol{line-height:34px;min-width:110px}
+.cqRowBand{display:flex;background:#e8e9ef;overflow:auto;flex-shrink:0}
+.cqSeq,.cqReportCol{display:flex;flex:none;flex-direction:column}
+.cqSeq{width:40px}
+.cqSeq button,.cqReportCell{background:#fff;border:0;border-bottom:1px solid #e5e5e5;flex:none}
+.cqSeq button,.cqReportHead{display:flex;align-items:center;padding:0;color:inherit}
+.cqSeq button{justify-content:center}
+.cqSeq button:first-child,.cqReportHead{border:0;border-left:1px solid #e1e1e1;flex:1 1 auto}
+.cqSeq button:first-child,.cqReportCol{background:#f4f4f4}
+.cqSeq button:hover{background:#def}
+#screen .cqReportCol{min-width:40px;min-height:40px}
+.cqReportHead{padding:0 10px}
+.cqReportHead>div{width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cqForm:not(.running) .cqEmptyArt>.cqLabel{height:0;flex:0 1 auto;line-height:normal}
 .cqEmptyArt{flex:1 0 auto;color:#000}.cqImg{color:#6384eb}
 .cqImg{object-fit:contain;flex:none;height:auto;max-width:100%}
 .cqLabel{flex:none;white-space:nowrap;cursor:default}
@@ -243,7 +251,16 @@ dialog:has(.templateGroups),dialog:has(.visibilityRows),dialog:has(.pack-audit){
 .cellAction{background:none;border:0;color:#1961ac;padding:0 5px}
 #screen .cqForm:not(.running) .cqField .cqValue .cqDesignInput{background-color:#fff}
 #screen .cqForm .cqField .cqValue{z-index:0}
-#screen .cqForm .cqField .cqValue .cqDesignInput{box-sizing:border-box}
+#screen .cqForm .cqField .cqValue .cqDesignInput{box-sizing:border-box;color:#212121;line-height:normal}
+#screen .cqForm:not(.running) .cqField:not([data-fieldstyle="2"]) .cqValue{border:0}
+#screen .cqForm .cqField .cqValue .cqDesignInput.text{padding-right:20px}
+#screen .cqForm .cqField .cqValue .cqDesignInput.date{height:17px;padding-right:18px}
+.cqDateIcon,.cqSearchIcon{pointer-events:none;position:absolute;right:0;top:50%;transform:translateY(-50%);flex:none}
+.cqDateIcon{width:16px;height:16px}
+.cqSearchIcon{width:18px;height:18px}
+#screen .cqForm .cqField .cqValue .cqDesignInput.lookup{max-width:calc(100% - 21px)}
+#screen .cqForm .cqField .cqValue .cqDesignInput.lang{padding-right:22px}
+
 #screen .cqForm .cqField .cqValue .cqPerson{pointer-events:none}
 #screen .cqForm .cqImg{aspect-ratio:7/4}
 #screen .cqForm .cqTitle>*{min-height:45px;max-height:45px}
@@ -573,16 +590,16 @@ dialog:has(.ruleWindow)>.end,dialog:has(.sheetWindow)>.end{display:none}
 </div></div>
 <div id="stageTitle"><span class="ellipsis" id="docTitle"></span><span id="measure"></span><button id="checkpoint" title="将当前改动保存为本次会话的预览稿">保存草稿</button><button id="realPreview" hidden>原厂运行页</button><button id="preview" title="加载最近保存的本地稿">预览</button><button id="baseline" disabled>查看原稿</button></div>
 <div id="viewport"><div id="canvas"><div id="screen"></div></div></div>
-<div class="summary"><button id="problems"></button><span id="scope" class="ellipsis"></span><button id="uiRules">界面规则</button><button id="bizRules">业务规则</button><button id="runtimeInfo" hidden>运行配置</button><button id="trace">执行记录</button><button id="why">显隐核对</button><button id="audit">整包检查</button><button id="limits">验证范围</button></div>
+<div class="summary"><button id="problems"></button><span id="scope" class="ellipsis"></span><button id="uiRules">界面规则</button><button id="bizRules">业务规则</button><button id="runtimeInfo" hidden>运行配置</button><button id="trace">执行记录</button><button id="why">显隐核对</button><button id="audit" title="查看整包静态检查和本地覆盖范围">元数据明细</button><button id="limits">验证范围</button></div>
 </main>
 <aside class="inspector">
-<div class="modeTabs"><button data-right="edit">控件属性</button><button data-right="issues" id="issueTab">检查结果</button></div>
+<div class="modeTabs"><button data-right="edit">控件属性</button><button data-right="issues" id="issueTab">样式对照</button></div>
 <section id="details"></section>
 <div class="bottom"><button id="restore" title="在同一份原稿上恢复本地改动">载入</button><button id="undo" disabled>撤销</button><button id="reset" disabled>重置</button><button id="save" disabled>导出改动</button></div>
 </aside>
 </div></div>
 <section id="vendorLayer" hidden>
-<header><button id="nativeExit">返回</button><strong id="nativeTitle"></strong><select id="nativeLayouts" aria-label="原厂布局"></select><button id="nativeMode" title="切换本机原厂设计模块">组件模式</button><button id="nativeForm">表单设计</button><button id="nativeUiRules">界面规则</button><button id="nativeBizRules">业务规则</button><button id="nativeScript" hidden>启用本地动作</button><span id="nativeNotice" role="status"></span><button id="nativeUse" disabled>应用到草稿</button><button id="nativeSave" disabled>保存草稿</button><button id="nativeView" disabled>预览已保存稿</button></header>
+<header><button id="nativeExit">返回</button><strong id="nativeTitle"></strong><select id="nativeLayouts" aria-label="原厂布局"></select><button id="nativeMode" title="切换本机原厂设计模块">组件模式</button><button id="nativeForm">表单设计</button><button id="nativeUiRules">界面规则</button><button id="nativeBizRules">业务规则</button><button id="nativeScript" hidden>启用本地动作</button><button id="nativeStyles" disabled>样式对照</button><span id="nativeNotice" role="status"></span><button id="nativeUse" disabled>应用到草稿</button><button id="nativeSave" disabled>保存草稿</button><button id="nativeView" disabled>预览已保存稿</button></header>
 <div id="vendorBody"></div></section>
 <section id="runtimeLayer" hidden aria-label="原厂运行页">
 <header><button id="stageBack">返回预览</button><strong id="stageName"></strong><select id="stageLayouts" aria-label="运行布局"></select><select id="stageState" aria-label="运行页状态"></select><select id="stageWidth" aria-label="运行页宽度"><option value="native">原始尺寸</option><option value="auto">自适应</option><option value="390">390 px</option><option value="768">768 px</option><option value="1260">1260 px</option></select><button id="stageReload">重新加载</button><button id="stageTrace">执行记录</button></header>
@@ -1489,12 +1506,18 @@ function standardPage(key){
  return {code:key,file:key+'.xml',title:t.name,model:t.model,template:key,fields:ls.reduce((s,l)=>s+l.nodes.filter(n=>n.ent).length,0)||1,version:t.formSha256.slice(0,12),layouts:ls};
 }
 function edgeStyles(el,base={}){
- const edges=structuredClone(base),style=child(el,'Style');
- if(!style)return edges;
+ // Native DYM repeats Style and each edge group. XML fragments may omit the wrapper.
+ const outer=child(el,'Style');
+ if(!outer)return base;
+ const style=child(outer,'Style')||outer;
+ if(clearedMeta(outer)||clearedMeta(style))return {};
+ const edges=structuredClone(base);
  for(const kind of ['Padding','Margin','Border']){
-  const group=child(style,kind);if(!group)continue;
-  if(/^(setnull|reset)$/.test(group.getAttribute('action'))){delete edges[kind];continue}
-  edges[kind]={...edges[kind],...scalar(group)}
+  const wrap=child(style,kind);if(!wrap)continue;
+  const group=child(wrap,kind)||wrap;
+  if(clearedMeta(wrap)||clearedMeta(group)){delete edges[kind];continue}
+  const values=edges[kind]={...edges[kind],...scalar(group)};
+  for(const side of children(group))if(clearedMeta(side))delete values[side.localName]
  }
  return edges
 }
@@ -1504,6 +1527,28 @@ function flattenTree(layout){
  layout.roots.forEach(visit);layout.nodes=order;layout.links=order.length-layout.roots.length;
  if(layout.list)layout.list=order.filter(n=>isCol(n.tag)&&!n.tag.startsWith('Entry'));
  if(layout.issues.length)layout.issues=layout.issues.map(x=>x.uid==null?x:{...x,uid:order.includes(old[x.uid])?old[x.uid].uid:undefined});
+}
+// Native exports of a complete standard template have no parent id. Keep the
+// supplied nodes and properties, including differences from the bundled version.
+function prepareTemplate(page){
+ const t=Object.values(templates).find(t=>t.fid===txt(page.meta,'Id')&&t.model===page.model&&t.fnumber===page.code);
+ if(!t||txt(page.design,'Id')!==t.fid)return false;
+ for(const [i,l] of page.layouts.entries()){
+  const part=i?l.meta.parentElement.localName:'',def=(part?t.parts[part]:t)?.root;
+  if(!def||l.unmapped||l.issues.some(q=>q.subject==='重复标识'||q.subject==='容器关系异常'))continue;
+  const roots=l.roots.filter(n=>n.tag===def.tag&&n.a.Id===def.id&&(!def.pkId||n.a.PkId===def.pkId));
+  if(roots.length!==1)continue;
+  const root=roots[0];
+  // Top-level containers in a native full package can omit ParentId.
+  for(const n of l.roots)if(n!==root){
+   n.parent=root;n.parentId=root.ref;root.kids.push(n)
+  }
+  root.kids.sort((a,b)=>Number(a.a.Index||0)-Number(b.a.Index||0)||a.uid-b.uid);
+  l.roots=[root];l.part=part;l.standard=true;l.template=t.fnumber;
+  flattenTree(l)
+ }
+ if(!page.layouts[0].standard)return false;
+ page.template=t.fnumber;return true
 }
 // A matching direct parent and root are both necessary. Do not guess across missing project layers.
 function resolveLayouts(pages){
@@ -1517,13 +1562,19 @@ function resolveLayouts(pages){
   if(!page.meta||path.has(page)||path.size>=32)return false;
   path.add(page);
   const refs=new Set([txt(page.meta,'ParentId'),txt(page.design,'ParentId')].filter(Boolean));
-  if(refs.size!==1)return false;
+  if(!refs.size){
+   const complete=prepareTemplate(page);
+   cache.set(page,complete);return complete
+  }
+  if(refs.size!==1){page.inheritanceNote='设计记录与表单的直接父标识不一致。';return false}
   const fid=[...refs][0],supplied=owners.get(fid);
   let t=Object.values(templates).find(v=>v.fid===fid&&v.model===page.model);
   if(owners.has(fid)){
-   if(!supplied||supplied===page||supplied.model!==page.model||!resolve(supplied,path)){
-    page.inheritanceNote='父表单存在歧义、循环或未还原。';return false
-   }
+   if(!supplied)page.inheritanceNote='同一父标识对应多个表单，请移除重复的父包。';
+   else if(supplied.model!==page.model)page.inheritanceNote='父子表单模型不一致，请核对直接父包。';
+   else if(path.has(supplied))page.inheritanceNote='表单继承关系存在循环。';
+   else if(!resolve(supplied,path))page.inheritanceNote=supplied.inheritanceNote||'父表单未能完整还原。';
+   if(page.inheritanceNote)return false;
    t=templates[supplied.template];page.parentPage=supplied.code
   }
   if(!t){page.inheritanceNote='需要直接父包，请与当前文件一起打开。';return false}
@@ -1604,7 +1655,21 @@ function mergeLayout(src,t,part,parent){
  for(const n of base.nodes)n.kids.sort((a,b)=>Number(a.a.Index||0)-Number(b.a.Index||0));
  base.issues=src.issues.map(q=>({...q,uid:q.uid==null?undefined:base.nodes.indexOf(mapping.get(src.nodes[q.uid]))}));
  flattenTree(base);base.meta=meta;base.imported=true;base.basis=parent?(parent.basis||t.name)+' → '+txt(parent.meta,'Name'):t.name;
- base.entityFields=src.entityFields||parent?.entityFields;base.entityMeta=src.entityMeta||parent?.entityMeta;base.entityStatus=src.entityMeta?src.entityStatus:parent?.entityStatus||src.entityStatus;return base
+ base.entityMeta=src.entityMeta||parent?.entityMeta;
+ base.entityStatus=src.entityMeta?src.entityStatus:parent?.entityStatus||src.entityStatus;
+ // Mobile controls in a child layout can bind directly to a parent entity field.
+ // Only follow exact ids in this inheritance chain. A null lookup is ambiguous.
+ const fields=base.entityFields=new Map(parent?.entityFields);
+ if(src.entityMeta)for(const id of metaRows(src.entityMeta,true).removedIds)fields.delete(id);
+ for(const [id,field] of src.entityFields||[])fields.set(id,field);
+ if(!['ambiguous','conflict'].includes(src.entityStatus)){
+  for(const n of base.nodes){
+   if(n.ent||!n.a.FieldId)continue;
+   const field=fields.get(n.a.FieldId);
+   if(field){n.ent=field;n.typ=field.type}
+  }
+ }
+ return base
 }
 function templatePicker(){
  const m=$('modal');m.replaceChildren(make('h2','','标准模板'),make('p','','选择模板建立本地草稿。四类首项均有原厂画布和已保存版本的预览对照。'));
@@ -1833,9 +1898,12 @@ function setFieldColumns(){
 function cqField(n,lock){
  const a=n.a,horiz=a.LabelDirection==='h'||a.LabelDirection==='adaptive',req=isRequired(n),caption=selectorTitle(n);
  const title=!(flag(a.HideTitle)||a.ShowTitle==='false')&&h('div',{className:'cqCaption clip',style:{width:dim(a.LabelWidth,horiz?'84px':'100%'),textAlign:['left','center','right'].includes(a.TextAlign)?a.TextAlign:undefined},'data-check':n.uid,title:caption},caption,req&&h('span',{className:'cqRequired'},'*'));
- const input=ctx.preview?fieldValue(n,lock):h('input',{className:'cqDesignInput','aria-label':caption,disabled:lock&&ctx.preview,defaultValue:ctx.values.get(stateKey(n))??($('fill').value==='empty'?'':sample(n)),onChange:e=>ctx.values.set(stateKey(n),e.target.value)});
+ const kind=/^(Date|DateTime)Field$/.test(n.typ)?'date':/^(User|Org|Person|Basedata|Group|ParentBasedata)Field$/.test(n.typ)?'lookup':/MuliLang|MultiLang/.test(n.typ)?'lang':/^(Text|BillNo)Field$/.test(n.typ)?'text':'';
+ const input=ctx.preview?fieldValue(n,lock):h('input',{className:'cqDesignInput '+kind,'aria-label':caption,disabled:lock&&ctx.preview,defaultValue:ctx.values.get(stateKey(n))??($('fill').value==='empty'?'':sample(n)),onChange:e=>ctx.values.set(stateKey(n),e.target.value)});
  return h('div',boxProps(n,'cqField'+(horiz?' cqHorizontal':'')+(flag(a.FullLine)?' cqFull':'')+(ctx.preview?' isPreview':''),{width:horiz?'286px':'230px'},{'data-fieldstyle':a.FieldStyle}),
-  title,h('div',{className:'cqValue'},input,!ctx.preview&&/MuliLang|MultiLang/.test(n.typ)&&h('span',{className:'cqLang'},'译'),!ctx.preview&&/^(User|Org|Basedata|Group|ParentBasedata|Person)Field/.test(n.typ)&&h('i',{className:'cqPerson'})))
+  title,h('div',{className:'cqValue'},input,!ctx.preview&&/MuliLang|MultiLang/.test(n.typ)&&h('span',{className:'cqLang'},'译'),
+   !ctx.preview&&/^(User|Org|Person)Field/.test(n.typ)?h('i',{className:'cqPerson'}):!ctx.preview&&['date','lookup'].includes(kind)&&h('svg',{className:kind==='date'?'cqDateIcon':'cqSearchIcon',viewBox:'0 0 16 16',fill:'none',stroke:'currentColor','aria-hidden':true},
+    h('path',{d:kind==='date'?'M2 3.5h12v10H2zM2 6.5h12M5 1.5v4m6-4v4':'M12 7a5 5 0 1 1-10 0 5 5 0 0 1 10 0zm-1.5 3.5L15 15'}))))
 }
 function cqGroup(n,locked){
  const can=flag(n.a.Collapsible),open=!can||!ctx.folded.has(stateKey(n));
@@ -1865,9 +1933,19 @@ function reportFilter(n){
 }
 function reportList(n){
  if(ctx.preview&&ctx.queried)return h('div',boxProps(n,'cqResults'),h('div',{className:'cqResultNote'},'本地示例数据'),dataGrid(n,n.kids.some(c=>isCol(c.tag))?n.kids.filter(c=>isCol(c.tag)):[{uid:-1,a:{Name:'项目',TestExample:'材料|设备|其他'},style:[]},{uid:-2,a:{Name:'数量',TestExample:'18|60|24'},style:[]}]));
- const rowHeight=dim(n.a.RowHeight,'38px');
- return h('div',boxProps(n,'cqReportList'),h('div',{className:'cqRowBand'},h('div',{className:'cqSeq'},['#',1,2,3].map((v,i)=>h('button',{key:i,style:{height:i?rowHeight:'34px'},onClick:()=>cqAction(n,'选择 '+v)},v))),
- n.kids.filter(c=>isCol(c.tag)).map(c=>h('div',boxProps(c,'cqReportCol'),selectorTitle(c)))))
+ const rowHeight=dim(n.a.RowHeight,'38px'),headHeight=dim(n.a.HeadHeight,'34px');
+ const rows=[1,2,3];
+ const sequence=h('div',{className:'cqSeq'},['#',...rows].map((v,i)=>h('button',{
+  key:i,style:{height:i?rowHeight:headHeight},onClick:()=>cqAction(n,'选择 '+v)
+ },v)));
+ const columns=n.kids.filter(c=>isCol(c.tag)&&visibleHere(c)).map(c=>{
+  const align=c.a.TextAlign;
+  const title=h('div',{style:{textAlign:['left','right','center'].includes(align)?align:'left'}},selectorTitle(c));
+  return h('div',boxProps(c,'cqReportCol',{width:'110px'}),
+   h('div',{className:'cqReportHead',style:{minHeight:headHeight}},title),
+   ...rows.map(i=>h('div',{key:i,className:'cqReportCell',style:{height:rowHeight}})))
+ });
+ return h('div',boxProps(n,'cqReportList'),h('div',{className:'cqRowBand'},sequence,...columns))
 }
 function renderControl(n,inLock=false){
  const {tag:t,a,key}=n,report=layoutNow().model==='ReportFormModel';
@@ -2397,7 +2475,7 @@ function inspector(box,n){
   const b=button(label,()=>{ctx.propTab=label;ctx.stateOpen='';details();box.scrollTop=0});
   b.dataset.propTab=label;flip(b,label===active);bar.append(b)
  }
- const warn=ctx.issues.find(i=>i.uid===n.uid&&['未列选项','标题截断','行值截断','绑定待核','继承待核'].includes(i.subject));
+ const warn=ctx.issues.find(i=>i.uid===n.uid&&['标题截断','行值截断','表头与行不齐'].includes(i.subject));
  if(warn)box.append(make('div','propWarn',warn.subject+' · '+warn.desc));
  const done=new Set();
  const put=(g,k,title,p=map.get(k))=>{
@@ -3421,7 +3499,12 @@ const nativeUI=window.nativeUI=(()=>{
  let frame,request,original,current,dirty=false,ready=false,templatesPromise,classic=true,collecting=false;
  const message=(s,error=false)=>{const out=$('nativeNotice');out.textContent=String(s).slice(0,300);out.style.color=error?'#b14b11':''};
  const buttons=flag=>{for(const k of ['nativeUse','nativeSave','nativeView','nativeUiRules','nativeBizRules','nativeLayouts','nativeForm','nativeScript'])$(k).disabled=!flag};
- const state=flag=>{buttons(flag);ready=flag};
+ const state=flag=>{
+  buttons(flag);ready=flag;
+  $('nativeStyles').hidden=request?.kind!=='form';
+  $('nativeStyles').disabled=!flag;
+  $('vendorLayer').dataset.renderer=request?.classic?'classic':'component'
+ };
  const close=()=>{
   if(frame?.contentWindow)try{frame.contentWindow.stopNative?.()}catch{}
   frame?.remove();frame=null;request=null;original=null;current=null;dirty=false;state(false);$('vendorLayer').hidden=true
@@ -3721,6 +3804,10 @@ const nativeUI=window.nativeUI=(()=>{
   $('nativeUiRules').onclick=()=>transfer('ui');
   $('nativeBizRules').onclick=()=>transfer('biz');
   $('nativeForm').onclick=()=>transfer('form');
+  $('nativeStyles').onclick=function inspect(){
+   modal('样式对照',[]);
+   stylePanel($('modal'),inspect)
+  };
   $('nativeLayouts').onchange=e=>transfer('form',Number(e.target.value));
   $('nativeMode').onclick=async()=>{
    if(ready){
@@ -4193,7 +4280,7 @@ function newNode(l,p,t,title){
  if(isField){a.LabelDirection=l.mobile?'h':'v';a.Width=l.mobile?'100%':'230px'}
  if(tag==='FieldsetPanelAp'){a.Collapsible='true';a.Grow='0'}
  if(tag==='FlexPanelAp'){a.Direction='column';a.AlignItems='stretch';a.Wrap='false';a.Height='100px';a.Grow='0'}
- if(['ListColumnAp','EntryFieldAp'].includes(tag))a.Width='144px';
+ if(['ListColumnAp','EntryFieldAp'].includes(tag))a.Width=p.tag==='ReportListAp'?'110px':'144px';
  if(tag==='TabPageAp'){a.Direction='column';a.AlignItems='stretch'}
  if(tag==='ButtonAp')a.Width='80px';
  if(tag==='LabelAp')a.ForeColor='#333333';
@@ -4398,7 +4485,7 @@ function showPackAudit(){
       const issues=staticIssues(page,layout);
       layouts++;count+=issues.length;controls+=layout.nodes.length;
       unlisted+=issues.filter(x=>x.subject==='未列选项').length;
-      const block=make('details'),summary=make('summary','',layout.title+' · '+layout.nodes.length+' 个节点 · '+(issues.length?issues.length+' 项待核':'未发现已知异常'));
+      const block=make('details'),summary=make('summary','',layout.title+' · '+layout.nodes.length+' 个节点 · '+(issues.length?issues.length+' 条说明':'无附加说明'));
       summary.style.cursor='pointer';summary.style.padding='7px 0';
       block.style.borderBottom='1px solid var(--line)';
       block.append(summary);
@@ -4420,8 +4507,8 @@ function showPackAudit(){
       report.append(block);
     });
   });
-  box.replaceChildren(make('h2','','整包静态检查'),make('p','',pages.length+' 张页面 · '+layouts+' 个布局 · '+controls+' 个节点。共 '+count+' 项待核，其中 '+unlisted+' 项含未列选项。'),
-    make('div','secondary','按当前试调值检查所有布局。可展开各布局定位控件。尺寸与裁切需在画布实测，业务逻辑和保存结果需在平台验证。'),report);
+  box.replaceChildren(make('h2','','元数据明细与本地覆盖范围'),make('p','',pages.length+' 张页面 · '+layouts+' 个布局 · '+controls+' 个节点。共 '+count+' 条说明，其中 '+unlisted+' 条含未列选项。'),
+    make('div','secondary','操作、外部依赖及本机缺失的选项仅说明覆盖范围，不计入样式观测。'),report);
   if(!dialog.open)dialog.showModal();
   dialog.scrollTop=0;
 }
@@ -4465,7 +4552,9 @@ function showPages(pages,name,handle,stamp,target){
  $('filename').textContent=name;$('filename').title=name;
  $('reload').hidden=!handle;toast('');
  selectList($('object'),pages.map((p,i)=>[i,p.title]),0);
- const i=target?Math.max(0,pages.findIndex(p=>p.code===target.page)):0;
+ // Keep file order in the picker, but open the child when its parent was selected first.
+ const parents=new Set(pages.map(p=>txt(p.meta,'ParentId')||txt(p.design,'ParentId')).filter(Boolean));
+ const i=Math.max(0,pages.findIndex(p=>target?p.code===target.page:!parents.has(txt(p.meta,'Id'))));
  const layout=target?Math.max(0,pages[i].layouts.findIndex(l=>l.title===target.layout)):0;
  const n=pages[i].layouts[layout].nodes.find(n=>target&&n.key===target.key&&n.tag===target.tag);
  choosePage(i,layout,n?.uid)
@@ -4499,7 +4588,7 @@ async function load(file,handle=null,reload=false){
    const label=files.map(f=>f.name).join('、');
    showPages(pages,label,handle,fileStamp(files),target);
    ctx.files=files;
-   if(pages.some(p=>p.inheritanceNote))toast(pages.find(p=>p.inheritanceNote).inheritanceNote);
+   if(pageNow().inheritanceNote)toast('仅显示当前可还原的布局，未作完整样式对照。',false);
    else if(files.length>1)toast('已一起读取 '+files.length+' 份文件，识别 '+pages.length+' 个表单。',false);
    if(reload&&!pages.some(p=>p.inheritanceNote))toast('已重新读取本地文件，原始内容未写入。',false);
  }catch(e){toast('读取失败，仍显示上一份内容。'+String(e.message||e).slice(0,200))}
@@ -4605,15 +4694,95 @@ function change(n,k,v,explicit=false){
  ctx.stack.push({p:ctx.page,l:ctx.layout,id:n.uid,k,v:n.a[k]});n.a[k]=v;
  toast('');paint();
 }
+// Measure rendered boxes. Loading a partial model or having no reference is not evidence of a style change.
+function styleScope(native=false){
+ const l=layoutNow();
+ if(ctx.library||!l?.nodes.length)return '未测量';
+ if((pageNow().inherited&&!l.imported)||l.unmapped||
+    l.issues?.some(i=>['重复标识','容器关系异常','继承待核'].includes(i.subject)))return '仅局部可见';
+ if(native)return l.standard?'本机原厂画布':'本机原厂画布不可用';
+ if(!$('screen').querySelector('[data-id]'))return '未测量';
+ return ctx.renderIssues?.length?'仅局部可见':'当前可见区域'
+}
+const styleProps=['backgroundColor','backgroundImage','padding','margin','gap','borderWidth','borderStyle','borderColor','borderRadius','fontSize','fontWeight','color','lineHeight','textAlign','flexDirection','alignItems','justifyContent','overflow','visibility',
+ 'display','boxSizing','minWidth','minHeight','flex','flexWrap','alignContent','gridTemplateColumns','gridColumn','whiteSpace','letterSpacing'];
+function measureStyles(){
+ const native=!$('vendorLayer').hidden,frame=native?$('vendorBody').querySelector('iframe'):null;
+ const root=native?frame?.contentDocument?.getElementById('ui-designer-root'):$('screen');
+ const scope=native&&($('nativeStyles').disabled||$('nativeStyles').hidden)?'未测量':styleScope(native);
+ if(!root||!root.clientWidth||!root.clientHeight)return {scope:'未测量',nodes:[]};
+ if(!['当前可见区域','本机原厂画布'].includes(scope))return {scope,nodes:[]};
+ const view=root.ownerDocument.defaultView,b=root.getBoundingClientRect();
+ const context=[pageNow().code,layoutNow().model,layoutNow().title,native?$('vendorLayer').dataset.renderer:'工作台',
+   ctx.preview?'预览':'设计',$('state').value,$('fill').value,
+   view.innerWidth,view.innerHeight,view.devicePixelRatio,root.clientWidth,root.clientHeight,root.scrollLeft,root.scrollTop];
+ // Include structural wrappers. Space between fields is often set on the parent.
+ const byId=new Map();
+ for(const n of layoutNow().nodes)for(const id of [n.ref,n.a?.Id,n.key])if(id)byId.set(id,n.key||n.ref);
+ const seen=new Map(),nodes=[],owners=new Map();
+ for(const el of [root,...root.querySelectorAll('*')]){
+  if(el!==root&&!el.getClientRects().length)continue;
+  const r=el.getBoundingClientRect(),css=view.getComputedStyle(el);
+  const domId=el.dataset?.dbclickDomId?.replace(/^domId_/,'');
+  const owner=el===root?'画布':el.dataset?.node||byId.get(domId)||byId.get(el.id)||owners.get(el.parentElement)||'画布';
+  owners.set(el,owner);
+  const kind=Array.from(el.classList).find(c=>/^(kd-cq-|cq[A-Z])/.test(c))||el.tagName;
+  const id=JSON.stringify([owner,kind]),seq=(seen.get(id)||0)+1;seen.set(id,seq);
+  const rect=[r.x-b.x,r.y-b.y,r.width,r.height].map(v=>Math.round(v*100)/100);
+  const values=Object.fromEntries(styleProps.map(p=>[p,css[p].replace(/url\(.*?\)/g,'url')]));
+  nodes.push({key:JSON.stringify([owner,kind,seq]),group:id,name:owner+' · '+kind+(seq>1?' #'+seq:''),rect,values})
+ }
+ return {scope,context,nodes}
+}
+function compareStyles(before,after){
+ if(!before?.nodes?.length||!after?.nodes?.length||before.scope!==after.scope||
+    !['当前可见区域','本机原厂画布'].includes(after.scope)||!before.context||!after.context||
+    JSON.stringify(before.context)!==JSON.stringify(after.context))return {scope:'无同条件样式基准',measured:0,changes:[]};
+ // A different number of anonymous siblings makes ordinal matches unreliable.
+ const counts=new Map();
+ for(const {group} of before.nodes)counts.set(group,(counts.get(group)||0)+1);
+ for(const {group} of after.nodes)counts.set(group,(counts.get(group)||0)-1);
+ const prior=new Map(before.nodes.map(n=>[n.key,n])),changes=[];
+ let measured=0;
+ for(const n of after.nodes){
+  const old=prior.get(n.key);if(!old||counts.get(n.group))continue;
+  measured++;
+  const diff={};
+  n.rect.forEach((value,i)=>{if(Math.abs(value-old.rect[i])>0.01)diff[['x','y','width','height'][i]]=[old.rect[i],value]});
+  for(const prop of styleProps)if(old.values[prop]!==n.values[prop])diff[prop]=[old.values[prop],n.values[prop]];
+  if(Object.keys(diff).length)changes.push({name:n.name,key:n.key,diff})
+ }
+ // Show direct visual changes before movements of neighbouring elements.
+ const rank=({name,diff})=>Number(name.startsWith('画布 · '))+2*Number(Object.keys(diff).every(p=>p==='x'||p==='y'));
+ changes.sort((a,b)=>rank(a)-rank(b));
+ return {scope:after.scope,measured,unmatched:before.nodes.length+after.nodes.length-2*measured,changes}
+}
+let styleReference;
+function stylePanel(box,update=details){
+ const current=measureStyles(),summary=compareStyles(styleReference,current);
+ const canRecord=!!current.nodes.length&&current.scope!=='仅局部可见';
+ const info=summary.measured?'同条件测量 '+summary.measured+' 个元素，'+summary.changes.length+' 个样式变化。'+(summary.unmatched?'未配对元素 '+summary.unmatched+' 个。':''):
+  current.scope+(styleReference?' · '+(summary.unmatched?'没有可配对元素':summary.scope):'')+'。';
+ box.append(make('p','secondary',info));
+ const record=button(styleReference?'更新样式基准':'记录样式基准',()=>{styleReference=measureStyles();update()});
+ record.disabled=!canRecord;box.append(record);
+ if(styleReference)box.append(button('清除基准',()=>{styleReference=null;update()}));
+ for(const row of summary.changes){
+  const item=make('details');item.append(make('summary','',row.name));
+  for(const [prop,[a,b]] of Object.entries(row.diff))item.append(make('p','secondary',prop+'　'+a+' → '+b));
+  box.append(item)
+ }
+}
 function detailIssues(box){
  const all=ctx.issues;
- box.append(make('h2','',all.length?'需核对 '+all.length+' 项':'本次未发现已知异常'),make('p','sub','按当前页面布局和状态检查。切换页签后会重新测量可见区域。'));
+ box.append(make('h2','','样式对照'),make('p','sub','同一页面、布局、状态和画布尺寸下比较原包与改包。变化值按基准、当前顺序显示。'));
+ stylePanel(box);
  for(const x of all){
   const b=button('',()=>{if(x.uid!==undefined)pick(x.uid,true)},'issue');
   b.append(make('strong','',x.subject),make('span','',x.desc));
   if(x.uid===undefined)b.disabled=true;box.append(b)
  }
- box.append(make('div','hintLine','未执行用户脚本、服务端插件、审核或落库。不据此判断运行验收通过。'))
+ if(all.length)box.append(make('div','hintLine','文字超宽按当前样本和画布宽度测量。'))
 }
 function details(){
  const box=$('details');box.replaceChildren();
@@ -4665,10 +4834,9 @@ function paint(reset=false){
     ctx.issues=[];
     $('scope').textContent='独立样本 · 不执行平台逻辑';
    }else{
-    ctx.issues=staticIssues({...pageNow(),inherited:pageNow().inherited&&!layout.imported},layout);
+    ctx.issues=[];
     content=pageContent();
-    ctx.issues.push(...ctx.renderIssues);
-    $('scope').textContent=(ctx.original?'原稿 · ':ctx.preview?'本地预览 · ':'')+layout.nodes.length+' 个节点 · '+(pageNow().inheritanceNote&&!layout.imported?'缺少直接父包，仅显示差量':layout.mobile?'移动布局近似':layout.imported?'已合并'+layout.basis:layout.standard?(ctx.preview&&!templates[layout.template].runtime?'预览近似':'模板布局'):'本机组件')+' · 模拟数据';
+    $('scope').textContent=(ctx.original?'原稿 · ':ctx.preview?'本地预览 · ':'')+layout.nodes.length+' 个节点 · '+(pageNow().inheritanceNote&&!layout.imported?'仅显示局部布局':layout.mobile?'移动布局近似':layout.imported?'已合并'+layout.basis:layout.standard?(ctx.preview&&!templates[layout.template].runtime?'预览近似':'模板布局'):'本机组件')+' · 模拟数据';
    }
    const generation=++ctx.mount;
    D.render(h('div',{key:generation},content),$('screen'));
@@ -4680,18 +4848,18 @@ function paint(reset=false){
    $('viewport').scrollTo(reset?0:x,reset?0:y);
    const update=()=>{
     if(generation!==ctx.mount)return;
-    if(!lib)ctx.issues=ctx.issues.filter(x=>!['标题截断','行值截断','表头与行不齐'].includes(x.subject)).concat(survey());
+    if(!lib)ctx.issues=styleScope()==='当前可见区域'?survey():[];
     const c=ctx.issues.length;
-    $('problems').textContent=lib?'查看说明':c?'需核对 '+c+' 项':'未发现已知异常';
-    $('issueTab').textContent=c?'检查结果 ('+c+')':'检查结果';
+    $('problems').textContent=lib?'查看说明':c?'样式观测 '+c+' 项':'样式对照';
+    $('issueTab').textContent=c?'样式观测 ('+c+')':'样式对照';
     const pos=$('details').scrollTop;buildTree();details();$('details').scrollTop=reset?0:pos;
    };
    update();
    requestAnimationFrame(()=>{if(!$('details').contains(document.activeElement)&&!ctx.original)update()});
  }catch(e){
-   $('screen').replaceChildren(make('div','placeholder','此布局未完整呈现。检查 XML 结构或控件依赖。'));
-   toast('渲染失败，不能作为通过依据。'+String(e.message||e).slice(0,120));
-   ctx.issues=[{subject:'渲染失败',desc:'当前布局不可用于验收。'}];buildTree();details();
+   $('screen').replaceChildren(make('div','placeholder','当前布局未呈现，暂无样式测量。'));
+   toast('本地画布未加载。'+String(e.message||e).slice(0,120));
+   ctx.issues=[];$('problems').textContent='未测量';$('issueTab').textContent='样式对照';buildTree();details();
  }
 }
 function reset(){

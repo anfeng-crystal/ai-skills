@@ -112,7 +112,9 @@ python scripts/kingdee-platform.py --env prod metadata export 页面编码 --out
 
 ### 浏览器兜底
 
-对 `export`、`session` 或 `import`，保留原环境和目标对象，显式追加 `--transport browser`。
+普通元数据传输默认走纯 CLI。已获准复用登录会话时，给 `export`、`session` 或 `import` 显式追加 `--transport browser --task-space 1`，用本次任务正在控制的实际空间编号替换 1。传输结束只关本次临时页。修改 XML 和导入前样式对照均在本地进行。
+
+`kingdee-menu.py` 的浏览器动作也支持 `--task-space`。预填和打开菜单会保留目标页，完成验收后由本次任务统一收尾。省略空间参数时沿用原调用方式。
 
 ```sh
 python scripts/kingdee-platform.py --env dev metadata export 页面编码 --output 开发原包.zip --transport browser

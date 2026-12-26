@@ -52,6 +52,9 @@ def check_schedule_program(args):
 
 
 def metadata(args):
+    space = getattr(args, "task_space", None)
+    if space is not None and (args.transport != "browser" or space <= 0):
+        raise ValueError("--task-space 仅用于 --transport browser，编号须为正整数")
     if args.mode == "export":
         return export_metadata(args)
     package = args.zip.resolve()
@@ -81,10 +84,10 @@ def metadata(args):
         events = invoke_cli(args.mode, args.timeout, context=context, path=package, sha256_digest=digest,
                             expected_files=len(pages), emit=emit)
     elif args.mode == "session":
-        events = invoke("metadata-session", args.timeout, context=context)
+        events = invoke("metadata-session", args.timeout, context=context, taskSpaceId=space)
     else:
         events = invoke("metadata-import", args.timeout, context=context, path=str(package), sha256=digest,
-                        expectedFiles=len(pages))
+                        expectedFiles=len(pages), taskSpaceId=space)
     if args.mode == "session":
         return 0
     # A previous import may already match this ZIP. Readback alone cannot prove this attempt completed.
@@ -365,6 +368,7 @@ def main():
         if mode != "inspect":
             command.add_argument("--transport", choices=("cli", "browser"), default="cli",
                                  help="默认纯 CLI，显式选择 browser 时复用浏览器登录态")
+            command.add_argument("--task-space", type=int, help="在当前代理控制的 ego-browser 任务空间另开临时页")
     bills = commands.add_parser("bill", help="使用业务单据原生模板导入并校验")
     operations = bills.add_subparsers(dest="mode", required=True)
     for mode in ("check", "session", "import", "export", "preview"):

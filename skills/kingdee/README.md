@@ -6,6 +6,8 @@
 - 局部修改优先给出变更差异、影响和验证结果。要求完整文件、候选包或正式交付时保留完整产物。权限、整批预检、恢复和业务验收按原范围执行。
 - 跨轮或压缩时保留主责、环境、对象、版本、已核步骤、证据位置、恢复状态与缺口。只补缺口和受影响项，不重复读取全文或重放已提交的操作。
 
+普通表单优先在原 ZIP 的副本中修改 XML。导入前用[本地设计器](kingdee-metadata-change/assets/designer/README.md)比较样式，导入后按需求从业务入口核验。
+
 ## 跨平台使用
 
 从对应 Skill 目录运行示例，命令行路径包含空格时加引号。可用本机受许可的资源替代内置资源，按需要指定 `KINGDEE_DESIGNER_HOME`、`KINGDEE_KDDT_HOME`、`KINGDEE_ISCB_JAR`、`KINGDEE_JAVAPARSER_JAR`、`KINGDEE_KINGSCRIPT_MANIFESTS`，SDK 索引可用 `--sdk-path`。具体目录和版本见各入口。
@@ -47,7 +49,7 @@
 
 ## 安装
 
-个人库提供 18 个入口。独立插件合并元数据分析与变更，共 17 个入口。[下载 GitHub 完整包](https://github.com/anfeng-crystal/ai-skills/releases/download/kingdee-dev-v0.6.2/kingdee-dev-0.6.2.tgz)后，在下载目录运行 `npx --offline --yes --package=./kingdee-dev-0.6.2.tgz kingdee-dev install --all --target codex`。待 [npm](https://www.npmjs.com/package/kingdee-dev) 同步该版本后，也可用 `npx --yes kingdee-dev@0.6.2 install --all --target codex`。
+个人库提供 18 个入口。独立插件合并元数据分析与变更，共 17 个入口。[下载 GitHub 完整包](https://github.com/anfeng-crystal/ai-skills/releases/download/kingdee-dev-v0.6.3/kingdee-dev-0.6.3.tgz)后，在下载目录运行 `npx --offline --yes --package=./kingdee-dev-0.6.3.tgz kingdee-dev install --all --target codex`。待 [npm](https://www.npmjs.com/package/kingdee-dev) 同步该版本后，也可用 `npx --yes kingdee-dev@0.6.3 install --all --target codex`。
 
 不要在同一宿主同时启用两份金蝶入口。两套都已安装时，按[Codex 切换说明](../../README.md#codex-中切换金蝶入口)选择来源。切换保留本地链接与插件，下一次会话核对生效项。
 
