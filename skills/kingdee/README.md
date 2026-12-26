@@ -10,7 +10,7 @@
 
 从对应 Skill 目录运行示例，命令行路径包含空格时加引号。可用本机受许可的资源替代内置资源，按需要指定 `KINGDEE_DESIGNER_HOME`、`KINGDEE_KDDT_HOME`、`KINGDEE_ISCB_JAR`、`KINGDEE_JAVAPARSER_JAR`、`KINGDEE_KINGSCRIPT_MANIFESTS`，SDK 索引可用 `--sdk-path`。具体目录和版本见各入口。
 
-流程图用 [ISCB 画布](kingdee-iscb-script/references/flow-canvas.md)从 DTS 生成完整预览，分开核对连线关系、标题位置和实际执行。修改页面时先核对本批实体与布局，再按授权验证真实业务入口。
+流程图用 [ISCB 画布](kingdee-iscb-script/references/flow-canvas.md)从 DTS 生成完整预览，分开核对连线关系、标题位置和实际执行。修改页面时先核对本批实体与布局，再按授权验证真实业务入口。编号需核对保存后的实际值。跨端同步需追到原实例终态、核对两端数据，删除前另查源端状态和目标归属。
 
 ## 云端知识参考
 
@@ -47,7 +47,9 @@
 
 ## 安装
 
-个人库提供 18 个入口。改用独立插件时，通过 `npx --yes kingdee-dev@0.6.1 install --all --target codex` 安装到 Codex，或使用 [GitHub 完整包](https://github.com/anfeng-crystal/ai-skills/releases/download/kingdee-dev-v0.6.1/kingdee-dev-0.6.1.tgz)，即可获得对应的 17 个入口，元数据分析与变更合为一个入口。不要在同一宿主同时启用两份金蝶入口。两套都已安装时，按[Codex 切换说明](../../README.md#codex-中切换金蝶入口)选择来源。切换保留本地链接与插件，下一次会话核对生效项。
+个人库提供 18 个入口。独立插件合并元数据分析与变更，共 17 个入口。[下载 GitHub 完整包](https://github.com/anfeng-crystal/ai-skills/releases/download/kingdee-dev-v0.6.2/kingdee-dev-0.6.2.tgz)后，在下载目录运行 `npx --offline --yes --package=./kingdee-dev-0.6.2.tgz kingdee-dev install --all --target codex`。待 [npm](https://www.npmjs.com/package/kingdee-dev) 同步该版本后，也可用 `npx --yes kingdee-dev@0.6.2 install --all --target codex`。
+
+不要在同一宿主同时启用两份金蝶入口。两套都已安装时，按[Codex 切换说明](../../README.md#codex-中切换金蝶入口)选择来源。切换保留本地链接与插件，下一次会话核对生效项。
 
 使用仓库的 [Skill 分发器](../meta/skill-installer/SKILL.md)查看目标和预览变更。按需安装，并确认链接解析到上表的入口。
 
