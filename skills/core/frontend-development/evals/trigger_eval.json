@@ -1,4 +1,6 @@
 [
+  {"query":"在现有 React 工程按 DESIGN.md 开发筛选页，统一控件主题并实测窄屏。","should_trigger":true},
+  {"query":"给协作工作台选一套前端设计体系，把版心、字级和间距写进 DESIGN.md，不写代码。","should_trigger":false},
   {"query":"把确定的预约页设计稿接入现有 Web 工程，复用项目主题。","should_trigger":true},
   {"query":"修复网页版快速切换后旧请求把新场次覆盖的问题。","should_trigger":true},
   {"query":"只审查 Web 组件中请求竞态和路由离开时的清理，不要改代码。","should_trigger":true},

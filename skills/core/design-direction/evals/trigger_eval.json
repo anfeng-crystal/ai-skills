@@ -1,4 +1,6 @@
 [
+  {"query":"给协作工作台选一套前端设计体系，把版心、字级和间距写进 DESIGN.md，不写代码。","should_trigger":true},
+  {"query":"在现有 React 工程按 DESIGN.md 开发筛选页，统一控件主题并实测窄屏。","should_trigger":false},
   {"query":"只给文字建议，分析现有采购工作台是否突出待办和主要操作。","should_trigger":true},
   {"query":"给摄影展首页选两种不同的构图方向，先用参考说明取舍。","should_trigger":true},
   {"query":"做两版可调的交互设计稿，桌面和手机共享同一版的试调值。","should_trigger":true},

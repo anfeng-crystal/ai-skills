@@ -8,9 +8,9 @@ This repo is the shared skill source for supported agents on Windows, macOS and 
 
 | 界面任务 | 从哪里开始 |
 | --- | --- |
-| 确定设计方向、信息层级或评审设计 | [design-direction](skills/core/design-direction/SKILL.md) |
+| 选设计体系、制定 DESIGN.md、比较方案或评审设计 | [design-direction](skills/core/design-direction/SKILL.md) · [六套规范摘编](skills/core/design-direction/references/design-systems.md) · [组件搭配与实例](skills/core/design-direction/references/component-composition.md) |
 | 按已定设计实现视觉并核对还原 | [visual-implementation](skills/core/visual-implementation/SKILL.md) |
-| 实现和验证实际页面、组件与交互 | [frontend-development](skills/core/frontend-development/SKILL.md) |
+| 按项目主题实现页面，核对组件和跨尺寸交互 | [frontend-development](skills/core/frontend-development/SKILL.md) · [项目规范与渲染检查](skills/core/frontend-development/references/design-input.md) |
 
 | 苍穹开发任务 | 从哪里开始 |
 | --- | --- |
