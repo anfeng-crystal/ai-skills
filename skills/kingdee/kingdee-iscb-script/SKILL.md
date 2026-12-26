@@ -1,6 +1,6 @@
 ---
 name: kingdee-iscb-script
-description: "编写、解释或校验集成云 ISCB 脚本、值转换、映射及嵌入 SQL，解析服务流程 DTS/ZIP 并制作评审副本。日志、审批和 KingScript 除外。"
+description: "排查集成云同步、触发条件、分支和映射，编写或校验 ISCB 脚本、值转换及嵌入 SQL，解析服务流程 DTS/ZIP，绘制或核对画布、转移线和评审副本。在线传输、启用和查实例用 kingdee-platform。"
 license: MIT
 metadata:
   author: "anfeng"
@@ -13,9 +13,23 @@ metadata:
 
 ## 按脚本位置选择路由与模式
 
-沿用已有变量、对象结构和上下游标识。仅解释或预览时不编译、运行或落盘。生成或修复时给一种最小写法，按位置和任务要求校验，说明验证层级、发现和缺口。运行日志与 Trace 用 `kingdee-observability`，服务端脚本插件用 `kingdee-kingscript`，外部调用用 `kingdee-openapi-client`。
+查同步先按业务键和方向定位实际触发事件、分支、映射与回写。复用原实例，只补缺失节点。查实例及获准执行用 `kingdee-platform`，逐笔核值用 `kingdee-sql-and-data`。连接成功不能证明事件已完成。
+
+沿用已有变量、对象结构和上下游标识。仅解释时不运行或写入。生成或修复时给一种最小写法，按位置和任务要求校验，说明验证层级、发现和缺口。运行日志与 Trace 用 `kingdee-observability`，服务端脚本插件用 `kingdee-kingscript`，外部调用用 `kingdee-openapi-client`。
+
+## 流程画布
+
+有原包且要求绘图或重排预览时，先用本 Skill 的现成命令生成完整离线图。命令路径相对本文件所在目录，输入、输出可传绝对路径。优先复用结果，按要求修正具体差异。
+
+```sh
+python3 scripts/analyze_service_flow.py "原包.dts" --flow "流程编码" --format html --output "预览.html"
+```
+
+按[画布核对](references/flow-canvas.md)逐条比对真实 `links`、去向与线上标题。并行或连续取数不能擅自改成互斥。节点名含“结束”不代表流程终点。按[预览核验](references/flow-canvas.md#预览核验)用现有浏览器查看文字、走线、汇合和跳转。受限进程只做本地结构核对，交宿主打开成品。只要预览就交预览。仅调布局时用 `scripts/check_flow_layout.py` 核实非布局字段未变，按环境分别核实修改前后的草稿、发布版本和启用状态。导入、发布、启用和执行分别按授权处理。
 
 ## 脚本与映射
+
+涉及同步或联调时，按[事件与回写](references/outbound-field-contract.md#事件与回写)核对受影响整单、反向允许字段、回触与恢复条件。
 
 在本 Skill 目录运行。脚本或表达式由标准输入传入，或将 `--stdin` 换成文件路径。退出码 0 也可能含警告，核对发现和编译状态。
 
@@ -38,10 +52,10 @@ metadata:
 
 用 `python3 scripts/analyze_service_flow.py <flow.dts-or-zip> --flow <exact-number> --format json` 只读解析，按真实 links 还原拓扑。同号多条、定义损坏或断链时保留诊断，不猜目标。分页、摘要、脱敏与改包查[流程合同](references/service-flow-runtime.md)，优化及评审副本再查[版本经验](references/service-flow-experience.md)。
 
-自动改包只接收每行一个对象的纯 DTS。按节点对象 ID 定位作用域和脚本，保留版本原类型。依次 snapshot、inspect、generate 核对原件、脚本和替换件哈希，漂移即停。只生成独立评审副本，不覆盖原包。结构通过不能证明已导入、发布或执行。
+自动改包只接收每行一个对象的纯 DTS。按节点对象 ID 定位作用域和脚本，保留版本原类型。用 `snapshot` 固定原件。用 `inspect` 对照清单的对象路径、节点 ID、版本和原件、脚本、替换件摘要，一致才可 `generate`，漂移即停并重新核验。只生成独立评审副本，不覆盖原包。结构通过不能证明已导入、发布或执行。
 
 ## 保存与执行门禁
 
 - 修改普通脚本保留无关改动。仅在要求本地交付或已有写入授权和路径时保存。只给目录用 `generated-script.iscb`，新文件避开同名目标。见[保存和校验边界](references/context-routing.md)。
 - `offline` 不外调，`validate` 按上表。线上只读 `run-readonly` 核对授权、环境、资源、对象、过滤和上限。写入 `run-approved` 还要核对范围、最大影响行数、预检和恢复方案。复用完整授权，缺项标记 `contract_incomplete`，只阻塞相关动作。日志、文件和答复隐去凭据、内部地址与连接串。
-- 在线操作查[平台命令索引](../kingdee-testing/references/platform-cli.md#命令索引)，按对象选导出和回导命令。超时先回读原任务或实例，避免重复执行。维护或分发本 Skill 才读[回归与 Java 基线](references/maintenance.md)。
+- 在线操作查[平台命令索引](../kingdee-platform/references/platform-cli.md#命令索引)，按对象选导出和回导命令。超时先回读原任务或实例，避免重复执行。维护或分发本 Skill 才读[回归与 Java 基线](references/maintenance.md)。

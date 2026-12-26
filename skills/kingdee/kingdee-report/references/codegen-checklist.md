@@ -16,4 +16,8 @@
 
 - Java 表格查询覆盖 `AbstractReportListDataPlugin.query`，按类型读取 `FilterInfo`，将适用条件和必要列传到各来源。按[架构选型](architecture-patterns.md)决定聚合、关联和派生顺序。只引入实际使用的包、常量和辅助方法，异常按项目规范记录并保留原因。
 - 使用项目构建及模块测试。单测组装时可隔离远端查询，按实际投影和别名供值，断言最终行列、类型、遍历和关闭。改 Algo 运算须在项目支持的受管线程与上下文实跑，见[离线执行](../../kingdee-testing/references/unit-test-generation.md#查询与数据集)。AlgoX 分别验证输入、输出、提交及结果读取。
-- [KingScript](../../kingdee-kingscript/references/official-report-support.md)复用报表字段和数据检查，按目标 `.d.ts` 与脚本验证入口执行。取数、过滤和性能改动按[交付要求](../SKILL.md)核验。
+- [KingScript](../../kingdee-kingscript/references/official-report-support.md)复用报表字段和数据检查，按目标 `.d.ts` 与脚本验证入口执行。
+
+## 导出与接口对账
+
+对齐环境、版本、组织、权限、期间、过滤、排序和分页。对照调用约定区分未传筛选、传空、有效零值和筛选后无行，涉及导出时检查原列表未被改写。按验收范围核对明细、列类型、行序、合计与顶部统计，区分空值、零和格式化值。要求导出一致时，同条件实际导出并用同一业务键确认目标样本在列表和文件中均命中。两边都为空只能验证空结果。按最新表头逐行逐列对照审核件或独立来源，核明单位与换算。

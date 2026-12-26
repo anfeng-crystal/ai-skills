@@ -1,7 +1,8 @@
 // Exercise the actual two launch blocks with controlled browser lifecycle and a protected landing tab.
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {fileURLToPath} from 'node:url';
+import {fileURLToPath, pathToFileURL} from 'node:url';
+import {spawnSync} from 'node:child_process';
 import {join} from 'node:path';
 import {test} from 'node:test';
 const base=fileURLToPath(new URL('../scripts/',import.meta.url));
@@ -65,4 +66,14 @@ test('isolated browser keeps original path',async()=>{
  const isolated={page,close:async()=>calls.push('isolated-close')};
  assert.equal(await runNative(create,use,input,isolated,'service-flow-check',()=>{}),page);
  assert.deepEqual(calls,['isolated-close']);
+});
+
+test('the isolated browser refuses desktop Chrome in a restricted macOS shell', {skip:process.platform !== 'darwin'}, () => {
+  const file = join(base, 'kingdee_dev/isolated_flow_browser.mjs');
+  const run = spawnSync(process.execPath, ['--input-type=module', '-e',
+    "const {openFlowBrowser} = await import(process.argv[1]); await openFlowBrowser('https://example.invalid')", pathToFileURL(file).href],
+    {encoding:'utf8',env:{CODEX_SANDBOX:'seatbelt',KINGDEE_PLAYWRIGHT_CHANNEL:'chrome',KINGDEE_PLAYWRIGHT_ROOT:base}});
+  assert.equal(run.status,1);
+  assert.equal(run.stdout.trim(),'DEVCLI {"step":"isolated-browser-restricted"}');
+  assert.match(run.stderr,/Chrome/);
 });

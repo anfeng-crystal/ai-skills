@@ -192,6 +192,12 @@
       "optional": true
     },
     {
+      "name": "kingdee-platform",
+      "runtime": ["python3", "browser", "node"],
+      "requiresKnowledge": false,
+      "optional": true
+    },
+    {
       "name": "kingdee-testing",
       "runtime": ["python3", "browser", "node"],
       "requiresKnowledge": false,

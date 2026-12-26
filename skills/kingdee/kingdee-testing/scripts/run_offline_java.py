@@ -62,14 +62,22 @@ def main():
             parser.error(f"Expected Java source file: {source}")
 
     with tempfile.TemporaryDirectory(prefix="cosmic-test-") as tmp:
-        result = subprocess.run(["javac", "-proc:none", "-encoding", "UTF-8", "-cp", args.classpath,
-                                 "-d", tmp, *map(str, args.sources)])
+        # Do not implicitly compile business .java files found on the new classpath.
+        # Their classes would shadow the old implementation during the baseline run.
+        result = subprocess.run(["javac", "-proc:none", "-sourcepath", tmp, "-encoding", "UTF-8",
+                                 "-cp", args.classpath, "-d", tmp, *map(str, args.sources)])
         if result.returncode:
             return result.returncode
-        jvm.extend(["-Dfile.encoding=UTF-8", "-Duser.home=" + tmp, "-Djava.io.tmpdir=" + tmp, "-cp"])
+
+        def command(label, classpath):
+            # A fixture created by the failing baseline must not let the new run pass.
+            home = tempfile.mkdtemp(prefix=label + "-", dir=tmp)
+            return [*jvm, "-Dfile.encoding=UTF-8", f"-Duser.home={home}", f"-Djava.io.tmpdir={home}",
+                    "-cp", tmp + os.pathsep + classpath, args.main]
+
         try:
             if args.before_classpath:
-                before = subprocess.run([*jvm, tmp + os.pathsep + args.before_classpath, args.main],
+                before = subprocess.run(command("before", args.before_classpath),
                                         timeout=args.timeout, stderr=subprocess.PIPE, encoding="utf-8", errors="replace")
                 expected = 'Exception in thread "main" java.lang.AssertionError: ' + args.expect_assertion
                 if before.returncode != 1 or expected not in before.stderr.splitlines():
@@ -77,7 +85,7 @@ def main():
                     print("Previous version did not fail with the expected assertion", file=sys.stderr)
                     return 1
                 print("Previous version failed as expected:", args.expect_assertion, flush=True)
-            return subprocess.run([*jvm, tmp + os.pathsep + args.classpath, args.main], timeout=args.timeout).returncode
+            return subprocess.run(command("after", args.classpath), timeout=args.timeout).returncode
         except subprocess.TimeoutExpired as exc:
             if exc.stderr:
                 sys.stderr.buffer.write(exc.stderr)

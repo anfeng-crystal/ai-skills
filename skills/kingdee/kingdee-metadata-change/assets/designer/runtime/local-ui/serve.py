@@ -4,12 +4,13 @@ from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from pathlib import Path
 from urllib.parse import urlsplit, unquote
 from secrets import token_urlsafe, compare_digest
-import argparse, json, mimetypes, os, selectors, subprocess, sys, threading, time, webbrowser
+import argparse, json, mimetypes, os, shutil, subprocess, tempfile, threading, webbrowser
 
 HERE=Path(__file__).resolve().parent
 D=HERE.parent
 SITE=D.parent if D.name=='runtime' else D.parents[1]/'designer'
-PUBLIC=Path.home()/'utils/cosmic_zhgd/static-file-service/public'
+COSMIC=Path(os.environ.get('KINGDEE_DESIGNER_HOME') or os.environ.get('COSMIC_HOME') or Path.home()/'utils/cosmic_zhgd').expanduser().resolve()
+PUBLIC=COSMIC/'static-file-service/public'
 KEY=token_urlsafe(28)
 EXTRA={'js','css','theme','thirdjs','img','designer-base','form-designer','kd-libs','rule-designer','entity-designer'}
 WIDGETS={'native-designer6','native-rule-designer6'}
@@ -19,10 +20,43 @@ class Native:
   self.folder=D/folder
   self.worker=None
   self.lock=threading.Lock()
+  self.classes=None
+ def start(self):
+  # Build outside the plugin. Host-managed installs may be read-only.
+  lib=COSMIC/'mservice-cosmic/lib'
+  jdk=os.environ.get('JAVA_HOME')
+  suffix='.exe' if os.name=='nt' else ''
+  def tool(name):
+   if jdk:return str(Path(jdk)/'bin'/(name+suffix))
+   found=shutil.which(name)
+   if found and Path(found).parent.name=='shims' and shutil.which('mise'):
+    result=subprocess.run(['mise','which',name],capture_output=True,text=True,timeout=10)
+    if not result.returncode and Path(result.stdout.strip()).is_file():return result.stdout.strip()
+   return found or name
+  main='NativePreview' if self is PREVIEW else 'NativeRules'
+  self.classes=tempfile.TemporaryDirectory(prefix='cosmic-designer-')
+  cp=os.pathsep.join([self.classes.name,*(str(lib/p/'*') for p in ('bos','lib','trd'))])
+  sources=sorted(p.name for p in self.folder.glob('*.java'))
+  subprocess.run([tool('javac'),'-proc:none','-encoding','UTF-8','-cp',cp,'-d',self.classes.name,*sources],
+                 cwd=self.folder,check=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=45)
+  # Give the worker only the runtime paths, not the parent's credentials.
+  env={k:os.environ[k] for k in ('SystemRoot','WINDIR','TEMP','TMP','LANG') if k in os.environ}
+  cmd=[tool('java'),'-cp',cp,'-Xms32m','-Xmx256m','-Dfile.encoding=UTF-8','-Djava.awt.headless=true',
+       '-Dorg.slf4j.simpleLogger.defaultLogLevel=error','-DappName=offline','-DclusterName=offline',
+       '-Dlogfactory.className=LocalLog','-Dsdk.lib='+str(lib),'-Djava.security.manager',
+       '-Djava.security.policy=='+(self.folder/'local.policy').as_uri(),main]
+  return subprocess.Popen(cmd,cwd=self.classes.name,env=env,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL)
  def close(self):
+  try:self.stop_worker()
+  finally:
+   if self.classes:
+    self.classes.cleanup()
+    self.classes=None
+ def stop_worker(self):
   w,self.worker=self.worker,None
   if w is None:return
-  if w.stdin:w.stdin.close()
+  try:w.stdin.close()
+  except BrokenPipeError:pass
   try:w.wait(timeout=1.5)
   except subprocess.TimeoutExpired:
    w.terminate()
@@ -34,26 +68,22 @@ class Native:
    try:
     if not self.worker or self.worker.poll() is not None:
      self.close()
-     self.worker=subprocess.Popen(['/bin/sh','run.sh'],cwd=self.folder,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,bufsize=0)
+     self.worker=self.start()
     w=self.worker
     payload=json.dumps(request,separators=(',',':'),ensure_ascii=False,allow_nan=False).encode()+b'\n'
     if len(payload)>524288:raise ValueError()
-    with selectors.DefaultSelector() as sel:
-     os.set_blocking(w.stdin.fileno(),False)
-     sel.register(w.stdin,selectors.EVENT_WRITE)
-     end=time.monotonic()+25
-     while payload:
-      if not sel.select(max(0,end-time.monotonic())):raise TimeoutError()
-      size=os.write(w.stdin.fileno(),payload)
-      payload=payload[size:]
-     sel.unregister(w.stdin)
-     sel.register(w.stdout,selectors.EVENT_READ)
-     result=bytearray()
-     while b'\n' not in result:
-      if not sel.select(max(0,end-time.monotonic())):raise TimeoutError()
-      block=os.read(w.stdout.fileno(),32768)
-      if not block or len(result)+len(block)>2097152:raise ValueError()
-      result+=block
+    # Windows selectors do not support anonymous pipes. Killing a stalled child
+    # releases both a blocked writer and a blocked reader on all three platforms.
+    watchdog=threading.Timer(25,w.kill)
+    watchdog.start()
+    try:
+     w.stdin.write(payload)
+     w.stdin.flush()
+     result=w.stdout.readline(2097153)
+     if len(result)>2097152 or not result.endswith(b'\n'):raise ValueError()
+    finally:
+     watchdog.cancel()
+     watchdog.join()
     answer=json.loads(result)
     if not isinstance(answer,dict):raise ValueError()
     return answer
@@ -150,7 +180,7 @@ class Handler(BaseHTTPRequestHandler):
    return self.send(200,html.encode(),'text/html; charset=utf-8')
   if path=='/native.html':return self.send(200,(HERE/'native.html').read_bytes(),'text/html; charset=utf-8')
   if path in ('/','/index.html'):
-   html=(SITE/'index.html').read_text().replace(PUBLIC.parent.as_uri()+'/', 'http://'+self.server.address+'/')
+   html=(SITE/'index.html').read_text(encoding='utf-8')
    html=html.replace("connect-src 'none'","connect-src 'self'").replace("object-src 'none'", "object-src 'none'; frame-src 'self'").replace(' file:',' '+"'self'")
    html=html.replace('<!--host-->','<meta name="local-runtime" content="'+KEY+'">')
    return self.send(200,html.encode(),'text/html; charset=utf-8')
@@ -172,15 +202,20 @@ class Handler(BaseHTTPRequestHandler):
 def main():
  p=argparse.ArgumentParser();p.add_argument('--no-open',action='store_true');args=p.parse_args()
  os.umask(0o077)
- if not (PUBLIC/'kd-libs/kdLibsRemoteEntry.js').is_file():raise SystemExit('找不到本机苍穹安装。')
+ if not (PUBLIC/'kd-libs/kdLibsRemoteEntry.js').is_file():raise SystemExit('找不到苍穹静态资源。请将 KINGDEE_DESIGNER_HOME 指向包含 static-file-service 和 mservice-cosmic 的安装根目录。')
  with LocalServer(('127.0.0.1',0),Handler) as server:
   server.address='%s:%d'%server.server_address
   link='http://'+server.address+'/'
   print(link,flush=True)
   if not args.no_open:
    print('本机苍穹设计器已启动。关闭此窗口或按 Control+C 结束服务。',flush=True)
-   if sys.platform=='darwin':subprocess.run(['/usr/bin/open','-a','Google Chrome',link],check=True)
-   else:webbrowser.open(link)
+   # A sandbox may allow the server but deny application registration.
+   # Keep the printed local URL usable even if the desktop opener fails.
+   opened=False
+   if os.environ.get('CODEX_SANDBOX')!='seatbelt':
+    try:opened=webbrowser.open(link)
+    except (OSError,webbrowser.Error):pass
+   if not opened:print('请使用已有浏览器打开上面的本机地址。',flush=True)
   try:server.serve_forever()
   except KeyboardInterrupt:pass
   finally:

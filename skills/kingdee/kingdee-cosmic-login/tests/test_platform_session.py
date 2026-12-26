@@ -22,6 +22,21 @@ class Response:
 
 
 class PlatformSessionTest(unittest.TestCase):
+    def test_optional_dependency_diagnostics_distinguish_missing_files(self):
+        import os
+        from unittest.mock import patch
+        import platform_session as session
+
+        with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, {
+            "KINGDEE_OBSERVABILITY_SKILL": temp, "KINGDEE_CAPTCHA_PYTHON": str(Path(temp) / "absent"),
+        }), patch.object(session.subprocess, "run", side_effect=AssertionError("unexpected process")):
+            with self.assertRaisesRegex(ValueError, "KINGDEE_OBSERVABILITY_SKILL"):
+                session.captcha_candidate(b"", Path(temp))
+            (Path(temp) / "scripts").mkdir()
+            (Path(temp) / "scripts/monitor-captcha-ocr.py").touch()
+            with self.assertRaisesRegex(ValueError, "KINGDEE_CAPTCHA_PYTHON"):
+                session.captcha_candidate(b"", Path(temp))
+
     def test_cli_and_dts_use_same_key_only_for_same_deployment_context(self):
         self.assertEqual(session_target("https://example.test/ierp/"), session_target("https://example.test"))
         self.assertEqual(platform_base("https://example.test/alternate"), "https://example.test/alternate")

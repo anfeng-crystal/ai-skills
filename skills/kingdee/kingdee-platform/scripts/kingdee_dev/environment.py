@@ -59,7 +59,7 @@ def check_operation(args):
         return
     if args.command == "metadata" and args.mode in {"inspect", "export", "session", "import"}:
         return
-    if args.command == "integration-object" and args.mode == "show-entity":
+    if args.command == "integration-object" and args.mode in {"show-entity", "show-table"}:
         return
     if args.command == "template":
         if args.mode == "show" or (args.mode == "list" and (args.code or args.form)):
@@ -72,7 +72,9 @@ def check_operation(args):
         return
     if args.command == "logs" and args.scope and args.approval_ref:
         return
-    if args.command == "service-flow" and args.mode in {"show", "resources", "export", "run", "release", "wait", "instances"}:
+    if args.command == "service-flow" and args.mode in {
+        "show", "resources", "export", "import-dts", "import-results", "run", "release", "wait", "instances"
+    }:
         return
     if args.command == "mservice-api" and args.mode == "export":
         return

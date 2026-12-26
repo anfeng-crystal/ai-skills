@@ -43,7 +43,7 @@ async function openAuthenticatedBrowserPage(page, target, timeout) {
     }
     const fs = await import("node:fs/promises");
     const info = await fs.lstat(cache.path);
-    if (!info.isFile() || info.mode & 0o077 || info.size > 65536) throw new Error("CLI 会话文件不符合复用条件");
+    if (!info.isFile() || (process.platform !== "win32" && (info.mode & 0o077)) || info.size > 65536) throw new Error("CLI 会话文件不符合复用条件");
     const entry = JSON.parse(await fs.readFile(cache.path, "utf8"));
     if (entry?.version !== 1 || entry.scope !== cache.scope || !cache.scope ||
         entry.user_id !== cache.userId || !Array.isArray(entry.cookies)) {

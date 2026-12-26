@@ -1,0 +1,138 @@
+# 苍穹平台命令索引
+
+## 运行与取证
+
+脚本在本 Skill 的 `scripts/`，从业务工程运行，入口参数 `--env dev` 或 `--env prod` 放在子命令前。老项目中的 `kingdee-dev.py`、`kingdee-dev-menu.py` 保留为兼容入口。站点、数据中心和库路由读取工程内的 `ok-cosmic.<环境>.json` 和 `config/kingdee-cli.<环境>.json`。首次登录需要的凭据读取工程私有 `.env` 或进程环境；已有会话可直接复用。
+
+两端均可使用 `api-app`、`api-catalog verify`，也可核对 OpenAPI 登记、单据编码、指定模板、集成对象、数据集成方案、菜单和页面元数据。生产支持菜单 `--open`、`metadata inspect/export/session/import`、`data-integration show/export`、`mservice-api export`、`service-flow show/resources/export/import-dts/import-results/run/release/wait/instances`，以及带范围的资源和日志查询。生产模板列表须按编码或表单筛选。应用创建、授权、导入、运行与发布分别需要目标授权。其他命令以实际支持范围为准。
+
+1. `kingdee-platform.py` 操作资源，`kingdee-menu.py` 定位菜单。原生表单命令由 CLI 复用目标数据中心的登录会话，调用方直接读取命令结果。
+2. 先按要完成的开发操作或验收点选择命令，从同环境回读唯一业务编码、表单、菜单或实例。普通应用用菜单脚本的位置参数 `表单标识`；有歧义时补充 `--app`、`--parent`、`--name`。集成、调度用下表的菜单命令。在线执行前核对任务许可、数据源指向、目标对象和原状态。
+3. 解析 stdout 的 JSON 和进程退出码。按编码、内码、发布版本、任务号或实例回读终态。指定预期时要检查断言字段；纯查询成功仍需比对业务预期。原生步骤的 `step` 和 `traceIds` 可用于关联查询。
+4. 状态未明时按[写入与超时恢复](#写入与超时恢复)续办。`logs query` 按 TraceId、带时区的时间段及行数查 Monitor。需按类名筛选或直连服务器时，按[日志来源](../../kingdee-observability/SKILL.md)选择入口，证据脱敏。
+
+`junit` 和 `schedule-detect` 会执行作业，菜单 `--preview` 会填表，`--parse-only` 会上传并建立解析任务。`test-fixture` 只覆盖内置示例。复用已有授权，越出范围才停。
+
+## 写入与超时恢复
+
+按实际数据源区分读、写、发布和清理授权，本机连接生产仍按生产范围。执行前核对环境、对象、输入、数量上限、预期、原值与恢复方式。记录本次生成的编码、版本、任务号或 TraceId。
+
+| 查到的状态 | 接续动作 |
+| --- | --- |
+| 超时、断连、执行中或结果不明 | 在原环境按对象和请求标识回读原任务及实际状态。只有任务查询权限时，交代下一步要核的版本、对象和判断依据。不要另发写入 |
+| 完成且符合目标 | 复用回执和回读，继续未完成的步骤。发布、页面与业务结果分别验收 |
+| 完成版本冲突、部分生效或疑似并发覆盖 | 停写，对照原基线查实际生效版本、影响范围和恢复权限。仅凭回执不能认定已回退 |
+| 已确认未生效 | 核对失败原因、当前条件和原授权，仍在范围内才重试 |
+
+只清理本次创建且获准清理的资产。本地清理不删除在线单据。约定保留的样本按交接范围留存。
+
+## 结果判断
+
+| 动作 | 可核对的结果 |
+| --- | --- |
+| 元数据导出、回导 | ZIP 内部的应用、分组、定义、语言和校验值。导入汇总、设计态和运行态回读及再次导出。原包用来回退 |
+| 单据导入、导出与 PDF | 原生工作簿技术列、业务编码和内码，导出文件的格式与内容。PDF 核对选中的模板、页数及内容 |
+| 值转换 | `test --expect` 比对实际返回值，映射、缓存和引用管理按相关编码回读 |
+| 数据集成 | 根据启动方案和执行内码核对成功数量或分批结果，并读回目标单据及关系。定时触发核对对应作业 |
+| 服务流程 | `release` 核对新的发布版本，`run` 或 `wait` 核对实例归属与终态。需要输出值时提供 `--expect-values`，并确认 `service-flow-output-verified`。资源写入回读 `service-flow-resources` 中的顺序、类别、别名、引用内码和来源 |
+| 集成云 API 文件导入 | `--parse-only` 应到 `READY/PARSED`，覆盖导入核对任务终态和主资源状态，再回读登记并重导出比较。对已有编码按需显式传 `--replace` |
+| 清单接口验证 | `api-catalog verify` 核对 OpenAPI 登记和第三方应用的单项授权，验证清单自查及另一条独立登记，再核对原有授权和登记是否恢复 |
+| 调度试运行 | 隔离计划和作业的新运行记录，终态为 `COMPLETED`。并发产生多条新运行时须唯一关联本次 TraceId |
+
+输出路径使用已有目录下的新文件名。一般下载省略 `--output` 时只验证产物。元数据导出在 `--output` 与 `--discard` 中选择一项。
+
+## 输入文件
+
+### 数据集成方案
+
+以下示例将验收用基础资料同步为验收单据。先确认两个对象已初始化、源记录存在，且目标样本在本次授权范围内。方案使用新的编码。
+
+```json
+{
+  "name": "基础资料同步验收",
+  "source_system": "示例系统编码",
+  "target_system": "示例系统编码",
+  "source_entity": "isc_unittest_demo_base",
+  "target_entity": "isc_unittest_demo_bill",
+  "mode": "BreakOnError",
+  "mappings": [
+    {"source": "number", "target": "billno", "candidate": true},
+    {"target": "billstatus", "fixed": "A"}
+  ],
+  "filters": [
+    {"field": "number", "comparison": "=", "value": "DEVCLI-EXAMPLE-BASE"}
+  ]
+}
+```
+
+示例的 `BreakOnError` 模式已用于基础资料到单据的同步验收。目标操作参数值为字符串。定时频率数值表示每小时次数。事件参数可重复提供，使用源对象登记的事件编码。启用增量同步后核对目标单据实际更新。
+
+### 服务流程
+
+两端都可用 `service-flow show 流程编码 --isolated-browser` 在临时 Chromium 中只读核对详情。按 `--env` 选用对应环境的账号，禁止接管其他设备。登录配置与核对步骤见[操作手册](platform-cli-manual.md)。
+
+创建流程的 `--parameters` 读取有序 JSON 数组。每行提供 `name` 与平台简单类型 `type`，可加字符串 `description`、`default` 以及布尔 `input`、`output`、`array`。
+
+```json
+[
+  {"name": "fixtureText", "type": "string", "default": "测试", "input": true},
+  {"name": "fixtureDone", "type": "boolean", "output": true}
+]
+```
+
+`--properties` 是对象，每次只提供要替换的字段。现有属性为 `name`、`comment`、`proc_digest`、`priority`、`auto_save_time` 和 `classification`。分类使用已启用目录编码。运行的 `--input`、`--expressions`、`--expect-values` 分别是按变量名索引的 JSON 对象。表达式的值为原生表达式字符串。变量名和多值属性须匹配发布定义。
+
+资源文件由 `category`、`code` 和 `alias` 组成，例如
+
+```json
+[
+  {"category": "isc_data_source", "code": "示例系统编码", "alias": "currentDev"}
+]
+```
+
+`resource-add` 顺序追加。`resource-insert --before` 在唯一已有别名前插入。`resource-update --alias` 只接受一条替换配置。`resource-delete` 支持重复传入 `--alias`。别名与类别加引用内码的组合均须唯一。用 `resources` 回读结果。
+
+### API 配置
+
+| 登记命令 | 配置要点及字段依据 |
+| --- | --- |
+| `webapi create-native`、`update` | 源编码 `source`、`name`、`url`、`method`、`timeout`、字符集、开关及 `query`、`headers`、`body`、`response`、`assertions`。更新只提交要改的字段，分录按名称更新或追加 |
+| `custom-api create` | 名称、脚本、输入输出分录、引用资源、分类与发布设置 |
+| `mservice-api create` | 服务类别、云和应用定位、服务名、方法名以及有序的参数分录 |
+| `external-api create` | 已有数据源编码、外部服务标识、入参和出参、REST 或 Web 服务相关选项 |
+| `flow-api create` | `flow` 使用已发布的服务流程编码，填写名称、版本及登记设置，保存后回读流程引用、版本和摘要 |
+
+## 命令索引
+
+下表省略测试 Skill 的脚本入口。同一单元格以逗号列出可选子命令。参数拼写、必填、默认值、互斥关系和枚举以该子命令的 `--help` 为准。菜单巡检和读配置命令适合发现入口和取样。
+
+| 命令族 | 操作与子命令 |
+| --- | --- |
+| `api-app` | 按编码 `show`、不保存的 `preview`、缺失时才创建的 `ensure`，见[增强型 Token 测试应用](platform-cli-manual.md#增强型-token-测试应用) |
+| `api-catalog` | `verify` 可按需临时导入指定的 `queryOpenApi` 定义、添加单项授权并在验证后恢复。见[清单接口验证](platform-cli-manual.md#清单接口验证)。仅查询已授权登记用 [catalog-check](../../kingdee-openapi-client/references/query-and-probe.md#核对-queryopenapi-清单) |
+| `api-inspect` | 按完整路径核对 HTTP 动词、登记方法名、自定义分类与分组，见[参数与断言](platform-cli-manual.md#openapi-登记核对) |
+| `metadata` | `inspect`、`session`、`import`、`export`。`export`、`session` 和 `import` 默认纯 CLI，支持普通页面及独立 PC 布局 ZIP。纯 CLI 确实未覆盖时才用[浏览器兜底](platform-cli-manual.md#浏览器兜底)。`session` 只核对导入窗口。`import` 核对文件汇总、设计态及运行主记录，实际入口按验收要求复核。 |
+| `bill`、`template` | 单据 `check`、`import`、`export`、`preview`。`check --expect present` 或 `--expect absent` 为每个编码断言一条或零条，返回 `counts`、`passed` 与相应退出码。模板 `list`、`show`、`configure`、`download`、`copy-print`、`export-print` |
+| `integration-menu`、`platform-menu disp` | 原生菜单路径、表单标识、设计参数及页面加载 |
+| `resource`、`test-fixture` | 只读取样，或创建与回读隔离单据和附件 |
+| `conversion-check`、`workflow-check` | 核对指定字段映射、流程设计与发布定义 |
+| `schedule-program`、`schedule-detect` | 核对计划、作业和执行程序，触发原生试运行 |
+| `integration-object` | `show-table`、`show-entity`、`ensure-entity`、`sync-entity` |
+| `value-rule` | `create-script`、`create-sql`、`create-constant`、`create-composite`、`create-java`、`create-mapping`、`create-candidate`、`show`、`test`、`export`、`usages`、`cache-show`、`cache-delete`、`mapping-sync`、`mapping-add`、`mapping-auto` |
+| `data-integration` | `wizard-check`、`create`、`wizard-create`、`show`、`export`、`import-dts`、`import-results`。启动方案用 `trigger-create-manual`、`trigger-create-auto`、`trigger-create-event`、`trigger-show`、`trigger-enable`、`trigger-disable`、`trigger-run`、`trigger-wait`、`trigger-executions`、`trigger-export`。结果用 `trigger-batches`、`execution-attachments`、`execution-relations`、`execution-oid-mapping` |
+| `service-flow` | `create`、`show`、`link-start-end`、`update`、`copy`、`release`、`enable`、`disable`、`run`、`wait`、`instances`、`export`、`resources`、`resource-add`、`resource-insert`、`resource-update`、`resource-delete`、`import-dts`、`import-results` |
+| `integration-tool convert-code` | Curl 与集成云脚本互转，按需输出文件或准备原生测试页 |
+| `webapi` | `create-native`、`update`、`show`、`enable`、`disable`、`copy`、`classify`、`category-create`、`category-show`、`export`、`export-zip`、`import-curl`、`import-swagger`、`import-dts`、`import-results`、`history`、`history-compare`、`history-restore` |
+| `custom-api` | `create`、`show`、`enable`、`disable`、`export`、`document` |
+| `mservice-api`、`external-api`、`flow-api` | 共同有 `create`、`show`、`enable`、`disable`、`document`、`export`、`export-zip`、`import-dts`、`import-results`、`history`、`history-compare`。微服务和外部系统另有 `history-restore`，外部系统另有 `copy`、`classify` |
+| `logs` | `query`、`watch` 通过 Monitor 查询或监听指定 TraceId |
+
+### 数据集成方案传输
+
+导出单个方案用 `data-integration export <方案编码> --output <文件.dts>`。
+
+DEV 元数据新增映射字段后，用 `integration-object sync-entity <实体编码> --system <连接编码> --expect-property <新增属性>` 刷新已存在的集成对象，回读目标属性后再导入方案。导入用 `data-integration import-dts <方案编码> <文件.dts>`。覆盖已有方案须加 `--replace`，编码和内码均需匹配。用 `--parse-only` 预览平台识别的主资源和引用，超时用 `data-integration import-results <方案编码> --task <批号>` 查原任务。方案导入和启动方案执行分别验证。
+
+### DEV 和生产服务流程 DTS 导入
+
+`service-flow import-dts <流程编码> <原生包.dts>` 只允许一个同编码的主流程。覆盖须带 `--replace`，且编码和内码必须相同。通过所选环境的服务流程列表打开原生导入向导（页面入口为“导出流程”右侧下拉中的“导入流程”），先核对解析批号、主资源和引用清单，再提交。关联引用沿用平台处理规则。DTS 导入、导出使用当前环境的独立 CLI 认证，优先验证并复用已有 CLI 会话。若在线原包与配置数据库的设计态不同，导出须用 `--expect-dts` 提供已经核实的同环境 DTS 基线，逐项比对主资源和引用。用 `--parse-only` 只解析，或用 `service-flow import-results <流程编码> --task <批号>` 查任务结果。导入成功后回读设计态节点、连线、变量及资源别名。导入和发布分别执行。

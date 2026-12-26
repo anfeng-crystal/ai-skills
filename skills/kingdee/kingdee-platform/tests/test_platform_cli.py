@@ -92,12 +92,13 @@ class PlatformCliTests(unittest.TestCase):
 
     def test_production_gate_allows_supported_flow_actions(self):
         import environment
-        for mode in ("show", "resources", "export", "run", "release", "wait", "instances"):
+        for mode in ("show", "resources", "export", "import-dts", "import-results", "run", "release", "wait", "instances"):
             environment.check_operation(argparse.Namespace(env="prod", command="service-flow", mode=mode))
         environment.check_operation(argparse.Namespace(env="prod", command="mservice-api", mode="export"))
         environment.check_operation(argparse.Namespace(env="prod", command="data-integration", mode="export"))
         for command, mode in (("service-flow", "create"), ("service-flow", "update"),
                               ("mservice-api", "create"), ("mservice-api", "enable"),
+                              ("webapi", "import-dts"), ("flow-api", "import-results"),
                               ("data-integration", "import-dts"), ("data-integration", "trigger-run"),
                               ("integration-object", "sync-entity")):
             with self.subTest(command=command, mode=mode), self.assertRaises(ValueError):
@@ -243,31 +244,32 @@ class PlatformCliTests(unittest.TestCase):
             self.assertEqual(run.call_count, 4)
 
     def test_metadata_import_exit_status_reflects_design_readback(self):
-        args = argparse.Namespace(mode="import", zip=Path("package.zip"), timeout=20, verify_timeout=5)
-        page = Mock(code="app_page", entity={"number": "app_page"})
+        args = argparse.Namespace(mode="import", zip=Path("package.zip"), timeout=20, verify_timeout=5, transport="cli")
+        page = Mock(code="app_page", entity={"number": "app_page"}, shared=False)
         completed = [{"step": "import-completed", "files": 1, "failed": 0}]
         for status, expected in (("needs_runtime_check", 0), ("readback_mismatch", 1), ("unknown", 1)):
             with self.subTest(status=status), \
-                 patch.object(cli, "read_package", return_value=(("app", "unit"), [page], "verified")), \
+                 patch.object(cli, "read_for_inspection", return_value=(("app", "unit"), [page], "verified")), \
                  patch.object(cli, "portal_context", return_value={"app_code": "app", "unit_name": "unit"}), \
                  patch.object(cli, "metadata_state", return_value={"form": [1]}), \
-                 patch.object(cli, "invoke", return_value=completed) as invoke, \
+                 patch.object(cli, "invoke_cli", return_value=completed) as invoke, \
+                 patch.object(cli, "invoke", side_effect=AssertionError("CLI must not launch a browser")), \
                  patch.object(cli, "verify_page", return_value={"form": "app_page", "status": status}), \
                  patch.object(cli, "emit") as emit:
                 self.assertEqual(cli.metadata(args), expected)
-                self.assertEqual(invoke.call_args.args[0], "metadata-import")
+                self.assertEqual(invoke.call_args.args[0], "import")
                 self.assertEqual(emit.call_args.args[0]["passed"], expected == 0)
                 self.assertEqual(emit.call_args.args[0]["status"], "readback_mismatch" if expected else status)
 
     def test_metadata_import_requires_this_attempts_summary_even_if_design_already_matches(self):
-        args = argparse.Namespace(mode="import", zip=Path("package.zip"), timeout=20, verify_timeout=5)
-        page = Mock(code="app_page", entity={"number": "app_page"})
+        args = argparse.Namespace(mode="import", zip=Path("package.zip"), timeout=20, verify_timeout=5, transport="browser")
+        page = Mock(code="app_page", entity={"number": "app_page"}, shared=False)
         completed = {"step": "import-completed", "files": 1, "failed": 0}
         for events in ([{"step": "metadata-session"}, {"step": "uploaded"}],
                        [completed, completed], [{**completed, "files": 2}], [{**completed, "failed": 1}],
                        [{"step": "import-completed", "files": 1}]):
             with self.subTest(events=events), \
-                 patch.object(cli, "read_package", return_value=(("app", "unit"), [page], "verified")), \
+                 patch.object(cli, "read_for_inspection", return_value=(("app", "unit"), [page], "verified")), \
                  patch.object(cli, "portal_context", return_value={"app_code": "app", "unit_name": "unit"}), \
                  patch.object(cli, "metadata_state", return_value={"form": [1]}), \
                  patch.object(cli, "invoke", return_value=events) as invoke, \
@@ -279,6 +281,28 @@ class PlatformCliTests(unittest.TestCase):
                 verify.assert_not_called()
                 self.assertEqual([call.args[0]["step"] for call in emit.call_args_list], ["package-verified"])
 
+    def test_metadata_layout_import_snapshots_external_entity_for_readback(self):
+        from packages import Page
+
+        page = Page("layout", {"id": "L"}, {"id": "E", "number": "base"}, shared=True)
+        current = {"form": [{"fid": "L"}], "entity": [{"fid": "E", "fversion": 9, "fdata": "<EntityMetadata/>"}]}
+        events = [{"step": "import-completed", "files": 1, "failed": 0}]
+        args = argparse.Namespace(mode="import", zip=Path("layout.zip"), timeout=20, verify_timeout=5, transport="cli")
+        with patch.object(cli, "read_for_inspection", return_value=(("app", "unit"), [page], "verified")), \
+             patch.object(cli, "portal_context", return_value={"app_code": "app", "unit_name": "unit"}), \
+             patch.object(cli, "metadata_state", return_value=current), patch.object(cli, "emit"), \
+             patch.object(cli, "invoke_cli", return_value=events) as invoke, \
+             patch.object(cli, "verify_metadata_pages", return_value=0) as verify:
+            self.assertEqual(cli.metadata(args), 0)
+            observed, = verify.call_args.args[0]
+            self.assertEqual(observed.entity["version"], "9")
+            self.assertEqual(observed.entity["xml"], ("EntityMetadata", (), "", ()))
+            invoke.reset_mock()
+            current["entity"][0]["fid"] = "other"
+            with self.assertRaisesRegex(ValueError, "共享实体在预检后发生变化"):
+                cli.metadata(args)
+            invoke.assert_not_called()
+
     def test_metadata_readback_rejects_incomplete_batches(self):
         good = {"status": "needs_runtime_check"}
         for results in ([], [good, {}], [good, {"status": "readback_mismatch"}]):
@@ -287,6 +311,70 @@ class PlatformCliTests(unittest.TestCase):
                 self.assertEqual(cli.verify_metadata_pages(range(len(results)), 0), 1)
                 self.assertEqual(emit.call_args.args[0], {"step": "database-verification", "passed": False,
                                                         "status": "readback_mismatch", "pages": results})
+
+    def test_metadata_export_defaults_to_cli_and_checks_exact_form_identity(self):
+        from packages import Page
+
+        location = {"app_id": "A", "unit_id": "U", "form_id": "F", "app_code": "app", "unit_name": "unit"}
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / "page.zip"
+
+            def download(_, timeout, archive):
+                archive.write_bytes(b"downloaded payload")
+
+            with patch("metadata_export.metadata_location", return_value=location), \
+                 patch("metadata_export.export_cli", side_effect=download) as cli_export, \
+                 patch("metadata_export.invoke", side_effect=AssertionError("CLI must not launch a browser")), \
+                 patch("metadata_export.read_for_inspection") as read, \
+                 patch.object(sys, "argv", [str(ENTRY), "--env", "dev", "metadata", "export",
+                                           "page", "--output", str(output)]), redirect_stdout(io.StringIO()):
+                read.return_value = (("A", "U"), [Page("page", {"id": "wrong"}, {})], "sha")
+                with self.assertRaises(SystemExit) as failed:
+                    with redirect_stderr(io.StringIO()):
+                        cli.main()
+                self.assertEqual(failed.exception.code, 1)
+                self.assertFalse(output.exists())
+                read.return_value = (("A", "U"), [Page("page", {"id": "F"}, {})], "sha")
+                self.assertEqual(cli.main(), 0)
+                self.assertEqual(output.read_bytes(), b"downloaded payload")
+                self.assertEqual(cli_export.call_count, 2)
+
+    def test_metadata_export_rejects_downloads_outside_the_platform_file_service(self):
+        from metadata_export import download_metadata_zip
+
+        client = Mock(base="https://example.test/ierp")
+        for url in ("https://other.test/ierp/tempfile/download.do", "/ierp/other.do",
+                    "https://user@example.test/ierp/tempfile/download.do"):
+            with self.subTest(url=url), self.assertRaisesRegex(ValueError, "不属于当前平台文件服务"):
+                download_metadata_zip(client, url, Path("unused.zip"), lambda: 5)
+        client.session.get.assert_not_called()
+
+    def test_production_table_lookup_does_not_use_entity_or_browser(self):
+        import integrationobjects as objects
+        import environment
+        self.addCleanup(environment.select, environment.selected)
+        row = {"id": "9", "state": "S", "properties": 1, "initialized": "1", "entity": "demo@secd"}
+        args = [str(ENTRY), "--env", "prod", "integration-object", "show-table", "demo@secd", "--system", "source"]
+        with patch.object(sys, "argv", args), patch.object(objects, "invoke") as invoke, \
+             patch.object(objects, "cursor") as cursor, patch.object(objects, "route_database", return_value="eip"), \
+             redirect_stdout(io.StringIO()):
+            query = cursor.return_value.__enter__.return_value
+            query.fetchall.return_value = [row]
+            self.assertEqual(cli.main(), 0)
+            self.assertEqual(query.execute.call_args_list[0].args[1], ("source", "TABLE", "demo@secd"))
+            query.fetchall.return_value = [{**row, "state": "Z"}]
+            query.__iter__.return_value = []
+            self.assertEqual(cli.main(), 1)
+            query.__iter__.return_value = [{"fname": "fid"}]
+            self.assertEqual(cli.main(), 0)
+            query.fetchall.return_value = [{**row, "state": "Z", "properties": 0}]
+            self.assertEqual(cli.main(), 1)
+            query.fetchall.return_value = [{**row, "state": "F"}]
+            self.assertEqual(cli.main(), 1)
+            query.fetchall.return_value = [row, row]
+            with self.assertRaises(SystemExit), redirect_stderr(io.StringIO()):
+                cli.main()
+            invoke.assert_not_called()
 
     def test_entity_sync_checks_the_same_row_and_requested_property(self):
         import integrationobjects as objects
@@ -438,20 +526,25 @@ class SharedPageTests(unittest.TestCase):
             if extra:
                 z.writestr(*extra)
 
-    def test_strict_readers_reject_even_when_a_binding_exists(self):
+    def test_layout_requires_an_existing_target_binding(self):
+        from packages import read_package
+
         with self.assertRaises(ValueError):
-            cli.read_package(self.path)
-        with patch.object(cli, "invoke") as invoke, patch.object(cli, "portal_context") as context:
+            read_package(self.path)
+        self.query.fetchall.return_value = []
+        with patch.object(cli, "invoke_cli") as invoke, patch.object(cli, "portal_context") as context:
             for mode in ("session", "import"):
                 with self.subTest(mode=mode), self.assertRaises(ValueError):
                     cli.metadata(argparse.Namespace(mode=mode, zip=self.path))
             invoke.assert_not_called()
             context.assert_not_called()
-        self.cursor.assert_not_called()
+        self.assertEqual(self.cursor.call_count, 2)
 
     def test_ordinary_package_is_unchanged(self):
+        from packages import read_package
+
         self.bundle(self.MAIN.replace("</DesignMetas>", self.ENTITY + "</DesignMetas>"))
-        expected = cli.read_package(self.path)
+        expected = read_package(self.path)
         self.assertEqual(cli.read_for_inspection(self.path), expected)
         self.assertIn("xml", expected[1][0].entity)
         self.cursor.assert_not_called()
@@ -482,7 +575,7 @@ class SharedPageTests(unittest.TestCase):
             Path(kwargs["output"]).write_bytes(self.path.read_bytes())
 
         out = self.path.with_name("download.zip")
-        args = argparse.Namespace(mode="export", form="sales_view", output=out, timeout=30)
+        args = argparse.Namespace(mode="export", form="sales_view", output=out, timeout=30, transport="browser")
         with patch("metadata_export.metadata_location", return_value=self.LOCATION), \
                 patch("metadata_export.invoke", side_effect=download), redirect_stdout(io.StringIO()) as stream:
             self.query.fetchall.return_value = []

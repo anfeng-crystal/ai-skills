@@ -6,6 +6,7 @@ import os
 import platform
 import shutil
 import time
+import sys
 from pathlib import Path
 
 
@@ -62,8 +63,9 @@ def collect(args: argparse.Namespace) -> dict:
         "notes": args.note,
     }
     if project and project.exists():
+        wrapper = project / ("gradlew.bat" if sys.platform == "win32" else "gradlew")
         evidence["projectFiles"] = {
-            "gradlew": str(project / "gradlew") if (project / "gradlew").exists() else None,
+            "gradlew": str(wrapper) if wrapper.is_file() else None,
             "settingsGradle": str(project / "settings.gradle") if (project / "settings.gradle").exists() else None,
             "settingsGradleKts": str(project / "settings.gradle.kts") if (project / "settings.gradle.kts").exists() else None,
         }

@@ -43,7 +43,10 @@ def add_service_flow_command(commands):
         if mode == "run":
             subcommand.add_argument("--input", type=Path, help="按变量名传入 JSON 标量或数组")
             subcommand.add_argument("--expressions", type=Path, help="按变量名传入原生参数表达式")
+        if mode == "instances":
+            subcommand.add_argument("--db-only", action="store_true", help="只读已发布版本及实例，无需浏览器")
         if mode == "wait":
+            subcommand.add_argument("--expect-event", action="store_true", help="核对实例所属发布版本为事件启动")
             subcommand.add_argument("--instance", required=True, help="本次运行结果中返回的实例内码")
         if mode == "export":
             subcommand.add_argument("--output", type=Path)
@@ -166,26 +169,27 @@ def release_ids(flow_id, version=None):
         return [row["fid"] for row in query.fetchall()]
 
 
+INSTANCE_SELECT = """
+    SELECT i.fid::text AS id, i.fnumber AS number, i.fstate AS state, i.freleased_flow::text AS release_id,
+           i.fexec_time AS execution_ms, i.fcreated_time::text AS created_at, i.fmodified_time::text AS modified_at,
+           r.fversion AS version, r.finit_mode AS init_mode
+    FROM public.t_isc_sf_proc_inst i
+    JOIN public.t_isc_service_flow_r r ON r.fid = i.freleased_flow
+    WHERE i.freleased_flow = ANY(%s)
+"""
+
+
 def flow_instances(ids, maximum=10):
     if not ids:
         return []
     with cursor(route_database("eip")) as query:
-        query.execute("""
-            SELECT fid::text AS id, fnumber AS number, fstate AS state, freleased_flow::text AS release_id,
-                   fexec_time AS execution_ms
-            FROM public.t_isc_sf_proc_inst WHERE freleased_flow = ANY(%s)
-            ORDER BY fid DESC LIMIT %s
-        """, (ids, maximum))
+        query.execute(INSTANCE_SELECT + " ORDER BY i.fid DESC LIMIT %s", (ids, maximum))
         return [dict(row) for row in query.fetchall()]
 
 
 def flow_instance(ids, instance_id):
     with cursor(route_database("eip")) as query:
-        query.execute("""
-            SELECT fid::text AS id, fnumber AS number, fstate AS state, freleased_flow::text AS release_id,
-                   fexec_time AS execution_ms
-            FROM public.t_isc_sf_proc_inst WHERE fid = %s AND freleased_flow = ANY(%s)
-        """, (instance_id, ids))
+        query.execute(INSTANCE_SELECT + " AND i.fid = %s", (ids, instance_id))
         row = query.fetchone()
     if not row:
         raise ValueError("实例内码不属于指定服务流程")
@@ -379,7 +383,7 @@ def run_service_flow(args):
             raise ValueError("请输入服务流程实例内码")
         ids = release_ids(flow["fid"])
         return wait_for_instance(ids, set(), args.verify_timeout, args.instance,
-                                 expected=flow_json_object(args.expect_values, "预期变量"))
+                                 expected=flow_json_object(args.expect_values, "预期变量"), expect_event=args.expect_event)
     emit_flow({"step": "service-flow-readback", **flow})
     return 0
 
@@ -400,12 +404,14 @@ def operate_flow(args, flow, native):
         before = {row["id"] for row in flow_instances(ids)}
         invoke("service-flow-operation", args.timeout, context=native)
         return wait_for_instance(ids, before, args.verify_timeout, expected=expected)
+    if args.mode == "instances":
+        if not args.db_only:
+            invoke("service-flow-operation", args.timeout, context=native)
+        emit_flow({"step": "service-flow-instances", "code": args.code, "rows": flow_instances(release_ids(flow["fid"]))})
+        return 0
     expected_state = {"enable": "1", "disable": "0"}.get(args.mode)
     if expected_state is None or flow["fenable"] != expected_state:
         invoke("service-flow-operation", args.timeout, context=native)
-    if args.mode == "instances":
-        emit_flow({"step": "service-flow-instances", "code": args.code, "rows": flow_instances(release_ids(flow["fid"]))})
-        return 0
     current = service_flow(args.code)
     verified = (current["fenable"] == expected_state and current["fversion"] == flow["fversion"]
                 and current["fis_released"] == flow["fis_released"] if expected_state is not None else
@@ -416,12 +422,14 @@ def operate_flow(args, flow, native):
     return 0 if verified else 1
 
 
-def wait_for_instance(ids, before, timeout, instance_id=None, *, expected=None):
+def wait_for_instance(ids, before, timeout, instance_id=None, *, expected=None, expect_event=False):
     deadline = monotonic() + timeout
     while True:
         rows = [flow_instance(ids, instance_id)] if instance_id else [
             row for row in flow_instances(ids) if row["id"] not in before
         ]
+        if expect_event and rows and rows[0]["init_mode"] != "EVENT":
+            raise ValueError("指定实例的发布版本不是事件启动，不能计入事件验证")
         if len(rows) > 1:
             raise ValueError("出现多个新流程实例，请按 TraceId 识别本次运行")
         if (rows and rows[0]["state"] in {"Complete", "Failed", "Interrupted"}) or monotonic() >= deadline:

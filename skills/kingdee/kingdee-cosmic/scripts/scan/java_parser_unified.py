@@ -176,6 +176,7 @@ class JavaParserBridge:
     _init_error = None
     _jar_path = None
     _java_cmd = None
+    _classes = None
     
     @classmethod
     def _ensure_initialized(cls):
@@ -193,7 +194,8 @@ class JavaParserBridge:
         cls._java_cmd = java_cmd
         
         # 2. 查找 JavaParser jar 包
-        jar_paths = [
+        override = os.environ.get("KINGDEE_JAVAPARSER_JAR")
+        jar_paths = [Path(override).expanduser().resolve()] if override else [
             SCRIPT_DIR / "javaparser-core-3.25.8.jar",
             SCRIPT_DIR / "javaparser-core.jar",
         ]
@@ -205,16 +207,16 @@ class JavaParserBridge:
                 break
         
         if jar_file is None:
-            cls._init_error = "JavaParser jar 包不存在，请放到当前 scan 脚本目录"
+            cls._init_error = "找不到 JavaParser JAR，请设置 KINGDEE_JAVAPARSER_JAR 或放到当前 scan 目录"
             return False
         
         cls._jar_path = str(jar_file)
         
-        # 3. 检查 JavaParserBridge.class 是否存在，不存在则编译
-        bridge_class = SCRIPT_DIR / "JavaParserBridge.class"
-        if not bridge_class.exists():
-            if not cls._compile_bridge():
-                return False
+        # Host-managed bundles can be read-only. Compile the bridge once per process.
+        cls._classes = tempfile.TemporaryDirectory(prefix="kingdee-parser-")
+        if not cls._compile_bridge():
+            cls._classes.cleanup()
+            return False
         
         cls._initialized = True
         return True
@@ -258,7 +260,7 @@ class JavaParserBridge:
         # 编译
         try:
             cmd = [
-                javac_cmd,
+                javac_cmd, '-proc:none', '-encoding', 'UTF-8', '-d', cls._classes.name,
                 '-cp', cls._jar_path,
                 str(java_file)
             ]
@@ -281,7 +283,7 @@ class JavaParserBridge:
             # 使用 subprocess 调用 Java
             cmd = [
                 cls._java_cmd,
-                '-cp', os.pathsep.join([cls._jar_path, str(SCRIPT_DIR)]),
+                '-Dfile.encoding=UTF-8', '-cp', os.pathsep.join([cls._jar_path, cls._classes.name]),
                 'JavaParserBridge',
                 '--stdin'
             ]

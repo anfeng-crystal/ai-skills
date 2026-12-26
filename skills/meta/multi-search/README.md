@@ -230,6 +230,10 @@ python union_search_cli.py bing_cn_direct "Python tutorial" --limit 5
 
 ## 🖥️ 统一 CLI 命令
 
+### 续办与核验
+
+先看退出码、JSON 中的 `success` 和各来源实际返回的条目。图片下载以已落盘且可以打开的文件计数。续办沿用原输出目录，按来源扣除已完成的数量，只补缺口。`image --limit` 按来源生效，0 表示不限量，剩余额度为零的来源应跳过。只取链接时使用文本检索。
+
 ### 命令总览
 
 ```bash

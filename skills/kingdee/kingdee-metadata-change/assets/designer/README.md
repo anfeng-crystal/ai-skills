@@ -1,6 +1,6 @@
 # 苍穹本地设计器
 
-从本 Skill 目录执行 `python3 assets/designer/runtime/local-ui/serve.py`，在 Chrome 中点 **原厂设计器**。首次启动会在本机编译两个 Java 模块。使用期间保留终端窗口，结束时按 Control+C。只打开 [index.html](index.html) 可离线查看本机工作台，此时不启动原厂设计器、客户端和 Java 服务。
+自动化验证从本 Skill 目录执行 `python3 assets/designer/runtime/local-ui/serve.py --no-open`，在可用的浏览器会话中打开终端打印的本机地址，点 **原厂设计器**。手动启动可省略 `--no-open`，由系统默认浏览器打开。桌面启动失败时服务继续运行，可直接使用同一地址。首次启动会在本机编译两个 Java 模块。使用期间保留终端窗口，结束时按 Control+C。只打开 [index.html](index.html) 可离线查看本机工作台，此时不启动原厂设计器、客户端和 Java 服务。
 
 ## 从设计到预览
 
@@ -35,6 +35,6 @@
 
 ## 本机依赖与边界
 
-服务只监听 `127.0.0.1` 的随机端口。需要本机 Python 3、带 javac 的 JDK 21、Google Chrome 和 `~/utils/cosmic_zhgd` 下原有的苍穹 7.0 运行资源。请保留整个目录并确保可写。启动器不依赖测试目录，未打包厂商 JAR、原厂静态资源、账号或业务 ZIP。
+服务只监听 `127.0.0.1` 的随机端口。需要 Python 3.11+、带 javac 的 JDK 21 和本机苍穹 7.0 运行资源。将 `KINGDEE_DESIGNER_HOME` 指向同时含 `static-file-service` 与 `mservice-cosmic` 的目录，未设置时依次使用 `COSMIC_HOME` 和家目录下的 `utils/cosmic_zhgd`。设置 `JAVA_HOME` 或将 java、javac 放入 PATH。Windows 可用 `py -3 assets/designer/runtime/local-ui/serve.py`。两个 Java 模块在临时目录编译，退出服务时清理。启动器不依赖测试目录，未打包厂商 JAR、原厂静态资源、账号或业务 ZIP。
 
 原厂界面通过本机数据服务加载。SDK 可以构建完整运行元数据的布局使用 `buildRuntimeMetadata`，缺少列表元数据、分布式缓存等平台依赖时，按控件调用 `createControl`。执行记录会标明未注册的清空目标、无法处理的属性及平台依赖。图形规则和 JVM 规则执行、脚本转换、示例数据三者应分开判断。组织权限、真实查询、单据落库、审批、部分跨实体取数、插件和移动应用宿主仍需在获授权的平台环境验证。

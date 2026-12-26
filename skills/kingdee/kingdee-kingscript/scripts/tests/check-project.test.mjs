@@ -76,3 +76,34 @@ test('invalid input and a declaration-only run are not a passing check', t => {
     assert.equal(run(file).code, 2);
   }
 });
+
+test('an indirect source is checked even when absent from the config root list', t => {
+  const result = project(t, 'import "./ignored";')('plugin.ts', 'ignored.ts');
+  assert.equal(result.code, 1);
+  assert.equal(result.data.files[1].included, true);
+  assert.ok(result.data.diagnostics.some(d => d.file === 'ignored.ts' && d.code === 2322));
+  assert.deepEqual(result.data.issues, []);
+});
+
+test('nested import types and literal dynamic imports must resolve to the selected SDK', t => {
+  const source = [
+    'type Item = { view: import("@cosmic/demo").View };',
+    'type Module = typeof import("@cosmic/demo");',
+    'function lazy() { return import("@cosmic/demo"); }',
+    'const text = "import(\'@cosmic/unrelated\')";',
+  ].join('\n');
+  const options = { target: 'es2020', module: 'commonjs' };
+  const good = project(t, source, options)('plugin.ts');
+  assert.equal(good.code, 0);
+  assert.deepEqual(good.data.files[0].imports, [1, 2, 3].map(line => ({
+    line, declaration: '@cosmic/demo/index.d.ts',
+  })));
+  const shadow = project(t, source, {
+    ...options, paths: { '@cosmic/demo': ['../shadow.d.ts'] },
+  })('plugin.ts');
+  assert.equal(shadow.code, 1);
+  assert.deepEqual(shadow.data.diagnostics, []);
+  assert.deepEqual(shadow.data.issues, [1, 2, 3].map(line => ({
+    file: 'plugin.ts', line, code: 'SDK_MISMATCH',
+  })));
+});

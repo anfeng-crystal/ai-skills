@@ -1,6 +1,16 @@
 # Kingdee Cosmic Skills
 
-按任务选择入口。已有环境、元数据和验收证据可复用时直接继续，具体命令和验证规则按需查看。
+按当前交付结果选择一个主责入口。查口径先找业务实现，执行指定平台动作找 `kingdee-platform`，判断业务能否使用找 `kingdee-testing`。安装依赖只保证文件可用，按缺失证据再查其他入口。
+
+- 同一任务、对象与版本，先查已有记录和差异，再读相关章节、方法、节点或日志片段。证据冲突、继承或共用逻辑受影响时扩查。独立任务按需重新取证。
+- 局部修改优先给出变更差异、影响和验证结果。要求完整文件、候选包或正式交付时保留完整产物。权限、整批预检、恢复和业务验收按原范围执行。
+- 跨轮或压缩时保留主责、环境、对象、版本、已核步骤、证据位置、恢复状态与缺口。只补缺口和受影响项，不重复读取全文或重放已提交的操作。
+
+## 跨平台使用
+
+从对应 Skill 目录运行示例，命令行路径包含空格时加引号。可用本机受许可的资源替代内置资源，按需要指定 `KINGDEE_DESIGNER_HOME`、`KINGDEE_KDDT_HOME`、`KINGDEE_ISCB_JAR`、`KINGDEE_JAVAPARSER_JAR`、`KINGDEE_KINGSCRIPT_MANIFESTS`，SDK 索引可用 `--sdk-path`。具体目录和版本见各入口。
+
+流程图用 [ISCB 画布](kingdee-iscb-script/references/flow-canvas.md)从 DTS 生成完整预览，分开核对连线关系、标题位置和实际执行。修改页面时先核对本批实体与布局，再按授权验证真实业务入口。
 
 ## 云端知识参考
 
@@ -11,7 +21,7 @@
 | Skill | 职责 |
 |---|---|
 | [`kingdee-cosmic`](kingdee-cosmic/SKILL.md) | 开发和评审苍穹 Java 插件、工作流、扩展点与服务端 OpenAPI。 |
-| [`kingdee-report`](kingdee-report/SKILL.md) | 开发苍穹报表取数、Algo/DataSet 流水线，核对报表与接口结果。 |
+| [`kingdee-report`](kingdee-report/SKILL.md) | 解释报表列、过滤与分组，排查无数据，开发和优化 Algo/DataSet 取数，核对导出与接口。 |
 | [`kingdee-frontend-script`](kingdee-frontend-script/SKILL.md) | 开发苍穹页面脚本、PC 和移动扩展 JS、自定义 CSS。 |
 | [`kingdee-custom-control`](kingdee-custom-control/SKILL.md) | 开发、验证、打包和交付苍穹独立 KDApi 自定义控件。 |
 | [`kingdee-kingscript`](kingdee-kingscript/SKILL.md) | 编写、校验或排查苍穹服务端 KingScript 脚本插件及 SDK。 |
@@ -21,7 +31,8 @@
 | [`kingdee-metadata-change`](kingdee-metadata-change/SKILL.md) | 新增、修改、迁移或删除苍穹元数据节点，恢复继承并验证候选包。 |
 | [`kingdee-sdk-helper`](kingdee-sdk-helper/SKILL.md) | 查苍穹 SDK 类、方法签名、Javadoc 及目标版本兼容依据。 |
 | [`kingdee-sql-and-data`](kingdee-sql-and-data/SKILL.md) | 查改苍穹数据库、准备测试数据及取号、校验 KSQL、生成预置数据、DDL 和导入模板。 |
-| [`kingdee-testing`](kingdee-testing/SKILL.md) | 执行苍穹插件、接口、页面和本地启动测试，或用 CLI 查菜单、导入导出、操作集成云和调度。 |
+| [`kingdee-platform`](kingdee-platform/SKILL.md) | 通过项目 CLI 处理菜单、元数据取包回导、单据、模板、集成、调度、接口登记和操作回读。 |
+| [`kingdee-testing`](kingdee-testing/SKILL.md) | 设计和执行用例、Gradle、构建部署交接，验证服务、实际业务菜单和数据结果。 |
 | [`kingdee-cosmic-login`](kingdee-cosmic-login/SKILL.md) | 登录苍穹控制台、列数据中心，验证账号、Cookie 与 CSRF 会话。 |
 | [`kingdee-kddt`](kingdee-kddt/SKILL.md) | 用 KDDT 创建苍穹工程和类骨架，维护本机 COSMIC_HOME 资源。 |
 | [`kingdee-kcs-ops`](kingdee-kcs-ops/SKILL.md) | 查金蝶 KCS 服务状态，按批准计划执行重启、运维变更和回滚。 |
@@ -30,10 +41,13 @@
 
 ## 入口迁移
 
-- `kingdee-ui-testing` 已并入 `kingdee-testing` 的[页面验收](kingdee-testing/references/ui-testing.md)。原用例、校验和证据脚本保持文件名，改从 `kingdee-testing/scripts/` 调用。插件测试和[平台命令](kingdee-testing/references/platform-cli.md)沿用原路径。
+- `kingdee-ui-testing` 已并入 `kingdee-testing` 的[页面验收](kingdee-testing/references/ui-testing.md)。原用例、校验和证据脚本保持文件名，改从 `kingdee-testing/scripts/` 调用。
+- [平台命令](kingdee-platform/references/platform-cli.md)迁入 `kingdee-platform`。旧 `kingdee-testing/scripts/` 下的 `kingdee-platform.py`、`kingdee-menu.py`、`kingdee-dev.py`、`kingdee-dev-menu.py` 仍可调用。手工复制时将两个目录放在同一级。平台按需使用登录、元数据分析、OpenAPI 客户端及观测组件。
 - `iscb-script` 改为 `kingdee-iscb-script`，`kingdee-cosmic-devtools` 改为 `kingdee-kddt`。更新项目内的旧引用时，直接替换名称即可。
 
 ## 安装
+
+个人库提供 18 个入口。改用独立插件时，通过 `npx --yes kingdee-dev@0.6.0 install --all --target codex` 安装到 Codex，或使用 [GitHub 完整包](https://github.com/anfeng-crystal/ai-skills/releases/download/kingdee-dev-v0.6.0/kingdee-dev-0.6.0.tgz)，即可获得对应的 17 个入口，元数据分析与变更合为一个入口。不要在同一宿主同时启用两份金蝶入口。两套都已安装时，按[Codex 切换说明](../../README.md#codex-中切换金蝶入口)选择来源。切换保留本地链接与插件，下一次会话核对生效项。
 
 使用仓库的 [Skill 分发器](../meta/skill-installer/SKILL.md)查看目标和预览变更。按需安装，并确认链接解析到上表的入口。
 

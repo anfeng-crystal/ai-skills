@@ -102,10 +102,16 @@ function cachedModule(base, stage) {
 }
 
 async function launchBrowser(chromium, options) {
+  const restricted = process.platform === 'darwin' && process.env.CODEX_SANDBOX === 'seatbelt';
+  if (restricted && (options.channel || /^(?:Google Chrome(?: .*)?|Chromium|chrome)$/i.test(path.basename(options.executablePath || '')))) {
+    throw new Error('Desktop browser unavailable in the macOS sandbox. Use a supported headless shell or host preview.');
+  }
   try {
     return await chromium.launch(options);
   } catch (error) {
     if (options.executablePath || options.channel || !/executable doesn't exist/i.test(error.message)) throw error;
+    // A desktop channel can abort during macOS application registration.
+    if (restricted) throw error;
     const executablePath = chromium.executablePath?.();
     if (executablePath && fs.existsSync(executablePath)) return chromium.launch({ executablePath });
     // Playwright resolves installed channels per OS. An explicit selection is binding.

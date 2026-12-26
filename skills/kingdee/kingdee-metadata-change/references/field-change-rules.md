@@ -2,6 +2,12 @@
 
 删除子树引用与继承字段的复核依据见[云端知识](https://chatgpt.com/space/page_39a9515828b88191a49edd3efba88b2a)；关键变更门禁继续按本文执行。
 
+## 是否需要存储
+
+先按字段用途核对实体、取值来源和更新时点。能从当前引用或明细取得的实时展示值优先用现有属性、汇总或页面计算。需要冻结选用时的值、保存人工维护结果或定期更新时，按约定落库并核实实际保存事件。设计器是否可见和是否存储分别判断。
+
+同义字段核对类型、长度和精度。只有各维度需独立维护或保留历史时才据此新增分录。只要求总数就按目标范围汇总。出站合同需要的编码和名称可在映射时展开，不据此给来源表增加同名副本。
+
 ## 自动定位
 
 字段必须在目标 `EntityMetadata` 中按唯一 `Key/Id/oid` 定位。继承差量的 `oid` 由实际实体祖先链还原；字段类型、XML 父节点、属性和值形态来自 `entity-types.json`，不按名称猜标签。
@@ -50,6 +56,20 @@
 - 移除批准新增节点后无其他结构差异。
 
 不要求先在平台创建字段或证明平台内部身份算法。基于实际格式生成的新身份仍须检查冲突、引用，并在已授权目标环境导入验证。
+
+## 实体与派生布局成组预检
+
+一组包含一个实体及其基础表单、直接派生的 PC 布局。新增字段在实体定义，基础表单的 `FieldAp` 或 `EntryFieldAp` 用 `FieldId` 绑定。派生布局按父控件 ID 用 `action="edit" oid="…"` 继承位置和属性，避免另建独立编辑控件。保留布局自有按钮、容器和有效列表列。
+
+```sh
+python3 scripts/metadata_package_guard.py review-group new-base.zip \
+  --layout new-layout.zip --previous-base current-base.zip --previous-layout current-layout.zip \
+  --template ancestor-entity.xml --template ancestor-form.xml --all-fields
+```
+
+- 只读。每个布局或同版本祖先 XML、原生 ZIP 各传一次对应选项。祖先按设计类型和 `ParentId` 逐级匹配，缺失或不唯一时补齐证据。已有环境用目标当前包，布局按表单 ID 成对传入，未改的布局两侧可传同一包。新环境省略两类 `--previous-*` 参数，此时 `not-checked` 表示未检查导入顺序。
+- 检查最终绑定、分录归属、列表字段根路径和覆盖目标。提供旧基础包时额外检查新增字段有基础控件。要求全量维护时加 `--all-fields`，查逐字段遗漏、重复、父链和设计隐藏，`emptyRuntimeVisible` 单列显式空 `Visible`，不等同于 `Invisible` 或 `action="reset"`。样式仅识别常见直接隐藏写法，引用对象下钻、移动端、权限和规则另验。
+- `final.ok` 为真后核对 `newBaseOldLayout` 和 `oldBaseNewLayout`。`base-first` 或 `layout-first` 指明通过引用检查的先导对象，`either` 表示两种组合都通过。`skippedLegacyAdds` 提示过渡期旧布局与新父控件同 ID 同绑定，须核实实际位置。输入不完整、最终不通过或两条路径均受阻时退出 2。遇到 `blocked` 先查具体引用，按授权解除旧依赖或设计兼容过渡，再复检。静态通过仍需平台回读。
 
 ## 删除、移动和存储
 

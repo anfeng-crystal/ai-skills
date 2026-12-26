@@ -4,6 +4,8 @@
 
 This repo is the shared skill source for supported agents on Windows, macOS and Linux. A parent workspace may pin it as a Git submodule; host install directories are not the source of truth.
 
+[金蝶开发与测试](skills/kingdee/README.md)按交付结果选入口。平台操作和业务验收已拆分。[独立插件 0.6.0](https://github.com/anfeng-crystal/ai-skills/releases/tag/kingdee-dev-v0.6.0) 合并元数据分析与变更，同一宿主只需启用一套。
+
 | 界面任务 | 从哪里开始 |
 | --- | --- |
 | 确定设计方向、信息层级或评审设计 | [design-direction](skills/core/design-direction/SKILL.md) |
@@ -15,10 +17,34 @@ This repo is the shared skill source for supported agents on Windows, macOS and 
 | 选择插件挂载点，核对操作校验、引入及 F7 事件 | [kingdee-cosmic](skills/kingdee/kingdee-cosmic/SKILL.md) |
 | 核对表单继承、按钮和绑定，审查元数据包或恢复指定版本 | [只读分析](skills/kingdee/kingdee-metadata-analyzer/SKILL.md) · [变更与回退](skills/kingdee/kingdee-metadata-change/SKILL.md) |
 | 用随 Skill 提供的本地设计器对照页面设计与预览，配合 `review-page` 核查显隐、锁定、背景及交互 | [页面包检查](skills/kingdee/kingdee-metadata-change/SKILL.md) · [页面验收](skills/kingdee/kingdee-testing/references/ui-testing.md) |
+| 核对服务流程分支、画出完整预览或核实只有坐标和标注发生变化 | [ISCB 画布](skills/kingdee/kingdee-iscb-script/references/flow-canvas.md) |
 | 排查报表查询、过滤、导出及数据集生命周期 | [kingdee-report](skills/kingdee/kingdee-report/SKILL.md) |
+| 只查菜单、取包回导、查调度或实例、管理接口登记并回读 | [kingdee-platform](skills/kingdee/kingdee-platform/SKILL.md) · [命令索引](skills/kingdee/kingdee-platform/references/platform-cli.md) |
 | 验证预览与保存、跨端同步、依赖、回退、超时恢复和报表性能 | [kingdee-testing](skills/kingdee/kingdee-testing/SKILL.md) · [验收材料与命令](skills/kingdee/kingdee-testing/references/backend-checks.md) |
 
 已有本地复现工程时，按工程入口重现问题并核对修复后的业务结果。平台验收按实际环境和授权范围取证，分别核对配置、运行版本和页面行为。
+
+## Codex 中切换金蝶入口
+
+只装一套时直接使用。若既要跟随本地源码迭代，又要随时切回发行版，先在当前用户下安装[完整插件](https://www.npmjs.com/package/kingdee-dev/v/0.6.0)并将本仓金蝶目录链接到 `~/.codex/skills` 和 `~/.agents/skills`。在本仓根目录用 Python 3.11 或更高版本运行下列命令。切换命令省略 `--apply` 时只预览。
+
+```sh
+python3 scripts/select-kingdee.py status
+python3 scripts/select-kingdee.py local --apply
+```
+
+切回插件时改用 `python3 scripts/select-kingdee.py plugin --apply`。脚本只调整 Codex 插件的启用状态和本仓对应的 Skill 路径配置，保留源码、链接、插件安装与其他设置。缺链接、同名外部链接或已有独立开关冲突时先按提示核对。全量同步后仍沿用选择。新开会话核对启用的来源，本地为 18 项，插件为 17 项。其他宿主的启用状态独立管理。
+
+## 日常使用与验证
+
+| 任务 | 要检查的结果 |
+| --- | --- |
+| [明确需求](skills/core/in-your-own-words/SKILL.md)与[改写提示词](skills/core/sharpen/SKILL.md) | 保留交付范围、已确认条件和决策人。仅确认理解时止于复述。[会话标题](skills/core/conversation-title/SKILL.md)按主任务命名，续办时保留原题。 |
+| [前端交互](skills/core/frontend-development/SKILL.md)与 [HTML 验收](skills/meta/html-output-quality/SKILL.md) | 在实际尺寸检查可见状态与操作结果，逐项核对记录，保留已通过的视口。 |
+| [文档与表格](skills/core/office-polish/SKILL.md) | 复核原模板、行粒度、统计单位、公式与打印分页，在副本中检查改值和追加行。 |
+| [网页读取](skills/automation/web-access/SKILL.md)、[多平台检索](skills/meta/multi-search/README.md)和[浏览器操作](skills/automation/playwright/SKILL.md) | 复用已有登录，核对操作回执和可用文件。受限进程避免反复启动桌面浏览器。 |
+| [引入审查](skills/meta/skill-vetter/SKILL.md)与[安装恢复](skills/meta/skill-installer/README.md) | 按入口检查静态证据。源已写入时保留成功项，只重试未完成的链接。 |
+| [迭代评测](skills/meta/darwin-skill/README.md)与[全局规则](docs/global-rules/codex/AGENTS.md) | 对照相同输入和工具权限，按独立首答、真实产物、耗时和用量分别记录，保留失败与退步。 |
 
 ## What Is Included / 包含内容
 

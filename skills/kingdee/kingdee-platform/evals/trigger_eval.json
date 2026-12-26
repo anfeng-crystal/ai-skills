@@ -1,0 +1,8 @@
+[
+  {"query": "按菜单导出苍穹普通页面元数据原包", "should_trigger": true},
+  {"query": "只查这个服务流程本次调度的实例状态", "should_trigger": true},
+  {"query": "在已有授权下核对 OpenAPI 登记并恢复临时授权", "should_trigger": true},
+  {"query": "帮我生成苍穹插件的单元测试", "should_trigger": false},
+  {"query": "查一下苍穹实体的字段信息", "should_trigger": false},
+  {"query": "解释 ISCB 的分支和映射逻辑", "should_trigger": false}
+]

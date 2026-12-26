@@ -343,7 +343,7 @@ def validate_plan(plan: dict[str, Any], finalized: bool = False) -> None:
     }
     reject_unknown_keys(plan, allowed, "plan")
     require_keys(plan, {"schema_version", "target", "contract_evidence", "actions"}, "plan")
-    if plan["schema_version"] != SCHEMA_VERSION:
+    if type(plan["schema_version"]) is not int or plan["schema_version"] != SCHEMA_VERSION:
         fail(f"schema_version must be {SCHEMA_VERSION}")
 
     target = plan["target"]

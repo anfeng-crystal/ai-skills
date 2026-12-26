@@ -16,6 +16,12 @@ async function closeResource(resource, findings, code) {
 }
 
 export async function runVisualChecks(args, findings) {
+  const options = browserLaunchOptions(args);
+  if (process.platform === 'darwin' && process.env.CODEX_SANDBOX === 'seatbelt' &&
+      (options.channel || /^(?:Google Chrome(?: .*)?|Chromium|chrome)$/i.test(path.basename(options.executablePath || '')))) {
+    finding(findings, 'Warning', 'desktop_browser_restricted', '当前 macOS 沙箱不支持桌面浏览器。已保留静态检查，请用可用的无头运行时或宿主复核页面。');
+    return {};
+  }
   const playwrightEntry = path.join(SKILLS_ROOT, 'node_modules', 'playwright', 'index.js');
   if (!fs.existsSync(playwrightEntry)) {
     finding(findings, 'Warning', 'playwright_unavailable', '当前环境缺少 Playwright，已跳过截图和响应式检查');
@@ -28,7 +34,7 @@ export async function runVisualChecks(args, findings) {
     return {};
   }
   // Launch a fresh browser with temporary state; never attach to a user profile.
-  const browser = await chromium.launch(browserLaunchOptions(args));
+  const browser = await chromium.launch(options);
   const screenshots = {};
   const blockedOrigins = new Set();
   const viewports = [

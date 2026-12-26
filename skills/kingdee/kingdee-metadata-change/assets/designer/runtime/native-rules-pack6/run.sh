@@ -2,7 +2,7 @@
 set -eu
 cd "$(dirname "$0")"
 umask 077
-R="$HOME/utils/cosmic_zhgd/mservice-cosmic/lib"
+R="${KINGDEE_DESIGNER_HOME:-${COSMIC_HOME:-$HOME/utils/cosmic_zhgd}}/mservice-cosmic/lib"
 export CLASSPATH=".:$R/bos/*:$R/lib/*:$R/trd/*"
 if command -v mise >/dev/null 2>&1; then
     JAVA="$(mise which java)"

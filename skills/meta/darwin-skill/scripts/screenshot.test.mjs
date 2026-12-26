@@ -42,7 +42,7 @@ function fixture(t) {
 
 function run(f, args=[], extraEnv={}) {
   const result = spawnSync(process.execPath, [script, ...args], {cwd:f.dir, encoding:'utf8',
-    env: {...process.env, DARWIN_PLAYWRIGHT_CANDIDATES:f.module, DARWIN_BROWSER_CHANNEL:'',
+    env: {...process.env, CODEX_SANDBOX:'', DARWIN_PLAYWRIGHT_CANDIDATES:f.module, DARWIN_BROWSER_CHANNEL:'',
       DARWIN_BROWSER_EXECUTABLE:'', SHOT_CALLS:f.calls, SHOT_FAIL:'', ...extraEnv}});
   return {...result, calls:fs.existsSync(f.calls) ? fs.readFileSync(f.calls,'utf8').trim().split('\n').map(JSON.parse) : []};
 }
@@ -110,6 +110,21 @@ test('only a missing default browser selects the installed Chrome channel', t =>
   const explicit = run(f, [], { SHOT_MISSING_BROWSER: '1', DARWIN_BROWSER_EXECUTABLE: 'unavailable' });
   assert.equal(explicit.status, 1);
   assert.equal(explicit.calls.filter(x => x.kind === 'launch').length, 1);
+});
+
+test('macOS sandbox keeps headless checks and never falls back to a desktop app', {skip:process.platform !== 'darwin'}, t => {
+  const f = fixture(t);
+  for (const choice of [{DARWIN_BROWSER_CHANNEL:'chrome'}, {DARWIN_BROWSER_EXECUTABLE:'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'}]) {
+    const blocked = run(f, [], {CODEX_SANDBOX:'seatbelt', ...choice});
+    assert.equal(blocked.status, 1);
+    assert.match(blocked.stderr, /macOS sandbox/);
+    assert.deepEqual(blocked.calls, []);
+  }
+  const missing = run(f, [], {CODEX_SANDBOX:'seatbelt', SHOT_MISSING_BROWSER:'1'});
+  assert.equal(missing.status, 1);
+  assert.deepEqual(missing.calls.map(x => x.value), [{}]);
+  const shell = run(f, [], {CODEX_SANDBOX:'seatbelt', DARWIN_BROWSER_EXECUTABLE:'/tools/chrome-headless-shell'});
+  assert.equal(shell.status, 0, shell.stderr);
 });
 
 test('help and excess positional arguments do not launch a browser', t => {

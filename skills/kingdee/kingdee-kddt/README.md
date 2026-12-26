@@ -40,10 +40,10 @@ python scripts/kddt_devtools.py create-project \
   --target /path/to/project \
   --project-name demo \
   --template-type multi \
-  --developer-flag ztjg \
-  --project-flag dswpt \
-  --cloud-flag dswpt \
-  --app-flag dsw
+  --developer-flag demo \
+  --project-flag demot \
+  --cloud-flag demo \
+  --app-flag app
 ```
 
 `project_flag` 可为空。为空时使用旧模板；非空时使用带项目标识的新模板。缺少参数时可加 `--interactive` 让 CLI 逐项询问。
@@ -54,7 +54,7 @@ python scripts/kddt_devtools.py create-project \
 python scripts/kddt_devtools.py add-module \
   --project /path/to/existing-project \
   --template-type app \
-  --developer-flag ztjg \
+  --developer-flag demo \
   --cloud-flag newcloud \
   --app-flag newapp
 ```
@@ -164,10 +164,10 @@ python scripts/kddt_devtools.py create-project \
   --target /path/to/project \
   --project-name demo \
   --template-type multi \
-  --developer-flag ztjg \
-  --project-flag dswpt \
-  --cloud-flag dswpt \
-  --app-flag dsw
+  --developer-flag demo \
+  --project-flag demot \
+  --cloud-flag demo \
+  --app-flag app
 ```
 
 `project_flag` is optional. When it is empty, the CLI uses legacy templates. When it is present, the CLI uses the newer templates that include a project identifier. Add `--interactive` to let the CLI prompt for missing fields.
@@ -178,7 +178,7 @@ python scripts/kddt_devtools.py create-project \
 python scripts/kddt_devtools.py add-module \
   --project /path/to/existing-project \
   --template-type app \
-  --developer-flag ztjg \
+  --developer-flag demo \
   --cloud-flag newcloud \
   --app-flag newapp
 ```

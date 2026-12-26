@@ -25,6 +25,10 @@ NATIVE_CHILDREN = {
     "isc_type_simple_value", "isc_type_complex_value", "isc_type_enum", "sch_detecttask",
     "sch_taskdefine", "wf_model",
 }
+METADATA_PORTAL_FORMS = {
+    "bos_devportal_bizapplist", "bos_devportal_bizpagelist", "bos_devp_exportsource",
+    "bos_devp_importpage", "bos_devp_asynimportpage", "bos_devp_importpagemsg",
+}
 IDENTIFIER = re.compile(r"[A-Za-z0-9_]+")
 DEFAULT_LIST = "bos_templatetreelist"
 
@@ -98,14 +102,14 @@ def toolbar_bindings(node, bindings, control=None):
             toolbar_bindings(child, bindings, control)
 
 
-def read_operation_routes(context):
+def read_operation_routes(context, *, owners=None):
     entries = [context]
     menu_entries = context.get("entries")
     if isinstance(menu_entries, list):
         entries.extend(row for row in menu_entries if isinstance(row, dict))
     selected = {row[key] for row in entries for key in ("form", "entity", "bill", "resource")
                 if isinstance(row.get(key), str)}
-    owners = NATIVE_OWNERS | NATIVE_CHILDREN | selected
+    owners = (NATIVE_OWNERS | NATIVE_CHILDREN if owners is None else owners) | selected
     with cursor() as query:
         query.execute("""
             SELECT fnumber, fkey, fdata FROM public.t_meta_entity

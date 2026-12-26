@@ -5,28 +5,34 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import io
 import json
-import posixpath
 import sys
 import zipfile
 from collections import Counter
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from xml.etree import ElementTree as ET
 
 
-TEXT_SUFFIXES = {".dym", ".dymx", ".xml", ".json", ".js", ".css"}
+XML_SUFFIXES = {".dym", ".dymx", ".xml"}
 
 
 def sha256_bytes(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
+def stream_digest(stream) -> str:
+    digest = hashlib.sha256()
+    for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+        digest.update(chunk)
+    return digest.hexdigest()
+
+
 def safe_member(name: str) -> bool:
-    normalized = posixpath.normpath(name)
     return not (
         name.startswith("/")
-        or normalized == ".."
-        or normalized.startswith("../")
+        or PureWindowsPath(name).drive
+        or ".." in name.split("/")
         or "\\" in name
     )
 
@@ -48,6 +54,11 @@ def xml_summary(name: str, data: bytes) -> dict:
         return result
 
     result["validXml"] = True
+    result["designUnits"] = [
+        {"kind": unit.tag, "number": child_text(unit, "Number"), "version": child_text(unit, "Version")}
+        for unit in root.findall("./DesignMetas/*")
+    ]
+    result["classNames"] = sorted({n.text.strip() for n in root.iter("ClassName") if n.text and n.text.strip()})
     result["modelTypes"] = sorted(
         {text for node in root.iter("ModelType") if (text := (node.text or "").strip())}
     )
@@ -83,8 +94,9 @@ def xml_summary(name: str, data: bytes) -> dict:
     return result
 
 
-def inspect_package(path: Path) -> dict:
-    raw = path.read_bytes()
+def inspect_package(path: Path, raw: bytes | None = None) -> dict:
+    if raw is None:
+        raw = path.read_bytes()
     result = {
         "path": str(path),
         "sha256": sha256_bytes(raw),
@@ -92,14 +104,14 @@ def inspect_package(path: Path) -> dict:
         "validZip": False,
         "members": [],
         "unsafeMembers": [],
+        "duplicateMembers": [],
         "xml": [],
     }
     try:
-        with zipfile.ZipFile(path) as archive:
-            bad = archive.testzip()
-            result["validZip"] = bad is None
-            if bad:
-                result["badMember"] = bad
+        # Hash, CRC-check and parse the same bytes, even if the input path changes.
+        with zipfile.ZipFile(io.BytesIO(raw)) as archive:
+            counts = Counter(archive.namelist())
+            result["duplicateMembers"] = sorted(name for name, count in counts.items() if count > 1)
             for info in archive.infolist():
                 member = {
                     "name": info.filename,
@@ -110,30 +122,42 @@ def inspect_package(path: Path) -> dict:
                 result["members"].append(member)
                 if not safe_member(info.filename):
                     result["unsafeMembers"].append(info.filename)
-                suffix = Path(info.filename).suffix.lower()
-                if not info.is_dir() and suffix in TEXT_SUFFIXES:
-                    data = archive.read(info)
-                    if suffix in {".dym", ".dymx", ".xml"}:
-                        result["xml"].append(xml_summary(info.filename, data))
-    except zipfile.BadZipFile as exc:
+                if info.is_dir():
+                    continue
+                with archive.open(info) as stream:
+                    if Path(info.filename).suffix.lower() in XML_SUFFIXES:
+                        summary = xml_summary(info.filename, stream.read())
+                        result["xml"].append(summary)
+                        member["sha256"] = summary["sha256"]
+                    else:
+                        member["sha256"] = stream_digest(stream)
+            result["validZip"] = True
+    except (zipfile.BadZipFile, RuntimeError, EOFError) as exc:
+        if result["members"]:
+            result["badMember"] = result["members"][-1]["name"]
         result["zipError"] = str(exc)
     return result
 
 
-def member_hashes(path: Path) -> dict[str, str]:
-    with zipfile.ZipFile(path) as archive:
-        return {
-            info.filename: sha256_bytes(archive.read(info))
-            for info in archive.infolist()
-            if not info.is_dir()
-        }
+def member_hashes(path: Path, inventory: dict | None = None) -> dict[str, str]:
+    info = inventory if inventory is not None else inspect_package(path)
+    if not info["validZip"] or info["duplicateMembers"]:
+        return {}
+    return {entry["name"]: entry["sha256"] for entry in info["members"] if not entry["directory"]}
 
 
-def compare_packages(before: Path, after: Path, strict_members: bool) -> tuple[dict, int]:
+def valid(info: dict) -> bool:
+    return (info["validZip"] and not info["unsafeMembers"] and not info["duplicateMembers"]
+            and all(item["validXml"] for item in info["xml"]))
+
+
+def compare_packages(before: Path, after: Path, strict_members: bool, require_identical=False) -> tuple[dict, int]:
     before_info = inspect_package(before)
-    after_info = inspect_package(after)
-    before_hashes = member_hashes(before) if before_info["validZip"] else {}
-    after_hashes = member_hashes(after) if after_info["validZip"] else {}
+    raw = after.read_bytes()
+    identical = before_info["sha256"] == sha256_bytes(raw)
+    after_info = dict(before_info, path=str(after)) if identical else inspect_package(after, raw)
+    before_hashes = member_hashes(before, before_info)
+    after_hashes = member_hashes(after, after_info)
     before_names = set(before_hashes)
     after_names = set(after_hashes)
     result = {
@@ -148,16 +172,59 @@ def compare_packages(before: Path, after: Path, strict_members: bool) -> tuple[d
             name for name in before_names & after_names if before_hashes[name] == after_hashes[name]
         ),
         "strictMembers": strict_members,
+        "sameArchive": identical,
     }
-    invalid = (
-        not before_info["validZip"]
-        or not after_info["validZip"]
-        or bool(before_info["unsafeMembers"])
-        or bool(after_info["unsafeMembers"])
-        or any(not item["validXml"] for item in before_info["xml"] + after_info["xml"])
-        or (strict_members and (result["addedMembers"] or result["removedMembers"]))
-    )
+    invalid = (not valid(before_info) or not valid(after_info)
+               or (require_identical and not identical)
+               or (strict_members and (result["addedMembers"] or result["removedMembers"])))
     return result, 2 if invalid else 0
+
+
+def batch_files(root: Path) -> dict[str, Path]:
+    files = {}
+    pending = [root]
+    while pending:
+        for path in pending.pop().iterdir():
+            if path.is_symlink():
+                raise ValueError("batch contains a symbolic link")
+            if path.is_dir():
+                pending.append(path)
+            elif path.suffix.lower() == ".zip":
+                if not path.is_file():
+                    raise ValueError("expected a ZIP file")
+                files[path.relative_to(root).as_posix()] = path
+    return files
+
+
+def zip_digest(path: Path) -> str:
+    if not path.is_file() or path.resolve(strict=True) != path:
+        raise ValueError("missing or redirected ZIP")
+    with path.open("rb") as stream:
+        if not zipfile.is_zipfile(stream):
+            raise ValueError("invalid ZIP")
+        stream.seek(0)
+        return stream_digest(stream)
+
+
+def verify_batch(before: Path, originals: Path, after: Path, restore: list[str]) -> tuple[dict, int]:
+    """Compare whole archives by relative path. Never restore, unpack or rewrite a file."""
+    roots = [p.resolve(strict=True) for p in (before, originals, after)]
+    if len(set(roots)) != 3 or any(p in q.parents for p in roots for q in roots):
+        raise ValueError("use three independent snapshot directories")
+    before, originals, after = roots
+    previous, actual = batch_files(before), batch_files(after)
+    targets = set(restore)
+    if not targets or len(targets) != len(restore) or not targets <= previous.keys():
+        raise ValueError("restoration scope must contain distinct relative ZIP paths in the baseline")
+    rows = []
+    for key in sorted(previous.keys() | actual.keys()):
+        source = originals / key if key in targets else previous.get(key)
+        expected = zip_digest(source) if source else None
+        found = zip_digest(actual[key]) if key in actual else None
+        rows.append({"path": key, "restore": key in targets, "expectedSha256": expected,
+                     "actualSha256": found, "match": expected == found})
+    matched = all(row["match"] for row in rows)
+    return {"sameAsExpected": matched, "archives": rows}, 0 if matched else 2
 
 
 # These are template style IDs verified for each model. XML tags come from the template, not the style name.
@@ -346,28 +413,46 @@ def parse_args() -> argparse.Namespace:
     review = subparsers.add_parser("review-page", help="Review page scope and native state options offline")
     review.add_argument("package", type=Path)
     review.add_argument("--sdk-jar", type=Path, help="Local bos-metadata JAR for the target version")
+    group = subparsers.add_parser("review-group", help="Check entity, base form and direct PC layouts together")
+    group.add_argument("base", type=Path, help="Candidate ZIP with one entity and its base form")
+    group.add_argument("--layout", action="append", type=Path, default=[], help="Candidate PC layout ZIP (repeatable)")
+    group.add_argument("--template", action="append", type=Path, default=[],
+                       help="Same-version ancestor XML or ZIP, one per option")
+    group.add_argument("--previous-base", type=Path, help="Existing base ZIP in the target environment")
+    group.add_argument("--previous-layout", action="append", type=Path, default=[],
+                       help="Existing layout ZIP, matched to candidate by form ID (repeatable)")
+    group.add_argument("--all-fields", action="store_true", help="Require designer-accessible controls for every field")
     compare_parser = subparsers.add_parser("compare", help="Compare two ZIPs without modifying them")
     compare_parser.add_argument("before", type=Path)
     compare_parser.add_argument("after", type=Path)
     compare_parser.add_argument("--strict-members", action="store_true")
+    compare_parser.add_argument("--require-identical", action="store_true", help="Require the same whole ZIP digest")
+    batch = subparsers.add_parser("verify-batch", help="Read-only check of a partial restoration and all other ZIPs")
+    batch.add_argument("before", type=Path, help="Pre-restoration snapshot of the batch")
+    batch.add_argument("originals", type=Path, help="Trusted original ZIPs at matching relative paths")
+    batch.add_argument("after", type=Path, help="Readback snapshot of the batch")
+    batch.add_argument("--restore", action="append", required=True, help="Restored ZIP path relative to the batch, repeatable")
     return parser.parse_args()
 
 
 def main() -> int:
     args = parse_args()
-    if args.command == "review-page":
-        result, code = review_page(args.package, args.sdk_jar)
-    elif args.command == "inspect":
-        result = inspect_package(args.package)
-        code = 0
-        if (
-            not result["validZip"]
-            or result["unsafeMembers"]
-            or any(not item["validXml"] for item in result["xml"])
-        ):
-            code = 2
-    else:
-        result, code = compare_packages(args.before, args.after, args.strict_members)
+    try:
+        if args.command == "review-group":
+            from metadata_group import review_group
+            result, code = review_group(args, safe_member, review_xml)
+        elif args.command == "review-page":
+            result, code = review_page(args.package, args.sdk_jar)
+        elif args.command == "inspect":
+            result = inspect_package(args.package)
+            code = 0 if valid(result) else 2
+        elif args.command == "verify-batch":
+            result, code = verify_batch(args.before, args.originals, args.after, args.restore)
+        else:
+            result, code = compare_packages(args.before, args.after, args.strict_members, args.require_identical)
+    except (OSError, ValueError, RuntimeError) as exc:
+        result = {"error": str(exc) if isinstance(exc, ValueError) else "unreadable input or invalid snapshot"}
+        code = 2
     json.dump(result, sys.stdout, ensure_ascii=False, indent=2)
     sys.stdout.write("\n")
     return code

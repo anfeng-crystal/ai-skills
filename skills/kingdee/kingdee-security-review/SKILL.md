@@ -1,6 +1,6 @@
 ---
 name: kingdee-security-review
-description: "审查苍穹代码、OpenAPI 鉴权、MCP 租户和角色权限，核实风险及授权边界，脱敏报告。普通开发、登录和客户端发现除外。"
+description: "防御性审查苍穹代码、OpenAPI 鉴权、MCP 租户、组织与角色的生效权限，核实风险、授权边界并脱敏报告。普通业务缺数、登录和客户端发现除外。"
 license: MIT
 metadata:
   author: "anfeng"
@@ -14,7 +14,7 @@ metadata:
 
 ## 触发条件与审阅模式
 
-默认用 `audit` 只读审查本地源码、差异、配置摘录、元数据或报告。给出网址、环境名、旧验证记录或社区文章都不构成联网授权。普通插件开发和排障用 `kingdee-cosmic`，签名用 `kingdee-sdk-helper`，仅客户端调用、参数或工具发现用 `kingdee-openapi-client`。不用旧图组件，不自动提交 DMP 缺陷或写外部审计系统。
+默认用 `audit` 在本地只读核查所给源码、差异、配置摘录、元数据或报告。只需定位登录或业务缺数时，先核对会话或领域过滤依据。明确要求审查风险或有效权限时，权限审阅以主体、组织、动作和生效范围为单位。已有材料足够时直接给证据及最小整改建议，不扩展到在线探测。给出网址、环境名、旧验证记录或社区文章都不构成联网授权。普通插件开发和排障用 `kingdee-cosmic`，签名用 `kingdee-sdk-helper`，仅客户端调用、参数或工具发现用 `kingdee-openapi-client`。不用旧图组件，不自动提交 DMP 缺陷或写外部审计系统。
 
 仅当任务需要接触运行服务时，先查[模式](references/modes.md)和[目标范围](references/target-scope.md)。静态证据可以独立审阅，缺授权或范围的现场步骤标为 `blocked by scope`。
 
@@ -30,7 +30,7 @@ metadata:
 | 页面、操作、插件挂载 | 用 `kingdee-metadata-analyzer` 的[元数据证据](references/metadata-security-scope.md)核对表单、控件、插件与来源。仅有类名不能证明入口已挂载。 |
 | OpenAPI | 按[接口审查](references/openapi-audit.md)核对入口、处理方法、参数、鉴权和过滤链，区分应用授权与代理用户业务权限。入口证据不全且无独立运行证据时标明“入口点未确认”，等级至多 Low。 |
 | MCP 注册、迁移或租户隔离 | 按[MCP 范围](references/mcp-registration-scope.md)区分注册状态、客户端实际发现、应用授权和用户权限。审阅不执行下架、重置或导入。 |
-| 批量角色或功能权限 | 按[批量权限证据](references/security-controls.md#批量权限证据)核对保存、关系变化、组织与其他授权路径。删除一条关系不足以确认最终权限消失。 |
+| 批量角色或功能权限 | 按[批量权限证据](references/security-controls.md#批量权限证据)按组织分别核对保存前后的用户角色关系和有效权限记录，查其他授权路径。区分个人关系和共享角色的功能，按实际保存的差异判断影响范围。删除一条关系不足以确认最终权限消失。 |
 | 其他代码风险 | 查[安全控制](references/security-controls.md)，记录输入来源、调用链、敏感操作、过滤或权限控制、开关、反证与缺口。 |
 
 ## 报告输出与脱敏门禁

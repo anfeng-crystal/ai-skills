@@ -74,13 +74,15 @@ python3 scripts/metadata_author.py rollback candidate.zip candidate.zip.rollback
 插件相关节点（`Plugin`、`Plugins`、`JsPlugins`，或其直接子节点）必须附带：
 
 ```json
-"plugin_evidence": {
-  "source": "kingdee-metadata-analyzer",
-  "reference": "目标业务对象、页面/操作和插件身份的只读取证标识"
+{
+  "plugin_evidence": {
+    "source": "kingdee-metadata-analyzer",
+    "reference": "目标业务对象、页面/操作和插件身份的只读取证标识"
+  }
 }
 ```
 
-执行器只接受该来源且 `reference` 非空；agent 先完成业务对象取证，再生成内部描述。
+`source` 固定表示取证来源 `kingdee-metadata-analyzer`，即使安装名为 `kingdee-metadata` 也保留原值。先核实同一业务对象、页面或操作及插件身份，再填入非空、可追溯的 `reference`。
 
 对新增控件上的非空 `Lock` 或现有控件的非空 `Lock` 写入，在对应 `changes[]` 记录原生允许值及证据：
 

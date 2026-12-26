@@ -6,6 +6,40 @@ import { runInNewContext } from "node:vm";
 const routes = readFileSync(new URL("./operation_routes.mjs", import.meta.url), "utf8");
 const transport = readFileSync(new URL("./native.mjs", import.meta.url), "utf8")
     .split("async function action(")[1].split("async function authenticate(")[0];
+const portalAuthentication = readFileSync(new URL("./native.mjs", import.meta.url), "utf8")
+    .split("async function authenticate(")[1].split("async function openDevPortalPageList(")[0];
+
+test("developer portal closes its welcome dialog before routing metadata actions", async () => {
+    const calls = [];
+    const visible = { getClientRects: () => [1] };
+    const scope = {
+        mode: "metadata-import", context: {}, origin: "https://dev.example.test",
+        isolated: null, nativePageOwners: new Map(), remaining: () => 1000,
+        document: {
+            body: { innerText: "" },
+            querySelectorAll: selector => selector === "#dialogShow a"
+                ? [{ ...visible, textContent: "以后再说" }]
+                : [{ ...visible, getAttribute: () => "portal-page" }],
+        },
+        page: {
+            waitForFunction: async (fn, args) => assert.ok(fn(args)),
+            evaluate: async (fn, args) => fn(args),
+            click: async selector => calls.push(selector),
+            waitForSelector: async (selector, options) => calls.push([selector, options.state]),
+            cdp: async () => calls.push("network"),
+            events: async () => [],
+        },
+        openAuthenticatedBrowserPage: async (_, url) => calls.push(url),
+        rememberNativePage: id => id,
+        step: (_, event) => assert.equal(event.welcomeDismissed, true),
+    };
+    const authenticate = runInNewContext("async function authenticate(" + portalAuthentication + "\nauthenticate", scope);
+    assert.equal(await authenticate(), "portal-page");
+    assert.deepEqual(calls, [
+        "https://dev.example.test/ierp/?formId=pc_devportal_main",
+        'loc=css:#dialogShow a:text-is("以后再说")', ["loc=css:#dialogShow", "hidden"], "network",
+    ]);
+});
 
 function setup() {
     const events = [];

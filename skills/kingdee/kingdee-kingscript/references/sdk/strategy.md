@@ -29,8 +29,8 @@ node scripts/check-project.mjs --typescript "<toolchain>/node_modules/typescript
 [检查器](../../scripts/check-project.mjs)用 Node.js 和指定的 TypeScript 编译器读取项目，不运行插件，不改配置，不写编译产物。只在本次内存检查中开启类型检查并禁止输出。仅在已信任的工具链上使用，缺项目配置或 SDK 时说明哪些脚本和签名未验证。
 
 - 退出码 0 表示项目诊断和所列输入检查均通过。1 表示存在诊断或覆盖缺口。2 表示参数、读取、配置或编译器错误。JSON 中 `diagnostics` 给出 TypeScript 编号和可用位置，正文与业务值不输出。
-- `NOT_INCLUDED` 表示文件未被实际加载，先查 `files`、`include`、`exclude` 与项目引用。`NO_CHECK` 表示目标脚本有整文件豁免。`NO_SDK` 表示未加载目标目录下的 SDK 声明。`SDK_MISMATCH` 表示所列声明或脚本直接静态导入、转出的 `@cosmic/`、`@constellation/` 未能定位到目标 SDK 声明。检查 `paths`、模块解析和 `files[].imports` 给出的实际落点。
-- 按业务核对需要的总声明。只加载导出别名时，`skipLibCheck` 可能掩盖缺失的全局类型。未列出的声明、动态导入、逐行豁免、`any`、平台版本和挂载效果仍需单独核实。工具不构建被引用项目，选用实际拥有脚本的配置。
+- `NOT_INCLUDED` 表示文件未被实际加载，先查 `files`、`include`、`exclude` 与项目引用。`NO_CHECK` 表示目标脚本有整文件豁免。`NO_SDK` 表示未加载目标目录下的 SDK 声明。`SDK_MISMATCH` 表示所列声明或脚本直接导入、转出的 `@cosmic/`、`@constellation/` 未能定位到目标 SDK 声明。包括类型位置和动态导入中的字面量模块名。检查 `paths`、模块解析和 `files[].imports` 给出的实际落点。根文件列表没有某脚本时仍要查导入链。
+- 按业务核对需要的总声明。只加载导出别名时，`skipLibCheck` 可能掩盖缺失的全局类型。未列出的声明、运行时拼接的模块名、逐行豁免、`any`、平台版本和挂载效果仍需单独核实。工具不构建被引用项目，选用实际拥有脚本的配置。
 
 ## 桥接与返回值
 

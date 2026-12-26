@@ -114,19 +114,32 @@ async function authenticate() {
     await openAuthenticatedBrowserPage(page, start, remaining(30000));
     if (isolated) step("isolated-browser-identity-verified");
     const selector = `[data-form-id="${ready}"][data-page-id]`;
+    let portalPageId;
     if (developerPortal) {
-        try {
-            await page.waitForSelector("loc=css:" + selector, { state: "visible", timeout: remaining() });
-        } catch (error) {
-            const denied = await page.evaluate(() => (document.body?.innerText || "").includes("无“业务应用”的“查询”权限"));
-            if (denied) throw new Error("当前账号缺少业务应用查询权限，无法通过开发者门户导出");
-            throw error;
+        const portalStarted = Date.now();
+        const deniedText = "无“业务应用”的“查询”权限";
+        await page.waitForFunction(({ selector, deniedText }) =>
+            [...document.querySelectorAll(selector)].some(node => node.getClientRects().length) ||
+            document.body?.innerText.includes(deniedText), { selector, deniedText }, { timeout: remaining() });
+        const portal = await page.evaluate(({ selector, deniedText }) => ({
+            ids: [...new Set([...document.querySelectorAll(selector)].filter(node => node.getClientRects().length)
+                .map(node => node.getAttribute("data-page-id")))],
+            denied: document.body?.innerText.includes(deniedText),
+            welcome: [...document.querySelectorAll("#dialogShow a")].some(node =>
+                node.getClientRects().length && node.textContent.trim() === "以后再说"),
+        }), { selector, deniedText });
+        if (portal.denied) throw new Error("当前账号缺少业务应用查询权限");
+        if (portal.ids.length !== 1) throw new Error("开发者平台未返回唯一的应用管理页面");
+        if (portal.welcome) {
+            await page.click('loc=css:#dialogShow a:text-is("以后再说")');
+            await page.waitForSelector("loc=css:#dialogShow", { state: "hidden", timeout: remaining(3000) });
         }
+        portalPageId = portal.ids[0];
+        step("developer-portal-ready", { elapsedMs: Date.now() - portalStarted, welcomeDismissed: portal.welcome });
     }
     await page.cdp("Network.enable", { maxPostDataSize: 12000 });
     await page.events();
-    return !developerPortal ? null : rememberNativePage(await page.evaluate(selector =>
-        document.querySelector(selector)?.getAttribute("data-page-id"), selector), ready);
+    return developerPortal ? rememberNativePage(portalPageId, ready) : null;
 }
 
 async function openDevPortalPageList(portalId) {

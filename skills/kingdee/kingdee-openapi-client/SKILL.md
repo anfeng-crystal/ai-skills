@@ -1,6 +1,6 @@
 ---
 name: kingdee-openapi-client
-description: "外部调用苍穹或星瀚 OpenAPI（kapi），查 OAuth、接口清单、分页、防重和 MCP 发现、参数与确认。服务端、页面登录及 ISCB 除外。"
+description: "从外部调用苍穹或星瀚已有 OpenAPI（kapi），核对 OAuth、已授权清单、分页、防重、MCP 发现、参数与确认。登记授权、服务端实现和 ISCB 函数除外。"
 license: MIT
 metadata:
   author: "anfeng"
@@ -11,11 +11,11 @@ metadata:
 # 苍穹与星瀚 OpenAPI 客户端
 > Cross-platform Agent Skill
 
-服务端接口用 `kingdee-cosmic`，页面 Cookie/CSRF 用 `kingdee-cosmic-login`，集成云脚本 `queryOpenApi()` 用 `kingdee-iscb-script`，实体字段用 `kingdee-metadata-analyzer`，安全或 MCP 注册范围审阅用 `kingdee-security-review`。
+凭现有权限查清单或调接口时从这里开始。核对平台登记、临时授权和恢复用 `kingdee-platform`。服务端接口用 `kingdee-cosmic`，页面 Cookie/CSRF 用 `kingdee-cosmic-login`，集成云脚本 `queryOpenApi()` 用 `kingdee-iscb-script`，实体字段用 `kingdee-metadata-analyzer`，安全或 MCP 注册范围审阅用 `kingdee-security-review`。
 
 ## 调用模式与授权范围
 
-- 查文档、写模板或核对脱敏响应不发请求。执行前核对环境、接口、动作、数据范围和凭据来源。仅从用户指定的 env、配置或密钥库读取凭据，凭据不能代替授权。代码、日志和答复用占位符，令牌默认只留任务内存，持久缓存位置由用户指定。
+- 查文档、写模板或核对脱敏响应不发请求。区分传输状态、业务码和逐项结果。单页只能证明所读范围，完整对账还要按原筛选检查总量、重复和缺页。执行前核对环境、接口、动作、数据范围和凭据来源。仅从用户指定的 env、配置或密钥库读取凭据，凭据不能代替授权。代码、日志和答复用占位符，令牌默认只留任务内存，持久缓存位置由用户指定。
 - 保存、提交、删除、审核和反审核等写入默认只给模板。测试或集成环境真实写入须明确授权，生产调用须单独授权。授权完整就继续，缺项仅暂停依赖步骤，继续独立准备。
 - 按目标产品、版本、API 引擎与认证方式，用获准的项目依赖、SDK、导出定义或适用版本官方文档核实差异。只知 7.0 不能推断补丁，有具体能力证据则继续。发现冲突先说明，不用新示例替换目标合同。
 

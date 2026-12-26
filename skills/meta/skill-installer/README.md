@@ -82,6 +82,10 @@ npx @anfeng1314/skill-installer install ./my-skill --category auto --json
 
 If auto classification is uncertain, the skill goes to `incoming/<name>` and is not distributed by default.
 
+## Recovering a partial sync
+
+The statuses `installed_sync_incomplete`, `migrated_sync_incomplete` and `updated_sync_incomplete` mean that the source was written. Check the source and each target before retrying. Keep successful links, resolve the reported conflict and preview only the affected Skill and host. Apply that plan and repeat the preview to verify the final links. See [recovery steps](references/operations.md).
+
 ## Remove and Restore
 
 Soft removal deletes only managed symlinks. The source skill directory stays in the active tree.

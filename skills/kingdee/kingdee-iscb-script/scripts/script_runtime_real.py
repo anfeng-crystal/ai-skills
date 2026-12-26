@@ -13,7 +13,7 @@ from typing import Any
 
 
 ROOT = Path(__file__).resolve().parent
-JAR_PATH = ROOT.parent / "assets" / "isc-iscb-util.jar"
+JAR_PATH = Path(os.environ.get("KINGDEE_ISCB_JAR") or ROOT.parent / "assets" / "isc-iscb-util.jar").expanduser().resolve()
 RUNNER_SRC = ROOT / "script_runtime_main" / "ScriptRuntimeMain.java"
 CACHE_ROOT = Path(tempfile.gettempdir()) / "kingdee-iscb-script" / "script_runtime_real"
 TARGET_JAVA_RELEASE = 8

@@ -57,6 +57,7 @@ def menu_parameters():
 
 class DtsTransport:
     def __init__(self, timeout):
+        self.env = environment.selected
         self.params = menu_parameters()
         profile = production_platform_settings if environment.selected == "prod" else dev_settings
         _, self.origin, account = profile()
@@ -147,14 +148,14 @@ class DtsTransport:
             raise ValueError("DTS 下载请求失败") from None
 
     def open_import(self, page):
-        if environment.selected != "dev":
-            raise ValueError("DTS 导入须使用 DEV")
+        if self.env != environment.selected:
+            raise ValueError("当前环境与 DTS 会话不一致，未打开导入向导")
         opened = self.act(page, "toolbarap", "itemClick", ["import_flow", "import_flow"], [{}, []])
         wizard = form_id(opened, IMPORT)
         loaded = self.act(wizard, "", "loadData")
         number = field(loaded, "billno")
         if not re.fullmatch(r"[A-Za-z0-9-]{4,32}", number):
-            raise ValueError("DEV 导入向导未返回有效批号")
+            raise ValueError("目标环境导入向导未返回有效批号")
         return wizard, number
 
     def upload(self, wizard, name, content):
@@ -168,13 +169,13 @@ class DtsTransport:
             }, files={"file": (name, content, mime)}, headers={"kd-csrf-token": self.client.csrf,
                 "x-requested-with": "XMLHttpRequest"}, timeout=self.client.timeout, allow_redirects=False)
             if response.status_code != 200:
-                raise ValueError(f"DEV 文件服务返回 HTTP {response.status_code}")
+                raise ValueError(f"目标环境文件服务返回 HTTP {response.status_code}")
             staged = response.json()
         except requests.RequestException:
-            raise ValueError("DEV 文件上传响应无效") from None
+            raise ValueError("目标环境文件上传响应无效") from None
         if (not isinstance(staged, dict) or staged.get("status") != "success" or
                 str(staged.get("size")) != str(len(content)) or not isinstance(staged.get("url"), str) or not staged["url"]):
-            raise ValueError("DEV 文件服务未确认 DTS 完整暂存")
+            raise ValueError("目标环境文件服务未确认 DTS 完整暂存")
         now = int(time() * 1000)
         file.update(status="success", url=staged["url"], lastModified=now, uploadTime=now,
                     createdate=now, createtime=now, creator=staged.get("creator") or {})
@@ -184,7 +185,7 @@ class DtsTransport:
         result = self.act(wizard, "tbmain", "itemClick", [button, operation], [{}, []])
         prompts = [x for x in objects(result) if x.get("id") == confirmation and text in str(x.get("msg", ""))]
         if len(prompts) != 1:
-            raise ValueError("DEV 未返回指定的原生 DTS 操作确认")
+            raise ValueError("目标环境未返回指定的原生 DTS 操作确认")
         result = self.act(wizard, "", "afterConfirm", [confirmation, 6, prompts[0].get("callbackValue") or ""], [{}, []])
         return form_id(result, JOB)
 
@@ -192,16 +193,16 @@ class DtsTransport:
         try:
             config = self.client.open({"formId": IMPORT, "pkId": task["id"]})
         except requests.RequestException:
-            raise ValueError(f"DEV 未能打开已解析批号 {task['task']}") from None
+            raise ValueError(f"目标环境未能打开已解析批号 {task['task']}") from None
         if config.get("appId") != APP:
-            raise ValueError("DEV 导入任务未路由到 iscb")
+            raise ValueError("目标环境导入任务未路由到 iscb")
         page = config["pageId"]
         loaded = self.act(page, "", "loadData")
         grids = [x["data"] for x in objects(loaded) if x.get("k") == "main_resources" and isinstance(x.get("data"), dict)]
         if len(grids) != 1 or not isinstance(grids[0].get("rows"), list):
-            raise ValueError("DEV 导入任务未回显主资源表格")
+            raise ValueError("目标环境导入任务未回显主资源表格")
         col = grids[0].get("dataindex", {}).get("main_res_number")
         if (field(loaded, "billno") != task["task"] or field(loaded, "state") != "READY" or
                 field(loaded, "progress") != "PARSED" or col is None or [row[col] for row in grids[0]["rows"]] != [code]):
-            raise ValueError(f"DEV 导入页面与已核对批号 {task['task']} 不一致")
+            raise ValueError(f"目标环境导入页面与已核对批号 {task['task']} 不一致")
         return page

@@ -87,7 +87,7 @@ def import_task(task_code, entity=ENTITY):
         """, (task_code, len(suffix), suffix))
         rows = [dict(row) for row in query]
         if len(rows) > 1:
-            raise ValueError("DEV 导入任务单号没有唯一匹配")
+            raise ValueError("目标环境导入任务单号没有唯一匹配")
         if not rows:
             return None
         task = rows[0]
@@ -108,7 +108,7 @@ def wait_import_task(task_code, timeout, parsed, entity=ENTITY):
                      (task["progress"] == "PARSED" if parsed else task["progress"] == "IMPORTED")):
             return task
         if monotonic() >= deadline:
-            raise ValueError(f"DEV 导入任务 {task_code} 尚未到达终态，可用 import-results 核对")
+            raise ValueError(f"目标环境导入任务 {task_code} 尚未到达终态，可用 import-results 核对")
         sleep(0.8)
 
 

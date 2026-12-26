@@ -9,7 +9,7 @@ pwcli --session research open https://example.com/app
 pwcli --session research snapshot
 ```
 
-已经打开的页面从 `tab-list` 开始。切换或新开标签页后重新取引用。
+已经打开的页面从 `tab-list` 开始。当前 CLI 会替换同名会话，已有会话不要再次 `open`。切换或新开标签页后重新取引用。
 
 ```bash
 pwcli --session research tab-list

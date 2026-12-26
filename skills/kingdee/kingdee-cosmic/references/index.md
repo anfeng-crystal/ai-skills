@@ -36,4 +36,4 @@
 - BOTP、数据对象、查询与消息分别见[转换](botp-convert.md)、[DynamicObject](dynamic-object.md)、[查询与 DataSet](query-dataset.md)、[Cache/MQ](cache-mq-runtime.md)。
 - [元数据改动](workflow-metadata-change.md)、[扩展点盘点](extension-inventory.md)、[导出](list-export-format.md)、[OpenAPI 字段合同](openapi-metadata-contract.md)。
 - 工作流按[主题](workflow-task-subject.md)、[提交审核](workflow-submit-audit.md)或[参与人](workflow-participant-behavior.md)选择。单据水印见[表单插件](base/plugin/plugin-form.md#按单据内容生成水印)。
-- 元数据查有效继承和移动、派生页面挂载，复用同环境 inventory。工程与 COSMIC_HOME 用 `kingdee-kddt`；页面脚本、独立控件、服务端脚本、ISCB 各用对应 Skill。登录、外部 OpenAPI、KSQL 分别用 `kingdee-cosmic-login`、`kingdee-openapi-client`、`kingdee-sql-and-data`。启动、[平台命令](../../kingdee-testing/references/platform-cli.md)和[页面测试](../../kingdee-testing/references/ui-testing.md)用 `kingdee-testing`。
+- 元数据查有效继承和移动、派生页面挂载，复用同环境 inventory。工程与 COSMIC_HOME 用 `kingdee-kddt`；页面脚本、独立控件、服务端脚本、ISCB 各用对应 Skill。登录、外部 OpenAPI、KSQL 分别用 `kingdee-cosmic-login`、`kingdee-openapi-client`、`kingdee-sql-and-data`。[平台命令](../../kingdee-platform/references/platform-cli.md)用 `kingdee-platform`。启动和[页面测试](../../kingdee-testing/references/ui-testing.md)用 `kingdee-testing`。

@@ -31,6 +31,20 @@ test('browser selection is explicit, supports existing host path, and isolates C
   assert.throws(() => browserLaunchOptions({}, { HTML_QUALITY_BROWSER_PATH: '/chrome', HTML_QUALITY_BROWSER_CHANNEL: 'chrome' }), /不能同时/);
 });
 
+test('macOS sandbox reports unavailable desktop checks without launching the app', {skip:process.platform !== 'darwin'}, async t => {
+  const old = process.env.CODEX_SANDBOX;
+  t.after(() => {
+    if (old === undefined) delete process.env.CODEX_SANDBOX;
+    else process.env.CODEX_SANDBOX = old;
+  });
+  process.env.CODEX_SANDBOX = 'seatbelt';
+  for (const args of [{browserChannel:'chrome'}, {browserPath:'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'}]) {
+    const findings = [];
+    assert.deepEqual(await runVisualChecks(args, findings), {});
+    assert.equal(findings[0].code, 'desktop_browser_restricted');
+  }
+});
+
 test('smoke rejects no-op focus, empty search, existing active and aria-sort states', async (t) => {
   const browser = await browserOrSkip(t);
   if (!browser) return;

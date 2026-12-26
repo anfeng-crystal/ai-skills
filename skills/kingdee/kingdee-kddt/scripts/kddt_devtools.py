@@ -19,7 +19,7 @@ from kddt_environment import cmd_update_env
 VERSION = "2.3.5-GA"
 SCRIPT_DIR = Path(__file__).resolve().parent
 SKILL_DIR = SCRIPT_DIR.parent
-ASSET_DIR = SKILL_DIR / "assets" / "kddt" / VERSION
+ASSET_DIR = Path(os.environ.get("KINGDEE_KDDT_HOME") or SKILL_DIR / "assets" / "kddt" / VERSION).expanduser().resolve()
 PROJECT_TEMPLATE_DIR = ASSET_DIR / "templates" / "projects"
 JAVA_TEMPLATE_DIR = ASSET_DIR / "templates" / "java"
 

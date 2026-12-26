@@ -50,6 +50,10 @@ Use the [evaluation contract](references/evaluation-contract.md) and [rubric](re
 
 `full_test` means the task was actually executed and its result checked; predicted behavior is `dry_run`. Independent review, operating-system coverage, real-service coverage, and measured token savings are separate claims that each need evidence. Missing measurements stay unavailable.
 
+When comparing two entry points, hold the model, effort, inputs, project rules and tool permissions constant. Start a fresh session for each case and alternate the order. To test automatic selection, omit explicit Skill names and inspect the actions taken. Check the original artifacts against the same criteria before comparing time and token use. Record first attempts separately from retests and check a different use case for the same failure.
+
+In a restricted macOS process, the screenshot tool stops before falling back to a desktop browser when the headless runtime is missing. The host can open the same artifact and record visual and interaction checks separately.
+
 ## The Optimization Cycle
 
 1. Identify the maintainable source, authorized scope, existing changes, and a recoverable baseline.

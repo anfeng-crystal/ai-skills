@@ -15,7 +15,7 @@ TASK_OUTCOME = re.compile(r"> Task (:\S+) (NO-SOURCE|SKIPPED|UP-TO-DATE|FROM-CAC
 def find_gradlew(start: Path) -> Path | None:
     current = start.resolve()
     for candidate_dir in [current, *current.parents]:
-        candidate = candidate_dir / "gradlew"
+        candidate = candidate_dir / ("gradlew.bat" if sys.platform == "win32" else "gradlew")
         if candidate.exists() and candidate.is_file():
             return candidate
     return None
@@ -27,6 +27,11 @@ def build_command(gradlew: Path, tasks: list[str], tests: list[str], extra_args:
     for test in tests:
         command.extend(["--tests", test])
     command.extend(extra_args)
+    if sys.platform == "win32":
+        # Batch arguments pass through cmd.exe. Do not interpret shell syntax as Gradle options.
+        if any(re.search(r'[\r\n"&|<>^%]', arg) for arg in command[1:]):
+            raise ValueError("Windows Gradle arguments contain shell metacharacters")
+        return ["cmd.exe", "/d", "/v:off", "/c", r".\gradlew.bat", *command[1:]]
     return command
 
 
@@ -81,7 +86,10 @@ def main() -> int:
     extra_args = args.gradle_args
     if extra_args and extra_args[0] == "--":
         extra_args = extra_args[1:]
-    command = build_command(gradlew, args.task, args.tests, extra_args)
+    try:
+        command = build_command(gradlew, args.task, args.tests, extra_args)
+    except ValueError as exc:
+        parser.error(str(exc))
     result = {
         "ok": True,
         "project": str(project),

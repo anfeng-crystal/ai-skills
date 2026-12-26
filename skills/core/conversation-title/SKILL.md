@@ -10,8 +10,8 @@ description: "Name a new root chat once its goal is clear. Explicitly requested 
 ## Trigger and workflow
 
 - Auto-name an untitled new root silently when its main deliverable is clear. Wait through greetings, acknowledgements, host commands, attachment-only turns and tasks with no clear priority.
-- Keep existing titles. Resuming or changing topics never restarts automatic naming. An explicit request to rename this root can replace its title.
-- Classify the outcome. Research followed by implementation is `功能`, diagnosis followed by a fix is `修复`, comparison alone is `研究`, and a proof of concept is `探索`.
+- Keep existing titles, including after a handoff or context reset. Resuming or changing topics never restarts automatic naming. An explicit request to rename this root can replace its title.
+- Classify the requested outcome. A review checkpoint, lookup or build step does not replace the main goal. Research followed by implementation is `功能`, diagnosis followed by a fix is `修复`, comparison alone is `研究`, and a proof of concept is `探索`.
 
 ## Output contract
 

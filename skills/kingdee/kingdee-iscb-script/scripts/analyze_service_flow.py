@@ -366,7 +366,16 @@ def endpoint(value: Any) -> str:
     return scalar_text(value)
 
 
-def normalize_links(value: Any, location: str, diagnostics: list[dict[str, Any]]) -> list[dict[str, Any]]:
+def diagram_title(value: Any) -> str:
+    """A visible caption is not an executable condition. Never display the expression."""
+    text = " ".join(localized_name(value).split())
+    if (SENSITIVE_INLINE_RE.search(text) or URL_LITERAL_RE.search(text)
+            or JDBC_LITERAL_RE.search(text) or re.search(r"[<>{}]|\d{11,}", text)):
+        return "标题已隐去"
+    return text
+
+
+def normalize_links(value: Any, location: str, diagnostics: list[dict[str, Any]], *, captions=False) -> list[dict[str, Any]]:
     items: Iterable[tuple[Any, Any]]
     if isinstance(value, dict):
         items = value.items()
@@ -393,7 +402,8 @@ def normalize_links(value: Any, location: str, diagnostics: list[dict[str, Any]]
                 "id": scalar_text(raw_link_id, scalar_text(key, f"link-{len(links)}")),
                 "source": source,
                 "target": target,
-                "has_condition": bool(link.get("condition") or link.get("title")),
+                "has_condition": bool(link.get("condition") or link.get("script")),
+                **({"caption": diagram_title(link.get("title"))} if captions else {}),
             }
         )
     return links
@@ -440,6 +450,7 @@ def inspect_scope(
     scripts: list[dict[str, Any]],
     depth: int = 0,
     scope_node_ids: tuple[str, ...] = (),
+    captions: bool = False,
 ) -> dict[str, Any]:
     if depth > 32:
         diagnostics.append(diagnostic("error", "SUBFLOW_DEPTH", path, "subflow nesting exceeds 32 levels"))
@@ -457,7 +468,7 @@ def inspect_scope(
         }
 
     nodes = normalize_nodes(container.get("nodes"), f"{path}.nodes", diagnostics)
-    links = normalize_links(container.get("links"), f"{path}.links", diagnostics)
+    links = normalize_links(container.get("links"), f"{path}.links", diagnostics, captions=captions)
     node_ids = {node_id for node_id, _ in nodes}
     node_infos: list[dict[str, Any]] = []
     children: list[dict[str, Any]] = []
@@ -524,6 +535,7 @@ def inspect_scope(
                     scripts,
                     depth + 1,
                     scope_node_ids + (node_id,),
+                    captions=captions,
                 )
             )
 
@@ -688,7 +700,7 @@ def flatten_scopes(scope: dict[str, Any]) -> Iterator[dict[str, Any]]:
         yield from flatten_scopes(child)
 
 
-def inspect_flow(record: dict[str, Any], diagnostics: list[dict[str, Any]], scripts: list[dict[str, Any]]) -> dict[str, Any]:
+def inspect_flow(record: dict[str, Any], diagnostics: list[dict[str, Any]], scripts: list[dict[str, Any]], *, captions=False) -> dict[str, Any]:
     value = record["value"]
     number = scalar_text(value.get("number", ""))
     name = localized_name(value.get("name"), number)
@@ -722,6 +734,7 @@ def inspect_flow(record: dict[str, Any], diagnostics: list[dict[str, Any]], scri
         record["location"],
         diagnostics,
         scripts,
+        captions=captions,
     )
     flow["root_scope"] = root
     scopes = list(flatten_scopes(root))
@@ -782,6 +795,7 @@ def inspect_path(
     flow_selector: str | None = None,
     max_input_bytes: int = DEFAULT_MAX_INPUT_BYTES,
     max_zip_members: int = DEFAULT_MAX_ZIP_MEMBERS,
+    *, captions: bool = False,
 ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     records: list[dict[str, Any]] = []
     inputs = []
@@ -802,7 +816,7 @@ def inspect_path(
     diagnostics: list[dict[str, Any]] = []
     scripts: list[dict[str, Any]] = []
     flow_records = [record for record in records if record["value"].get("$entityname") == "isc_service_flow"]
-    flows = [inspect_flow(record, diagnostics, scripts) for record in flow_records]
+    flows = [inspect_flow(record, diagnostics, scripts, captions=captions) for record in flow_records]
 
     by_number: dict[str, list[dict[str, Any]]] = defaultdict(list)
     for flow in flows:
@@ -982,7 +996,10 @@ def mermaid_report(report: dict[str, Any]) -> str:
                 blocks.append(f'    {aliases[node["id"]]}["{label}"]')
             for link in scope["links"]:
                 if link["source"] in aliases and link["target"] in aliases:
-                    blocks.append(f"    {aliases[link['source']]} --> {aliases[link['target']]}")
+                    label = link.get("caption") or ("条件待核" if link["has_condition"] else "")
+                    caption = mermaid_label(label).replace("|", "&#124;").replace("`", "&#96;")
+                    edge = f'-->|"{caption}"|' if caption else "-->"
+                    blocks.append(f"    {aliases[link['source']]} {edge} {aliases[link['target']]}")
             blocks.extend(["```", ""])
     return "\n".join(blocks).rstrip() + "\n"
 
@@ -1134,7 +1151,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("input", type=Path, help="DTS file or ZIP package")
     parser.add_argument("--flow", help="require one exact service-flow number")
-    parser.add_argument("--format", choices=("json", "markdown", "mermaid"), default="json")
+    parser.add_argument("--format", choices=("json", "markdown", "mermaid", "html"), default="json")
     parser.add_argument("--output", type=Path, help="write the report instead of stdout")
     parser.add_argument(
         "--extract-scripts",
@@ -1165,11 +1182,17 @@ def main(argv: list[str] | None = None) -> int:
             args.flow,
             max_input_bytes=args.max_input_bytes,
             max_zip_members=args.max_zip_members,
+            captions=args.format in {"mermaid", "html"},
         )
         input_digest = file_sha256(args.input)
         report["input_container_sha256"] = input_digest
         if args.format == "mermaid" and args.flow and report["selection"]["status"] != "selected":
             raise InspectionError("Mermaid output requires one unambiguous --flow match")
+        if args.format == "html":
+            if not args.flow or report["selection"]["status"] != "selected" or report["diagnostic_counts"]["error"]:
+                raise InspectionError("画布需要唯一流程和完整连线。请先用 --format json 查看结构诊断。")
+            if args.extract_scripts:
+                raise InspectionError("画布预览不提取脚本")
         prepared_scripts: list[tuple[Path, str]] = []
         if args.extract_scripts:
             protected = [args.input]
@@ -1197,6 +1220,11 @@ def main(argv: list[str] | None = None) -> int:
             content = json.dumps(report, ensure_ascii=False, indent=2, allow_nan=False) + "\n"
         elif args.format == "markdown":
             content = markdown_report(report)
+        elif args.format == "html":
+            from flow_canvas import render
+            flow = report["flows"][0]
+            scopes = list(flatten_scopes(flow["root_scope"]))
+            content = render(diagram_title(flow["name"]), scopes, diagram_title)
         else:
             content = mermaid_report(report)
         if args.output:

@@ -1,6 +1,6 @@
 ---
 name: kingdee-custom-control
-description: "开发、修复或交付苍穹 KDApi 控件，核对方案 ID、生命周期、双端测试和 ZIP。仅页面调用用 kingdee-frontend-script。"
+description: "开发、修复或交付苍穹独立 KDApi 控件本体，核对方案 ID、生命周期、双端测试、构建和 ZIP。页面调用已有控件用 kingdee-frontend-script。"
 ---
 
 # Kingdee KDApi Controls
@@ -9,7 +9,7 @@ description: "开发、修复或交付苍穹 KDApi 控件，核对方案 ID、�
 
 ## 触发条件与交付模式
 
-仅查配置、源码或现有 ZIP 时只读。页面 `invoke/onCustomMsgEvent` 用 `kingdee-frontend-script`。服务端 `customEvent`、`CustomControl.setData` 按语言用 `kingdee-cosmic` 或 `kingdee-kingscript`。表单、控件 key、方案、领域和模块查 `kingdee-metadata-analyzer`。
+只有交付控件本体才进入工程构建。先核对原生控件的属性、布局和规则。普通样式、间距或显隐能直接配置时沿用原控件。仅查配置、源码或现有 ZIP 时只读。页面 `invoke/onCustomMsgEvent` 用 `kingdee-frontend-script`。服务端 `customEvent`、`CustomControl.setData` 按语言用 `kingdee-cosmic` 或 `kingdee-kingscript`。表单、控件 key、方案、领域和模块查 `kingdee-metadata-analyzer`。
 
 | 任务 | 完成条件 |
 |---|---|
@@ -17,7 +17,7 @@ description: "开发、修复或交付苍穹 KDApi 控件，核对方案 ID、�
 | `release` 本地交付 | 单测、构建和包校验通过，交付 ZIP、可复算 SHA-256 与清单。 |
 | `deploy-approved` 平台安装 | 环境、页面、方案、动作和回滚方案获批后上传绑定，在目标版本与目标端验收。 |
 
-默认覆盖 PC 和移动端，用户明确限定才缩小范围。核对标识和通信合同，不猜方案 ID。复用工程和指定技术栈，修复时不重新初始化。React、Vue 和外部构建按[框架接入](references/framework-projects.md)核对入口和锁定依赖，框架测试与构建仅证明对应环节。
+按约定端别和工程实际入口验证。双端共用时两端都测，单端任务不新建另一端入口。核对标识和通信合同，不猜方案 ID。复用工程和指定技术栈，修复时不重新初始化。React、Vue 和外部构建按[框架接入](references/framework-projects.md)核对入口和锁定依赖，框架测试与构建仅证明对应环节。
 
 ## 版本依据与实现流程
 
@@ -26,7 +26,7 @@ description: "开发、修复或交付苍穹 KDApi 控件，核对方案 ID、�
 - 版本未知可用 `--platform-version unknown` 生成经典候选并完成本地 release。保留 `platformEvidence.profileStatus=candidate`，不承诺兼容或可部署。`verified` 需实际版本、来源和核验时间，脚本只能检查声明。
 - 按[运行合同](references/runtime-contract.md)选生命周期。经典用 `init/update`。仅核实 7.0.4+ 且需新版时显式选 `modern-kdapi-v7.0.4`，保留 `init` 和所需新钩子，移除旧 `update`。仅知 7.0 不推定支持 7.0.4+ 钩子或 8.0.1 接口。平台销毁入口为 `destoryed`，只用 `destroyed` 需目标依据。
 - 核实 `controlId == platform.schemeId == KDApi.register` 的注册 ID。页面调用用控件 key。按需约定事件名、请求和响应 JSON、空值、失败与重试幂等，前后端共用样例。移除多余演示事件与字段，同步 `features` 和测试。
-- DOM 限于实例的 `model.dom`。增量更新保留未传的数据或锁定状态，显式清空按合同处理。异步就绪后应用最新状态，交互时重查锁定。锁定时可刷新展示，不发操作消息。验证重复挂载、销毁后迟到回调及监听、定时器、组件释放。核对第三方依赖版本、许可、完整性和 CSP。
+- DOM 限于实例的 `model.dom`。增量更新保留未传的数据或锁定状态，显式清空按合同处理。异步模板和事件回调都先核实仍属当前实例，销毁或重建后旧回调失效。就绪时应用最新状态，交互时重查锁定，锁定时只更新展示。区分展示值、是否发送和实际消息体，后者按事件合同核实。验证监听、定时器和组件已释放。核对第三方依赖版本、许可、完整性和 CSP。
 
 ## 本地命令按任务选用
 

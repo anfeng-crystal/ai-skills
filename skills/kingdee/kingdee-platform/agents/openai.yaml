@@ -1,0 +1,7 @@
+interface:
+  display_name: "Kingdee Platform CLI"
+  short_description: "苍穹菜单、导入导出、调度、集成云、OpenAPI 登记授权与操作回读"
+  default_prompt: "使用 $kingdee-platform 按工程配置与授权执行指定平台命令，回读同一对象、版本或请求，说明结果及恢复状态。"
+
+policy:
+  allow_implicit_invocation: true

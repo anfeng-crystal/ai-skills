@@ -57,7 +57,9 @@ export async function smokeTestInteraction(page) {
       if (await changedAfter(page, before)) return { ok: true, action: action.name };
       await target.fill(original, { timeout: 1500 });
     } else {
-      await target.click({ timeout: 1500 });
+      // A cold headless browser may need several seconds to dispatch its first click.
+      // Never repeat a timed-out action, since it could already have taken effect.
+      await target.click({ timeout: 5000 });
       if (await changedAfter(page, before)) return { ok: true, action: action.name };
     }
   }

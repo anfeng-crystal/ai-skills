@@ -1,13 +1,25 @@
 // Only the service-flow detail check opts into this ephemeral browser.
 // Keep navigation, signed form actions and identity checks in the shared native scripts.
+import { createRequire } from "node:module";
+import { resolve } from "node:path";
+
 export async function openFlowBrowser(origin) {
+    // macOS can abort desktop Chrome during app registration in a restricted shell.
+    if (process.platform === "darwin" && process.env.CODEX_SANDBOX === "seatbelt" &&
+        /^chrome(?:-|$)/.test(process.env.KINGDEE_PLAYWRIGHT_CHANNEL || "")) {
+        console.log('DEVCLI {"step":"isolated-browser-restricted"}');
+        throw new Error("当前沙箱无法启动桌面 Chrome。请在允许启动隔离浏览器的环境执行。");
+    }
     let browser;
     try {
-        const { chromium } = await import("playwright");
-        browser = await chromium.launch({ headless: true });
+        const root = process.env.KINGDEE_PLAYWRIGHT_ROOT;
+        const { chromium } = root
+            ? createRequire(resolve(root, "package.json"))("playwright")
+            : await import("playwright");
+        browser = await chromium.launch({ headless: true, channel: process.env.KINGDEE_PLAYWRIGHT_CHANNEL || undefined });
     } catch {
         console.log('DEVCLI {"step":"isolated-browser-unavailable"}');
-        throw new Error("隔离浏览器需要 Playwright 和无头 Chromium");
+        throw new Error("请核对 Playwright 安装路径 KINGDEE_PLAYWRIGHT_ROOT 和浏览器通道 KINGDEE_PLAYWRIGHT_CHANNEL");
     }
     try {
         const context = await browser.newContext({ acceptDownloads: false, serviceWorkers: "block" });

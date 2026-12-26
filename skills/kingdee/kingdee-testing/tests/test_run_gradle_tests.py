@@ -18,6 +18,21 @@ spec.loader.exec_module(runner)
 
 
 class GradleSummaryTest(unittest.TestCase):
+    def test_windows_wrapper_uses_batch_file_and_preserves_individual_arguments(self):
+        with tempfile.TemporaryDirectory(prefix="带 空格 ") as directory:
+            project = Path(directory)
+            for name in ("gradlew", "gradlew.bat"):
+                (project / name).touch()
+            with mock.patch.object(runner.sys, "platform", "win32"):
+                wrapper = runner.find_gradlew(project / "child")
+                self.assertEqual(wrapper, project.resolve() / "gradlew.bat")
+                command = runner.build_command(wrapper, [":app:test"], ["a.B.*"], ["--offline"])
+                self.assertEqual(command[-4:], [":app:test", "--tests", "a.B.*", "--offline"])
+                self.assertIn(r".\gradlew.bat", command)
+                with self.assertRaises(ValueError):
+                    runner.build_command(wrapper, ["test&&other"], [], [])
+
+
     @unittest.skipIf(os.name == 'nt', 'POSIX wrapper fixture')
     def test_json_is_a_single_document_and_keeps_module_outcomes_separate(self):
         with tempfile.TemporaryDirectory(prefix='gradle output ') as folder:

@@ -1,6 +1,6 @@
 ---
 name: kingdee-frontend-script
-description: "开发、排查和验证苍穹 PC 或移动页脚本 index.js、index_m.js、设计器 CSS、didMount 与卸载、联动、表格和树、fetchData 与控件调用。独立控件包、后端和普通网站除外。"
+description: "实现或排查苍穹现有 PC 或移动页的 index.js、index_m.js、设计器 CSS、didMount 与卸载、联动、表格和树、fetchData 与控件调用。独立控件、服务端和普通网站除外。"
 license: MIT
 metadata:
   author: "anfeng"
@@ -14,13 +14,15 @@ metadata:
 
 ## 触发条件与授权模式
 
-先看当前会话、文件、导入和生命周期。“脚本”仍有影响实现的歧义时只问一次，继续独立取证。页面侧 `invoke`、`onCustomMsgEvent` 属于本入口。独立 KDApi 控件用 `kingdee-custom-control`，服务端 KingScript 用 `kingdee-kingscript`，Java 插件、报表取数分别用 `kingdee-cosmic`、`kingdee-report`。
+先查目标端实际加载的文件、导入与事件绑定。优先核对原生事件。原生属性或界面规则足够时交 `kingdee-metadata-change`。改稿只列受影响的控件和差异，按实际尺寸复查相邻布局、溢出与交互。“脚本”仍有影响实现的歧义时只问一次，继续独立取证。页面侧 `invoke`、`onCustomMsgEvent` 属于本入口。独立 KDApi 控件用 `kingdee-custom-control`，服务端 KingScript 用 `kingdee-kingscript`，Java 插件、报表取数分别用 `kingdee-cosmic`、`kingdee-report`。
 
 | 模式 | 可执行范围 |
 |---|---|
 | `author` | 按请求解释、审阅、本地编写或静态校验。仅解释或评审不改文件，不打开真实页面。 |
 | `verify-readonly` | 目标环境、页面、账号权限、数据范围和只读授权明确后可直接验证加载、DOM、网络响应或展示，含已授权的生产只读检查。 |
 | `execute-approved` | 只执行已批准的页面操作、数据范围和预期副作用。不点其他按钮，结果未知先回读。 |
+
+联动条件齐备再查。主动清除时使旧请求失效，按约定清预览，缺条件不补查。正在输入或未命中时保留手填内容。异步成功、失败和结束处理均核对当前页面实例、行和最近一次请求。旧请求不能清掉新请求的等待状态。刷新沿用原反馈，不附加弹窗或保存动作。
 
 复用已有授权。真实动作的目标、范围或授权不明确时，继续本地工作。凭据、会话、租户地址、数据中心、内部 URL 及敏感业务值不得写入代码、样式、输出或日志。
 

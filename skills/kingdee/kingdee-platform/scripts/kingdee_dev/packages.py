@@ -14,6 +14,7 @@ class Page:
     code: str
     design: dict
     entity: dict
+    shared: bool = False
 
 
 def file_sha256(path):
@@ -89,13 +90,14 @@ def read_package(path, *, resolve_shared=None):
     scope = scopes.pop()
     pages = []
     for code, (root, design, entity) in main.items():
-        if entity is None:
-            # Only the read-only callers can resolve an external entity, after the entire ZIP is checked.
+        shared = entity is None
+        if shared:
+            # A layout ZIP must resolve its existing external entity after package validation.
             if len(main) != 1 or not form_language_only or len(root.findall("./DesignMetas/*")) != 1:
                 raise ValueError("共享实体页面须为单表单包，语言包只能包含对应表单")
             entity_id = shared_reference(root, design)
             entity = resolve_shared(code, design["id"], entity_id, *scope)
-        pages.append(Page(code, design, entity))
+        pages.append(Page(code, design, entity, shared=shared))
     return scope, pages, file_sha256(path)
 
 

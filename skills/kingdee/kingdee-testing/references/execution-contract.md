@@ -42,5 +42,5 @@ Stop when redirects, discovered endpoints, authentication retries, generated pay
 
 - 数据库回读使用目标环境已核实的路由，原生表单使用同一数据中心的会话。按指定的业务键、实例或任务号比对实际结果。
 - 原生表单可能用 POST 加载页面。只读场景只运行已确认仅加载或回读的操作；直接 HTTP 探测仍使用上表的方法限制。自定义脚本、SQL、规则测试和外部数据源按实际调用判断副作用。
-- 触发、写入和清理沿用 `approved-write`，明确输入、对象、上限、预期、回退和回读。记录本次生成的编码、执行号或 TraceId。状态未知先回读同一对象或实例；仅在已确认未生效且授权覆盖时重试。
-- 平台动作按[命令支持范围](platform-cli.md)和任务授权执行。页面交互使用[页面执行范围](ui-execution-contract.md)。
+- 触发、写入和清理沿用 `approved-write`，按[写入与超时恢复](../../kingdee-platform/references/platform-cli.md#写入与超时恢复)限定范围、留存标识及回读。
+- 平台动作按[命令支持范围](../../kingdee-platform/references/platform-cli.md)和任务授权执行。页面交互使用[页面执行范围](ui-execution-contract.md)。

@@ -70,10 +70,22 @@ function check(ts, project, sdk, targets) {
       continue;
     }
     if (source.checkJsDirective?.enabled === false) issues.push({ file, code: 'NO_CHECK' });
-    for (const statement of source.statements) {
-      const spec = ts.isImportEqualsDeclaration(statement)
-        ? statement.moduleReference.expression : statement.moduleSpecifier;
-      if (!spec || !ts.isStringLiteral(spec) || !sdkModule.test(spec.text)) continue;
+    // Type queries and lazy imports may occur inside another declaration or function.
+    function visit(node) {
+      let spec;
+      if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) {
+        spec = node.moduleSpecifier;
+      } else if (ts.isImportEqualsDeclaration(node) && ts.isExternalModuleReference(node.moduleReference)) {
+        spec = node.moduleReference.expression;
+      } else if (ts.isImportTypeNode(node) && ts.isLiteralTypeNode(node.argument)) {
+        spec = node.argument.literal;
+      } else if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword) {
+        spec = node.arguments[0];
+      }
+      if (spec && ts.isStringLiteralLike(spec) && sdkModule.test(spec.text)) checkImport(spec);
+      ts.forEachChild(node, visit);
+    }
+    function checkImport(spec) {
       const locations = checker.getSymbolAtLocation(spec)?.declarations || [];
       const line = source.getLineAndCharacterOfPosition(spec.getStart(source)).line + 1;
       const resolved = new Set(locations.map(d => declarations.get(d.getSourceFile())));
@@ -83,6 +95,7 @@ function check(ts, project, sdk, targets) {
         for (const declaration of resolved) imports.push({ line, declaration });
       }
     }
+    visit(source);
   }
   return { status: diagnostics.length || issues.length ? 'fail' : 'pass',
            typescript: ts.version, files, issues, diagnostics };

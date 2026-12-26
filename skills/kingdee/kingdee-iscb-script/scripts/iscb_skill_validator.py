@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import re
 import subprocess
 import sys
@@ -24,7 +25,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 REAL_SCRIPT_RUNTIME = REPO_ROOT / "scripts" / "script_runtime_real.py"
 MANIFEST_PATH = REPO_ROOT / "scripts" / "engine_api_manifest.json"
 PLATFORM_MANIFEST_PATH = REPO_ROOT / "scripts" / "platform_api_manifest.json"
-JAR_PATH = REPO_ROOT / "assets" / "isc-iscb-util.jar"
+JAR_PATH = Path(os.environ.get("KINGDEE_ISCB_JAR") or REPO_ROOT / "assets" / "isc-iscb-util.jar").expanduser().resolve()
 CURATED_CASES_ROOT = REPO_ROOT / "assets" / "cases"
 CURATED_CASES_PATH = CURATED_CASES_ROOT / "manifest.json"
 
@@ -397,7 +398,7 @@ def bundle_findings(require_jar: bool = False) -> list[Finding]:
             Finding(
                 "error",
                 "missing-jar",
-                f"Missing runtime jar `{JAR_PATH.name}`; this skill bundle validates scripts against the bundled jar.",
+                f"Missing runtime jar `{JAR_PATH.name}`; set KINGDEE_ISCB_JAR to the authorized engine JAR.",
                 "bundle",
             )
         )

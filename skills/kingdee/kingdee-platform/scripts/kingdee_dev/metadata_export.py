@@ -4,9 +4,11 @@ import os
 from pathlib import Path
 import re
 from tempfile import TemporaryDirectory
+from urllib.parse import urljoin, urlsplit
 
 from database import cursor, portal_context
-from packages import read_package
+from metadata_portal import open_portal_app
+from packages import MAX_PACKAGE, read_package
 from runner import invoke
 
 
@@ -52,6 +54,51 @@ def read_for_inspection(path, location=None):
     return read_package(path, resolve_shared=resolve_shared)
 
 
+def export_cli(location, timeout, archive):
+    import requests
+    from dts_transport import form_id, objects, only
+
+    phase = "打开导出窗口"
+    try:
+        with open_portal_app(location, timeout) as (client, pages, act, remaining):
+            opened = act(pages, "bizcustomlistap", "itemClick", [{
+                "bizappid": location["app_id"], "bizunitid": location["unit_id"],
+                "bizid": location["form_id"], "biznumber": location["code"],
+            }, "exportpage"])
+            dialog = form_id(opened, "bos_devp_exportsource")
+            act(dialog, "", "loadData")
+            phase = "获取原生 ZIP"
+            result = act(dialog, "confirm", "click")
+            url = only((item["p"][0] for item in objects(result)
+                        if item.get("a") in {"download", "openUrl", "openURL"}
+                        and isinstance(item.get("p"), list) and item["p"]
+                        and isinstance(item["p"][0], str) and item["p"][0]),
+                       "平台未返回唯一的元数据下载地址")
+            download_metadata_zip(client, url, archive, remaining)
+    except requests.RequestException as error:
+        raise ValueError(f"{phase}失败：{type(error).__name__}") from None
+
+
+def download_metadata_zip(client, url, archive, remaining):
+    base = urlsplit(client.base)
+    target = urljoin(client.base + "/", url)
+    route = urlsplit(target)
+    if ((route.scheme, route.netloc) != (base.scheme, base.netloc) or
+            route.path != base.path.rstrip("/") + "/tempfile/download.do"):
+        raise ValueError("元数据下载地址不属于当前平台文件服务")
+    with client.session.get(target, timeout=remaining(), stream=True, allow_redirects=False) as response:
+        if response.status_code != 200:
+            raise ValueError(f"平台元数据下载失败（HTTP {response.status_code}）")
+        size = 0
+        with os.fdopen(os.open(archive, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as output:
+            for chunk in response.iter_content(chunk_size=128 * 1024):
+                remaining()
+                size += len(chunk)
+                if size > MAX_PACKAGE:
+                    raise ValueError("元数据 ZIP 超过 50 MB")
+                output.write(chunk)
+
+
 def export_metadata(args):
     location = metadata_location(args.form)
     output = args.output.absolute() if args.output else None
@@ -59,13 +106,18 @@ def export_metadata(args):
         raise ValueError("请指定存在的目录和未被占用的 ZIP 文件名")
     with TemporaryDirectory(dir=output.parent if output else None) as staging:
         archive = Path(staging) / "export.zip"
-        invoke("metadata-export", args.timeout, context=location, output=str(archive), discardAfterVerify=not output)
+        if args.transport == "cli":
+            export_cli(location, args.timeout, archive)
+        else:
+            invoke("metadata-export", args.timeout, context=location, output=str(archive), discardAfterVerify=not output)
         scope, pages, digest = read_for_inspection(archive, location)
-        if scope != (location["app_id"], location["unit_id"]) or len(pages) != 1 or pages[0].code != args.form:
+        if (scope != (location["app_id"], location["unit_id"]) or len(pages) != 1 or
+                (pages[0].code, pages[0].design["id"]) != (args.form, location["form_id"])):
             raise ValueError("原生 ZIP 回读的页面、应用或分组与请求不一致")
         if output:
             os.link(archive, output)
-    print(json.dumps({"step": "metadata-export-verified", "form": args.form, "app": location["app_code"],
+    print(json.dumps({"step": "metadata-export-verified", "transport": args.transport,
+                      "form": args.form, "app": location["app_code"],
                       "unit": location["unit_name"], "sha256": digest, "output": str(output) if output else None},
                      ensure_ascii=False))
     return 0

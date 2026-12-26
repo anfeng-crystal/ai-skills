@@ -11,7 +11,7 @@ from xml.etree import ElementTree
 from environment import PROJECT_ROOT
 from database import SKILL_ROOT, dev_settings, production_platform_settings, metadata_state
 import environment
-from operation_routes import read_operation_routes
+from operation_routes import METADATA_PORTAL_FORMS, read_operation_routes
 from platform_auth import BROWSER_SESSION_SCRIPT, browser_session_cache, isolated_browser_session, known_browser_user
 from packages import canonical
 from contextlib import closing
@@ -67,7 +67,9 @@ def invoke(mode, timeout, **data):
             raise ValueError("隔离浏览器需要 Node.js 和 Playwright Chromium")
     else:
         executable = browser_executable()
-    routes = read_operation_routes(data.get("context", {}))
+    context = data.get("context", {})
+    routes = (read_operation_routes(context, owners=METADATA_PORTAL_FORMS)
+              if mode.startswith("metadata-") else read_operation_routes(context))
     payload = {"environment": environment.selected, "expectedUser": known_browser_user(origin, account),
                "origin": origin, "account": account, "mode": mode, "timeout": timeout,
                "operationRoutes": routes, **data}
@@ -81,6 +83,8 @@ def invoke(mode, timeout, **data):
         else:
             payload["browserSession"] = browser_session_cache(origin, account)
             status, events = run_native_process(executable, payload, native_script)
+    if status and isolated and any(event.get("step") == "isolated-browser-restricted" for event in events):
+        raise ValueError("当前沙箱无法启动桌面 Chrome，未登录或执行平台动作。请在支持隔离浏览器的环境复核。")
     if status and isolated and any(event.get("step") == "isolated-browser-unavailable" for event in events):
         raise ValueError("隔离浏览器启动失败，请检查 Playwright 依赖和 Chromium 无头组件")
     if status:
@@ -97,6 +101,13 @@ def run_native_process(executable, payload, native_script):
     command = [executable, "--input-type=module"] if isolated else [executable, "nodejs"]
     options = {} if not isolated else {"cwd": NATIVE.parent, "env": {
         k: v for k, v in os.environ.items() if not k.startswith(("KINGDEE_", "COSMIC_"))}}
+    if isolated:
+        # Accept only the browser paths here. Never forward project credentials.
+        for key in ("KINGDEE_PLAYWRIGHT_ROOT", "KINGDEE_PLAYWRIGHT_CHANNEL"):
+            if os.environ.get(key):
+                options["env"][key] = os.environ[key]
+        if (PROJECT_ROOT / "node_modules" / "playwright" / "package.json").is_file():
+            options["env"].setdefault("KINGDEE_PLAYWRIGHT_ROOT", str(PROJECT_ROOT))
     with subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                           stderr=subprocess.STDOUT, text=True, encoding="utf-8", **options) as process:
         with closing(process.stdin) as stdin:

@@ -92,9 +92,16 @@ def _write_entry(path, cookies, user_id):
             os.unlink(name)
 
 
+def _unsafe_permissions(info):
+    # Windows mode bits do not represent the user ACL. Do not follow junctions.
+    if os.name == "nt":
+        return bool(info.st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT)
+    return bool(info.st_mode & 0o077)
+
+
 def _check_directory(directory):
     info = directory.lstat()
-    if not stat.S_ISDIR(info.st_mode) or info.st_mode & 0o077:
+    if not stat.S_ISDIR(info.st_mode) or _unsafe_permissions(info):
         raise ValueError("CLI 会话目录权限须为 700")
 
 
@@ -104,7 +111,7 @@ def _read_entry(path):
         info = path.lstat()
     except FileNotFoundError:
         return None
-    if not stat.S_ISREG(info.st_mode) or info.st_mode & 0o077:
+    if not stat.S_ISREG(info.st_mode) or _unsafe_permissions(info):
         raise ValueError("CLI 会话文件须为权限 600 的普通文件")
     entry = json.loads(path.read_text(encoding="utf-8"))
     if isinstance(entry, list):
@@ -135,9 +142,14 @@ def load_session(path):
 
 def captcha_candidate(content, project_root):
     interpreter = os.environ.get("KINGDEE_CAPTCHA_PYTHON") or str(project_root / "monitor-tools" / ".venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python"))
-    helper = SKILL_ROOT.parent / "kingdee-observability" / "scripts" / "monitor-captcha-ocr.py"
-    if not Path(interpreter).is_file() or not helper.is_file():
-        raise ValueError("未找到验证码 OCR 依赖；请配置 KINGDEE_CAPTCHA_PYTHON 并安装 kingdee-observability")
+    # A separately installed plugin can live outside the login skill's parent.
+    configured = os.environ.get("KINGDEE_OBSERVABILITY_SKILL")
+    observation = Path(configured).expanduser() if configured else SKILL_ROOT.parent / "kingdee-observability"
+    helper = observation / "scripts" / "monitor-captcha-ocr.py"
+    if not helper.is_file():
+        raise ValueError("当前验证步骤缺少 kingdee-observability 辅助文件，请安装该组件并用 KINGDEE_OBSERVABILITY_SKILL 指向其目录")
+    if not Path(interpreter).is_file():
+        raise ValueError("当前验证步骤缺少 Python 运行环境，请配置 KINGDEE_CAPTCHA_PYTHON")
     with tempfile.TemporaryDirectory(prefix="kingdee-captcha-") as directory:
         path = Path(directory) / "captcha.jpg"
         path.write_bytes(content)

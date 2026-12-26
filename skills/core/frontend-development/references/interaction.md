@@ -9,6 +9,8 @@
 
 ## 动效
 
+实现方式按效果选择。例如，滑动高亮可以从当前位置衔接到新目标。用脚本补间时，可在播放期间通过 requestAnimationFrame 检查有效动画与减动偏好，用户切到减动就取消补间并显示终态。也可以采用平台原生过渡。无论选哪种，业务状态都应能在结束事件缺席时正确生效。核对实际前景色的继承，图标可能跟随透明文字一起消失。
+
 按确认效果复用时长和缓动变量。高频操作优先即时反馈，无规范的短过渡可从 140–240ms 试起。CSS 只过渡需要变化的属性，优先减少布局开销，避免无目的循环和接管工作区滚动。
 
 在过渡中再次触发或反向，观察画面能否从当前状态衔接，直到退场完成。对照最后一次操作核对画面、可用控件和实际状态。用触控复核反馈，开启[减少动态效果](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/At-rules/@media/prefers-reduced-motion)后仍能看清结果。[动效参考](https://github.com/emilkowalski/skills/blob/main/skills/animate/SKILL.md)

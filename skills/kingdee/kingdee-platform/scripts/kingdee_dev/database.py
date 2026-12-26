@@ -64,8 +64,12 @@ def production_platform_settings():
     if not origin.hostname or origin.scheme not in {"http", "https"} or origin.username or origin.password:
         raise ValueError("项目生产平台地址未配置或无效")
     account_id = str(meta.get("auth", {}).get("accountId", ""))
+    configured = os.environ.get("KINGDEE_PROD_ACCOUNT_ID", "").strip()
+    if account_id and configured and account_id != configured:
+        raise ValueError("生产数据中心账号标识与项目配置不一致")
+    account_id = account_id or configured
     if not account_id.isdecimal():
-        raise ValueError("生产数据中心账号标识无效")
+        raise ValueError("请核对生产 meta.auth.accountId 或 KINGDEE_PROD_ACCOUNT_ID")
     return config, f"{origin.scheme}://{origin.netloc}", account_id
 
 

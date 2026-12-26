@@ -17,7 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import cosmic_login as cli
 import platform_session as ps
 
-DEV_SCRIPTS = Path(__file__).resolve().parents[2] / "kingdee-testing" / "scripts" / "kingdee_dev"
+DEV_SCRIPTS = Path(__file__).resolve().parents[2] / "kingdee-platform" / "scripts" / "kingdee_dev"
 if (DEV_SCRIPTS / "platform_auth.py").is_file():
     sys.path.insert(0, str(DEV_SCRIPTS))
     import platform_auth
@@ -140,7 +140,7 @@ class SharedSessionRegression(unittest.TestCase):
         self.assertTrue(self.requests[-1].url.endswith("/form/getConfig.do"))
         return handoff
 
-    @unittest.skipUnless(platform_auth, "kingdee-testing companion skill required")
+    @unittest.skipUnless(platform_auth, "kingdee-platform companion skill required")
     def test_owner_lookup_never_logs_in_or_contacts_the_platform(self):
         self.assertIsNone(platform_auth.known_browser_user(ORIGIN, DC))
         self.seed()
@@ -151,7 +151,7 @@ class SharedSessionRegression(unittest.TestCase):
         self.assertEqual(len(self.requests), before)
         self.no_login()
 
-    @unittest.skipUnless(platform_auth, "kingdee-testing companion skill required")
+    @unittest.skipUnless(platform_auth, "kingdee-platform companion skill required")
     def test_browser_handoff_rejects_changed_console_identity(self):
         self.seed()
         with self.assertRaises(ValueError):
@@ -192,13 +192,13 @@ try {
         result = subprocess.run(["node", "--input-type=module", "-e", script], capture_output=True, text=True, check=True)
         return json.loads(result.stdout)
 
-    @unittest.skipUnless(platform_auth and shutil.which("node"), "kingdee-testing companion and Node required")
+    @unittest.skipUnless(platform_auth and shutil.which("node"), "kingdee-platform companion and Node required")
     def test_python_browser_handoff_reads_same_verified_cache(self):
         self.seed()
         handoff = self.browser_handoff()
         self.assertEqual(self.run_browser(handoff), {"accepted": True, "injected": True})
 
-    @unittest.skipUnless(platform_auth and shutil.which("node"), "kingdee-testing companion and Node required")
+    @unittest.skipUnless(platform_auth and shutil.which("node"), "kingdee-platform companion and Node required")
     def test_replaced_cache_after_handoff_is_rejected_before_cookie_injection(self):
         other = self.seed(name="fixture-bob", uid="202")
         dest = self.seed()

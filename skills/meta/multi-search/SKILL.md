@@ -10,11 +10,11 @@ metadata:
 
 # Multi Search
 
-> Cross-platform Agent Skill · 从本 Skill 目录用已验证的 Python 运行。
+> Cross-platform Agent Skill · 使用已验证的 Python。示例脚本相对本 Skill，用户的相对输出路径按原工作目录解析。续办沿用相同位置。
 
 ## 检索路由与输入
 
-普通搜索、常规取文、动态页和登录态用 `web-access`。外发查询先脱敏，付费平台或组须有费用或配额授权。
+普通搜索、动态页和登录态用 `web-access`。只要链接时走搜索入口，`image` 会写入文件。外发查询先脱敏，付费平台或组须有费用或配额授权。
 
 ```bash
 python union_search_cli.py search "query" --preset medium
@@ -26,12 +26,12 @@ python union_search_cli.py defuddle "https://example.com" --json
 ## 检索与下载流程
 
 - 文本聚合默认 `no_api_key_fast`（百度、必应中国、360）。用 `list --type groups` 查组，显式 `--platforms` 优先于组。`--limit` 按平台计，须为正整数。省略数量和预设时沿用平台默认值。
-- `image` 会下载文件，默认 Bing。用 `list --type images` 查来源，其他来源须用 `--platforms` 点名。`--limit` 每来源默认 10 张，非正数不限量。有总上限时先分配各来源额度，按授权范围和目录下载。
+- `image` 会下载文件，默认 Bing。用 `list --type images` 查来源，其他来源须用 `--platforms` 点名。`--limit` 每来源默认 10 张，非正数不限量。有总上限时先扣除已验收的文件，按来源分配剩余额度。各来源额度不同就拆开调用，额度为零的来源跳过。
 
 ## 失败恢复与结果核验
 
 - `list --type platforms` 以 `degraded` 标出受限公开来源和原因。旧来源如 `yahoo_direct`、`sogou_direct`、`wikipedia` 仍可用 `platform` 或 `--platforms` 指定。用 `doctor --platforms <name>` 查配置，缺包按[依赖与平台说明](scripts/cli/README.md)补齐。限流、验证码或拒绝访问时说明限制，只用获准替代源。
-- 退出 0 仍要查 JSON 的 `success`、各平台错误和实际条目，区分部分失败与零结果。大结果用 `-o` 保存。逐来源核对请求、落盘文件及数量，只续跑未完成部分。
+- 退出 0 也要核对 JSON 的 `success` 和实际条目。续办先说明两者与退出码是否一致。逐来源区分未发请求、请求失败、成功但无结果和已验收。用实际可用文件核算余量，只补缺口。再按来源核对错误、可用数量和总量，未达标说明差额。大结果用 `-o` 保存。
 
 ## 输出与引用
 

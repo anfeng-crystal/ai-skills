@@ -1,4 +1,4 @@
-"""Import one native service flow and verify the DEV task and persisted design."""
+"""Import one native service flow and verify the selected environment’s task and persisted design."""
 from collections import Counter
 import hashlib
 import json
@@ -15,16 +15,16 @@ FLOW_CODE = re.compile(r"[A-Za-z0-9_.-]{1,60}")
 
 
 def add_flow_transfer_commands(modes):
-    importer = modes.add_parser("import-dts", help="导入一个 DEV 服务流程及其引用")
+    importer = modes.add_parser("import-dts", help="导入一个服务流程及其引用")
     importer.add_argument("code")
     importer.add_argument("file", type=Path)
-    importer.add_argument("--replace", action="store_true", help="覆盖同编码同内码的 DEV 流程")
+    importer.add_argument("--replace", action="store_true", help="覆盖同编码同内码的流程")
     importer.add_argument("--parse-only", action="store_true", help="仅上传、解析并核对目标资源")
     importer.add_argument("--timeout", type=int, default=65)
     importer.add_argument("--verify-timeout", type=int, default=90)
     importer.set_defaults(handler=import_service_flow)
 
-    results = modes.add_parser("import-results", help="核对 DEV 服务流程 DTS 导入任务")
+    results = modes.add_parser("import-results", help="核对服务流程 DTS 导入任务")
     results.add_argument("code")
     results.add_argument("--task")
     results.add_argument("--state", choices=("READY", "SUCCESS", "FAILED", "OMITTED"))
@@ -111,7 +111,7 @@ def reference_keys(rows):
     for row in rows:
         kind = re.search(r"\(([A-Za-z0-9_]+)\)$", row["type"] or "")
         if not kind:
-            raise ValueError("DEV DTS 引用缺少原生资源类型")
+            raise ValueError("DTS 引用缺少原生资源类型")
         refs[(kind[1], row["code"])] += 1
     return refs
 
@@ -123,7 +123,7 @@ def verify_task(task, code, action, refs, completed):
     if (task["state"] != state or task["progress"] != progress or task["resources"] != [expected]
             or reference_keys(task["references"]) != refs
             or any(r["operation"] != "INSERT" or r["state"] not in allowed for r in task["references"])):
-        raise ValueError(f"DEV 导入任务 {task['task']} 的主资源、引用范围或状态与预期不符")
+        raise ValueError(f"目标环境导入任务 {task['task']} 的主资源、引用范围或状态与预期不符")
 
 
 def verify_preview_identity(task, code, identifier, target_exists):
@@ -134,7 +134,7 @@ def verify_preview_identity(task, code, identifier, target_exists):
         """, (task["id"], code))
         rows = [dict(row) for row in query]
     if rows != [{"id": str(identifier), "target_exists": target_exists}]:
-        raise ValueError(f"DEV 导入任务 {task['task']} 的主资源内码或已有目标与预检不符")
+        raise ValueError(f"目标环境导入任务 {task['task']} 的主资源内码或已有目标与预检不符")
 
 
 def read_dts(path):
@@ -154,9 +154,9 @@ def import_service_flow(args):
     identifier, root, definition, refs = parse_package(content, args.code)
     before = design_rows(args.code, identifier)
     if before and (len(before) != 1 or (before[0]["fnumber"], before[0]["fid"]) != (args.code, identifier)):
-        raise ValueError("DTS 流程编码、内码与 DEV 记录冲突")
+        raise ValueError("DTS 流程编码、内码与目标环境记录冲突")
     if before and not (args.replace or args.parse_only):
-        raise ValueError("DEV 已有同编码服务流程，覆盖时请指定 --replace")
+        raise ValueError("目标环境已有同编码服务流程，覆盖时请指定 --replace")
     digest = hashlib.sha256(content).hexdigest()
     action = "UPDATE" if before else "INSERT"
     from dts_transport import DtsTransport
@@ -179,7 +179,7 @@ def import_service_flow(args):
         if args.parse_only:
             return 0
         if design_rows(args.code, identifier) != before:
-            raise ValueError(f"DEV 目标在解析后发生变化，本次未提交导入（任务 {number}）")
+            raise ValueError(f"目标环境目标在解析后发生变化，本次未提交导入（任务 {number}）")
         wizard = transport.reopen_parsed(parsed, args.code)
         executor = transport.start_job(wizard, "btn_import", "import", "import", "主资源仅支持覆盖")
         print(json.dumps({"step": "service-flow-import-apply-started", "task": number}), flush=True)
@@ -189,12 +189,12 @@ def import_service_flow(args):
         after = design_rows(args.code, identifier)
         if (len(after) != 1 or (after[0]["fnumber"], after[0]["fid"]) != (args.code, identifier)
                 or decode_definition(after[0]["fdefine_json_tag"]) != definition):
-            raise ValueError(f"DEV 设计态流程图与包不一致，请先核查已完成任务 {number}")
+            raise ValueError(f"目标环境设计态流程图与包不一致，请先核查已完成任务 {number}")
         from serviceflows import flow_copy_snapshot
         _, variables, resources, _ = flow_copy_snapshot(identifier)
         if ([v["fname"] for v in variables] != [r["var_name"] for r in root.get("variables", [])]
                 or [r["falias"] for r in resources] != [r["res_alias"] for r in root.get("resources", [])]):
-            raise ValueError(f"DEV 流程变量或资源别名与包不一致，请核查已完成任务 {number}")
+            raise ValueError(f"目标环境流程变量或资源别名与包不一致，请核查已完成任务 {number}")
         counts = Counter(x["state"] for x in completed["references"])
         print(json.dumps({"step": "service-flow-import-verified", "task": number, "code": args.code,
                           "nodes": len(definition["nodes"]), "links": len(definition["links"]),

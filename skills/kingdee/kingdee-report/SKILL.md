@@ -1,6 +1,6 @@
 ---
 name: kingdee-report
-description: "开发或评审苍穹报表、树表联动、穿透及 Algo/DataSet 取数，优化首查，核对导出与接口。"
+description: "解释苍穹报表列来源、筛选与统计口径，排查无数据，开发或评审报表、树表联动、穿透及 Algo/DataSet 取数，优化首查，核对导出和接口。普通单据列表除外。"
 license: MIT
 metadata:
   author: "anfeng"
@@ -13,7 +13,9 @@ metadata:
 
 ## 触发条件与报表输入
 
-先核对表头、查询区、树节点或取数已有能力，避免重复添加筛选。保留原首查、已确认正常的筛选、数据权限和统计粒度。报表只读。
+只查口径时交代指定列的来源、条件、分组与依据，已满足就停止。缺实际挂载再查元数据，需要核值才用 `kingdee-sql-and-data`。普通树形单据列表交 `kingdee-cosmic`。
+
+按最新确认的列和取数口径核对样稿。仅需确认时标出待定项，要求先审就止于审阅稿。先确认条件来自表头、查询区、树节点还是已有参数。若只在导出丢失，沿列表到导出的传参链找到首次差异，复用原过滤逻辑，不另建筛选项。保留原首查、已确认正常的筛选、数据权限和统计粒度。报表只读。
 
 ## 开发与排查流程
 
@@ -26,12 +28,14 @@ metadata:
 
 ## 取数与过滤门禁
 
-取数或过滤有改动时运行[源码门禁](../kingdee-cosmic/rules/post-check.md#读写性能)，性能优化还要比较实测结果。实体与字段用 `kingdee-metadata-analyzer`。必需口径仍缺时标明 `contract_incomplete` 和受影响部分。普通单据插件用 `kingdee-cosmic`，编写脚本用 [kingdee-kingscript](../kingdee-kingscript/references/official-report-support.md)，只写测试用 `kingdee-testing`。
+只读解释无需加载 Java 正文。Java 取数或过滤有改动时执行[读写性能检查](../kingdee-cosmic/rules/post-check.md#读写性能)。优化先定位慢段，未证实瓶颈前不引入缓存或改变默认过滤。实体与字段用 `kingdee-metadata-analyzer`。必需口径仍缺时标明 `contract_incomplete` 和受影响部分。普通单据插件用 `kingdee-cosmic`，编写脚本用 [kingdee-kingscript](../kingdee-kingscript/references/official-report-support.md)，只写测试用 `kingdee-testing`。
 
 ## 报表与接口对账
 
-对齐环境、组织、权限、期间、过滤、排序和分页。按验收范围核对明细、列类型、行序、合计与顶部统计，区分空值、零和格式化值。要求导出一致时，按同条件实际导出。已有审核件就逐列、逐行对照审核件，查询与导出分别计时。
+按所核环境确认实际挂载与生效版本。核线上口径时以获准的生产只读证据为准，环境未给时明确待核范围。沿列绑定追到表达式、关联键和源单，在同一业务对象、组织与筛选下逐笔比对。查无数据时从已知源记录逐层核对关联和过滤，定位首次被排除的位置。分层统计要核对各层分组对象，涉及平均值或比率时再核对分子、分母与权重。
+
+导出或接口按[同口径对账](references/codegen-checklist.md#导出与接口对账)核实筛选、明细和统计。性能比较固定入口与快照，分开记录首开、连续查询、导出耗时。
 
 ## 对账输出与交接
 
-交付已确认结果、依据和缺口。隐去凭据、内部地址和业务敏感值。[环境操作和交付边界](../kingdee-cosmic/SKILL.md#契约)沿用原授权。
+按原授权交付已确认结果、依据和缺口，隐去凭据、内部地址和业务敏感值。
