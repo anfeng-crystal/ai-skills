@@ -47,7 +47,7 @@
 
 ## 安装
 
-个人库提供 18 个入口。改用独立插件时，通过 `npx --yes kingdee-dev@0.6.0 install --all --target codex` 安装到 Codex，或使用 [GitHub 完整包](https://github.com/anfeng-crystal/ai-skills/releases/download/kingdee-dev-v0.6.0/kingdee-dev-0.6.0.tgz)，即可获得对应的 17 个入口，元数据分析与变更合为一个入口。不要在同一宿主同时启用两份金蝶入口。两套都已安装时，按[Codex 切换说明](../../README.md#codex-中切换金蝶入口)选择来源。切换保留本地链接与插件，下一次会话核对生效项。
+个人库提供 18 个入口。改用独立插件时，通过 `npx --yes kingdee-dev@0.6.1 install --all --target codex` 安装到 Codex，或使用 [GitHub 完整包](https://github.com/anfeng-crystal/ai-skills/releases/download/kingdee-dev-v0.6.1/kingdee-dev-0.6.1.tgz)，即可获得对应的 17 个入口，元数据分析与变更合为一个入口。不要在同一宿主同时启用两份金蝶入口。两套都已安装时，按[Codex 切换说明](../../README.md#codex-中切换金蝶入口)选择来源。切换保留本地链接与插件，下一次会话核对生效项。
 
 使用仓库的 [Skill 分发器](../meta/skill-installer/SKILL.md)查看目标和预览变更。按需安装，并确认链接解析到上表的入口。
 
