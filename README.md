@@ -24,6 +24,10 @@ This repo is the shared skill source for supported agents on Windows, macOS and 
 
 已有本地复现工程时，按工程入口重现问题并核对修复后的业务结果。平台验收按实际环境和授权范围取证，分别核对配置、运行版本和页面行为。
 
+## 金蝶开发包发行
+
+正式发布 `kingdee-dev-vX.Y.Z` 时，在同一个 GitHub Release 中附上已验收的 `kingdee-dev-X.Y.Z.tgz` 和单行 `SHA256SUMS`。先上传两份文件，再发布正式版。[发布工作流](.github/workflows/publish-kingdee-dev.yml)核对版本与校验值，通过 npm 受信任发布上传原包，再匿名下载逐字节核对。草稿、预发布和其他组件的发行不触发上传。需要重试时从 main 手动运行同一工作流并填写正式标签，已有版本只核对内容。
+
 ## Codex 中切换金蝶入口
 
 只装一套时直接使用。若既要跟随本地源码迭代，又要随时切回发行版，先在当前用户下安装[完整插件](https://github.com/anfeng-crystal/ai-skills/releases/tag/kingdee-dev-v0.6.3)并将本仓金蝶目录链接到 `~/.codex/skills` 和 `~/.agents/skills`。在本仓根目录用 Python 3.11 或更高版本运行下列命令。切换命令省略 `--apply` 时只预览。

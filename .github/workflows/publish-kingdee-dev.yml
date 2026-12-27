@@ -1,0 +1,81 @@
+name: Publish kingdee-dev
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing stable kingdee-dev release tag to retry
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: kingdee-dev-npm-${{ github.event.release.tag_name || inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: >-
+      github.repository == 'anfeng-crystal/ai-skills' &&
+      ((github.event_name == 'release' && !github.event.release.prerelease &&
+        startsWith(github.event.release.tag_name, 'kingdee-dev-v')) ||
+       (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+      GH_REPO: ${{ github.repository }}
+      NPM_CONFIG_REGISTRY: https://registry.npmjs.org/
+    steps:
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - name: Check the published release and download its exact archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^kingdee-dev-v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          version=${TAG#kingdee-dev-v}
+          archive="kingdee-dev-$version.tgz"
+          gh release view "$TAG" --json isDraft,isPrerelease,tagName |
+            jq -e --arg tag "$TAG" '(.tagName == $tag) and (.isDraft == false) and (.isPrerelease == false)'
+          gh release download "$TAG" --pattern "$archive" --pattern SHA256SUMS
+          test "$(sha256sum "$archive")" = "$(cat SHA256SUMS)"
+          tar -xOf "$archive" package/package.json > manifest.json
+          jq -e --arg v "$version" '.name == "kingdee-dev" and .version == $v and .private != true' manifest.json
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          echo "ARCHIVE=$archive" >> "$GITHUB_ENV"
+      - name: Publish with npm trusted publishing and verify the registry bytes
+        run: |
+          set -euo pipefail
+          expected="sha512-$(openssl dgst -sha512 -binary "$ARCHIVE" | openssl base64 -A)"
+          url="https://registry.npmjs.org/kingdee-dev/$VERSION"
+          status=$(curl -sS --retry 3 -o remote.json -w '%{http_code}' "$url")
+          case "$status" in
+            200) echo "Version exists, verifying without publishing again" ;;
+            404)
+              jq -e '.repository.url == "git+https://github.com/anfeng-crystal/ai-skills.git"' manifest.json
+              npm publish "./$ARCHIVE" --access public --ignore-scripts
+              ;;
+            *) echo "Unexpected registry status $status" >&2; exit 1 ;;
+          esac
+          for _ in {1..45}; do
+            if [[ "$status" == 200 ]]; then
+              jq -e --arg hash "$expected" '.dist.integrity == $hash' remote.json
+              curl -fsS --retry 3 "https://registry.npmjs.org/kingdee-dev/-/$ARCHIVE" | cmp - "$ARCHIVE"
+              echo "Verified kingdee-dev@$VERSION"
+              exit 0
+            fi
+            sleep 15
+            status=$(curl -sS --retry 3 -o remote.json -w '%{http_code}' "$url")
+          done
+          echo 'Registry did not return this version in time' >&2
+          exit 1
