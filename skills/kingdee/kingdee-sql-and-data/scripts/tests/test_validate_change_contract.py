@@ -28,6 +28,15 @@ class ValidateChangeContractTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout)
         self.assertEqual(json.loads(result.stdout)["status"], "pass")
 
+    def test_row_change_contract_rejects_schema_deletion(self) -> None:
+        for operation in ("drop_table", "drop_column"):
+            with self.subTest(operation=operation):
+                contract = safe_contract()
+                contract.update(mode="execute-approved", approval_ref="example", operation=operation)
+                result = self.run_contract(contract)
+                self.assertEqual(result.returncode, 2, result.stdout)
+                self.assertEqual(json.loads(result.stdout)["status"], "invalid_input")
+
     def test_rejects_null_for_not_null_stale_count_and_missing_recompute(self) -> None:
         contract = safe_contract()
         contract["scope"] = {"where_sql": "fid in stage", "expected_rows": 56, "max_rows": 55}

@@ -4,7 +4,7 @@
 
 This repo is the shared skill source for supported agents on Windows, macOS and Linux. A parent workspace may pin it as a Git submodule; host install directories are not the source of truth.
 
-[金蝶开发与测试](skills/kingdee/README.md)按交付结果选入口。平台操作和业务验收已拆分。[独立插件 0.6.4](https://github.com/anfeng-crystal/ai-skills/releases/tag/kingdee-dev-v0.6.4) 合并元数据分析与变更，支持本地 ZIP 样式对照和复用 DEV 浏览器会话。[npm 使用说明](https://www.npmjs.com/package/kingdee-dev)提供完整安装、按需安装和使用示例。同一宿主只需启用一套。
+[金蝶开发与测试](skills/kingdee/README.md)按交付结果选入口。平台操作和业务验收已拆分。[独立插件 0.6.5](https://github.com/anfeng-crystal/ai-skills/releases/tag/kingdee-dev-v0.6.5) 合并元数据分析与变更，支持本地 ZIP 样式对照和复用 DEV 浏览器会话。[npm 使用说明](https://www.npmjs.com/package/kingdee-dev)提供完整安装、按需安装和使用示例。同一宿主只需启用一套。
 
 | 界面任务 | 从哪里开始 |
 | --- | --- |
@@ -16,6 +16,7 @@ This repo is the shared skill source for supported agents on Windows, macOS and 
 | --- | --- |
 | 选择插件挂载点，核对操作校验、引入及 F7 事件 | [kingdee-cosmic](skills/kingdee/kingdee-cosmic/SKILL.md) |
 | 核对表单继承、按钮和绑定，审查元数据包或恢复指定版本 | [只读分析](skills/kingdee/kingdee-metadata-analyzer/SKILL.md) · [变更与回退](skills/kingdee/kingdee-metadata-change/SKILL.md) |
+| 删除实体或字段时核对存储映射，按授权同步清理不再使用的表或列，分别回读元数据和数据库 | [元数据变更](skills/kingdee/kingdee-metadata-change/SKILL.md) · [数据库变更](skills/kingdee/kingdee-sql-and-data/SKILL.md) |
 | 用随 Skill 提供的本地设计器对照页面设计与预览，配合 `review-page` 核查显隐、锁定、背景及交互 | [页面包检查](skills/kingdee/kingdee-metadata-change/SKILL.md) · [页面验收](skills/kingdee/kingdee-testing/references/ui-testing.md) |
 | 核对服务流程分支、画出完整预览或核实只有坐标和标注发生变化 | [ISCB 画布](skills/kingdee/kingdee-iscb-script/references/flow-canvas.md) |
 | 排查报表查询、过滤、导出及数据集生命周期 | [kingdee-report](skills/kingdee/kingdee-report/SKILL.md) |
@@ -32,7 +33,7 @@ This repo is the shared skill source for supported agents on Windows, macOS and 
 
 ## Codex 中切换金蝶入口
 
-只装一套时直接使用。若既要跟随本地源码迭代，又要随时切回发行版，先在当前用户下安装[完整插件](https://github.com/anfeng-crystal/ai-skills/releases/tag/kingdee-dev-v0.6.4)并将本仓金蝶目录链接到 `~/.codex/skills` 和 `~/.agents/skills`。在本仓根目录用 Python 3.11 或更高版本运行下列命令。切换命令省略 `--apply` 时只预览。
+只装一套时直接使用。若既要跟随本地源码迭代，又要随时切回发行版，先在当前用户下安装[完整插件](https://github.com/anfeng-crystal/ai-skills/releases/tag/kingdee-dev-v0.6.5)并将本仓金蝶目录链接到 `~/.codex/skills` 和 `~/.agents/skills`。在本仓根目录用 Python 3.11 或更高版本运行下列命令。切换命令省略 `--apply` 时只预览。
 
 ```sh
 python3 scripts/select-kingdee.py status

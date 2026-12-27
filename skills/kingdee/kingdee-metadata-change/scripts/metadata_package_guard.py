@@ -422,6 +422,13 @@ def parse_args() -> argparse.Namespace:
     group.add_argument("--previous-layout", action="append", type=Path, default=[],
                        help="Existing layout ZIP, matched to candidate by form ID (repeatable)")
     group.add_argument("--all-fields", action="store_true", help="Require designer-accessible controls for every field")
+    storage = subparsers.add_parser("review-storage", help="Check entity and field removals against offline catalog evidence")
+    storage.add_argument("before", type=Path, help="Original entity ZIP, DYM or XML")
+    change = storage.add_mutually_exclusive_group(required=True)
+    change.add_argument("--candidate", type=Path, help="Candidate for the same entity or layout")
+    change.add_argument("--retire", metavar="ENTITY_ID", help="Explicitly retire the original entity")
+    storage.add_argument("--mapping", type=Path, help="Pre-change physical mapping JSON")
+    storage.add_argument("--readback", type=Path, help="Post-change platform and catalog readback JSON")
     compare_parser = subparsers.add_parser("compare", help="Compare two ZIPs without modifying them")
     compare_parser.add_argument("before", type=Path)
     compare_parser.add_argument("after", type=Path)
@@ -438,7 +445,10 @@ def parse_args() -> argparse.Namespace:
 def main() -> int:
     args = parse_args()
     try:
-        if args.command == "review-group":
+        if args.command == "review-storage":
+            from metadata_storage import review_storage
+            result, code = review_storage(args, safe_member, review_xml)
+        elif args.command == "review-group":
             from metadata_group import review_group
             result, code = review_group(args, safe_member, review_xml)
         elif args.command == "review-page":

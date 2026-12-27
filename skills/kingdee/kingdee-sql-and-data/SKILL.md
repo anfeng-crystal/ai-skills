@@ -30,6 +30,7 @@ metadata:
 | KSQL 校验 | `scripts/validate_ksql.py` 做[本地方言预检](references/ksql-spec.md)。ISCB 服务流程转 `kingdee-iscb-script` |
 | 预置数据与配置 | 按[配置定位和 Git 泄露检查](references/config-management.md)核对来源，用[生成器](references/preset-data-script.md)限范围读取，输出审阅稿 |
 | 元数据转 DDL | 按[物理列契约](references/metadata-ddl-contract.md)用 `scripts/metadata_to_ddl.py` 生成建表和索引。既有列变更核对来源、历史及语言列，导入后按实建差异处理 |
+| 删除应用、实体或存储字段 | 按[同步删除表与列](references/metadata-ddl-contract.md#同步删除表与列)核对原映射、实际库和依赖，授权内备份并清理，独立查库确认。仅删除模板或控件不删列 |
 | 导入模板 | 按[回填规则](references/import-workbook.md)保留模板结构并预检，按[平台命令范围](../kingdee-platform/references/platform-cli.md)下载、导入和回读 |
 
 ## 数据核对流程
@@ -38,7 +39,7 @@ metadata:
 
 ## 写入门禁与失败处理
 
-计划只读。写入须获目标和动作授权，先运行 `scripts/validate_change_contract.py --contract <文件>` 离线校验。迁移或回填先核来源、真实关联键和目标集合。保存变更前值，按同一键限定写入并逐条回读，核实范围外保持原状。目标变化后重算范围。失败先核对事务、回滚与并发条件。
+计划只读。写入须获目标和动作授权。数据行增删改先运行 `scripts/validate_change_contract.py --contract <文件>` 离线校验，该工具不校验 DDL。迁移或回填先核来源、真实关联键和目标集合。保存变更前值，按同一键限定写入并逐条回读，核实范围外保持原状。目标变化后重算范围。失败先核对事务、回滚与并发条件。
 
 ## 执行结果与输出
 
