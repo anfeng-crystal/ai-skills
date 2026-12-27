@@ -119,6 +119,89 @@ def attach_paths(menus, root):
             menu["path"] = None
 
 
+def lookup_runtime(cursor, label, app_code=None, parent=None):
+    """Resolve the exact Chinese menu caption in the runtime tree, never modify the design."""
+    if not label.strip():
+        raise ValueError("运行菜单名称不能为空")
+    sql = """
+        SELECT DISTINCT r.fappid AS code, r.fid AS runtime_id,
+               coalesce(al.fname, r.fappid) AS name, r.fvisible AS runtime_visible
+        FROM public.t_meta_menuruntime_l ml
+        JOIN public.t_meta_menuruntime m ON m.fid = ml.fid
+        JOIN public.t_meta_appruntime r ON r.fappid = m.fappid
+        JOIN public.t_meta_bizapp a ON a.fnumber = r.fappid
+        LEFT JOIN public.t_meta_bizapp_l al ON al.fid = a.fid AND al.flocaleid = 'zh_CN'
+        WHERE ml.flocaleid = 'zh_CN' AND btrim(ml.fname) = %s AND btrim(m.fformid) <> ''
+    """
+    params = [label.strip()]
+    if app_code is not None:
+        sql += " AND r.fappid = %s"
+        params.append(app_code)
+    cursor.execute(sql + " ORDER BY code LIMIT 21", params)
+    apps = cursor.fetchall()
+    if not apps and parent is None:
+        # A form title can differ from the runtime caption. Hints never authorize navigation.
+        cursor.execute("""
+            SELECT DISTINCT m.fappid AS app, f.fnumber AS form, btrim(ml.fname) AS name
+            FROM public.t_meta_formdesign_l fl
+            JOIN public.t_meta_formdesign f ON f.fid = fl.fid
+            JOIN public.t_meta_menuruntime m ON m.fformid = f.fnumber
+            JOIN public.t_meta_menuruntime_l ml ON ml.fid = m.fid AND ml.flocaleid = 'zh_CN'
+            JOIN public.t_meta_appruntime a ON a.fappid = m.fappid AND a.fvisible = '1'
+            WHERE fl.flocaleid = 'zh_CN' AND btrim(fl.fname) = %s AND btrim(ml.fname) <> ''
+              AND (%s IS NULL OR m.fappid = %s)
+            ORDER BY app, form, name LIMIT 21
+        """, (label.strip(), app_code, app_code))
+        return [], cursor.fetchall()
+    if len(apps) > 20:
+        raise ValueError("同名菜单超过 20 个应用，请用 --app 指定应用")
+    matches = []
+    for app in apps:
+        cursor.execute(RUNTIME_SQL, (app["code"],))
+        rows = [dict(row) for row in cursor.fetchall()]
+        if len(rows) > 2000:
+            raise ValueError("应用运行菜单超过查询上限 2000 项")
+        attach_paths(rows, app["runtime_id"])
+        for row in rows:
+            if not row["form"] or row["name"] != params[0]:
+                continue
+            path = row["path"]
+            if parent is not None and (not path or "/".join(path[:-1]) != parent):
+                continue
+            matches.append({"app": app["code"], "appName": app["name"], "path": path,
+                            "appVisible": app["runtime_visible"] == "1",
+                            "form": row["form"], "menuId": row["id"]})
+    return matches, []
+
+
+def lookup_menu(conn, args):
+    from psycopg2.extras import RealDictCursor
+
+    with conn, conn.cursor(cursor_factory=RealDictCursor) as cursor:
+        cursor.execute("SET LOCAL statement_timeout = '8s'")
+        matches, hints = lookup_runtime(cursor, args.form, args.app, args.parent)
+    result = {"matches": matches}
+    if hints:
+        result.update(formMenus=hints[:20], truncated=len(hints) > 20)
+    print(json.dumps(result, ensure_ascii=False), flush=True)
+    if hints:
+        raise ValueError("同名表单另有运行菜单，请核对 formMenus 后用实际菜单名查询。未打开页面")
+    if not matches:
+        raise ValueError("当前环境未找到同名运行菜单，请核对名称、应用及父路径")
+    if not args.open:
+        return 0
+    if len(matches) != 1:
+        raise ValueError("运行菜单不唯一，请用 --app、--parent 定位")
+    item = matches[0]
+    if not item["appVisible"] or not item["path"]:
+        raise ValueError("应用不可见或菜单路径不完整，未打开页面")
+    # Bind navigation to the same runtime ID and path after resolving the label.
+    plan = {"app": {"code": item["app"], "name": item["appName"]},
+            "form": {"code": item["form"]},
+            "runtime": [{"id": item["menuId"], "path": item["path"]}]}
+    return execute(conn, args, plan)
+
+
 def inspect(cursor, args):
     form = one(cursor, FORM_SQL, args.form, "表单标识")
     app = one(cursor, APP_SQL, args.app or form["app"], "应用编码")
@@ -432,11 +515,12 @@ def execute(conn, args, plan):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("form", help="表单标识")
+    parser.add_argument("form", help="表单标识，--lookup 模式为完整中文菜单名")
     parser.add_argument("--app", help="挂载应用编码，默认取表单所属应用")
     parser.add_argument("--parent", help="应用下的父菜单路径，用 / 分隔。空值表示应用根目录")
     parser.add_argument("--name", help="菜单名称，默认使用表单中文名")
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--lookup", action="store_true", help="按完整中文名查询运行菜单，可用 --app、--parent 限定，唯一时可 --open")
     mode.add_argument("--preview", action="store_true", help="打开并填写开发平台新增菜单，保留待确认窗口")
     mode.add_argument("--mount", action="store_true", help="用开发平台保存，并回读设计态和运行态")
     mode.add_argument("--mount-sql", nargs=2, metavar=("MENU_ID", "LOCALE_ID"),
@@ -458,6 +542,8 @@ def main():
     environment.select(args.env)
     if args.env == "prod" and any((args.preview, args.mount, args.mount_sql, args.remove_sql, args.refresh)):
         parser.error("生产菜单只允许定位和打开，禁止预填、挂载、移除或刷新")
+    if args.lookup and (args.name is not None or not args.form.strip()):
+        parser.error("--lookup 需要非空菜单名，不与 --name 组合")
     if args.preview and args.open:
         parser.error("--preview 需要保留待确认窗口，不能组合 --open")
     if (args.preview or args.mount) and args.parent is None:
@@ -487,6 +573,8 @@ def main():
         parser.error("页面标题、描述、权限项、入口参数与隐藏选项用于 --mount-sql")
     try:
         with database_errors(), closing(connect_database()) as conn:
+            if args.lookup:
+                return lookup_menu(conn, args)
             plan = read_plan(conn, args)
             return execute(conn, args, plan)
     except (ImportError, OSError, ValueError) as error:

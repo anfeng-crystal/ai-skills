@@ -216,6 +216,30 @@ def verify_tables(reader, mappings, routes):
     return results
 
 
+def project_routes(project, environment, mappings, catalog):
+    """Read only explicit routes for this project and environment, never infer a database name."""
+    path = project / "config" / f"kingdee-cli.{environment}.json"
+    if not path.is_file():
+        raise RoutingError("management_database_required")
+    try:
+        profile = json.loads(path.read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError):
+        raise RoutingError("project_routes_invalid") from None
+    routes = profile.get("dbRoutes") if isinstance(profile, dict) else None
+    if not isinstance(routes, dict):
+        raise RoutingError("project_routes_invalid")
+    allowed = {row[0] for row in catalog}
+    rows = []
+    for key in dict.fromkeys(item["route"] for item in mappings):
+        name = routes.get(key)
+        if not isinstance(name, str) or not name.strip():
+            raise RoutingError("route_not_found")
+        if name.strip() not in allowed:
+            raise RoutingError("route_database_unavailable")
+        rows.append(([key], name.strip(), None))
+    return rows
+
+
 def resolve(config_path, environment, entities, datacenter=None, login_config=None,
             management_db=None, timeout=10):
     path = Path(config_path).expanduser().resolve()
@@ -251,11 +275,23 @@ def resolve(config_path, environment, entities, datacenter=None, login_config=No
         mappings = [entity_mapping(entity, fetch, analyzer.parse_fdata) for entity in dict.fromkeys(entities)]
         catalog = reader.query(cursor, "SELECT datname FROM pg_database WHERE datallowconn AND NOT datistemplate AND has_database_privilege(oid,'CONNECT')")
     candidates = [management_db] if management_db else [r[0] for r in catalog if "mc" in r[0].lower() or "manage" in r[0].lower()]
-    if not candidates:
-        raise RoutingError("management_database_required")
-    center, rows = management_rows(reader, candidates, database["dbname"], center)
+    if candidates:
+        center, rows = management_rows(reader, candidates, database["dbname"], center)
+    else:
+        if environment not in ("dev", "test", "prod") or path.name != f"ok-cosmic.{environment}.json":
+            raise RoutingError("management_database_required")
+        # A project's route list does not itself identify the data center.
+        meta = config.get("meta")
+        auth = meta.get("auth") if isinstance(meta, dict) else None
+        account = clean(auth.get("accountId")) if isinstance(auth, dict) else ""
+        if (center and account and center != account) or (datacenter and config_match is not True):
+            raise RoutingError("data_center_metadata_mismatch")
+        rows = project_routes(analyzer.project_root(config, path), environment, mappings, catalog)
+        if not center:
+            center, source = (account, "project_config") if account else (None, "unknown")
     results = verify_tables(reader, mappings, rows)
     return {"status": "verified", "environment": environment,
         "datacenter": center, "datacenter_source": source,
         "login_config_matches": config_match, "credential_source": credential_source,
+        **({"route_source": "project_config", "management_verified": False} if not candidates else {}),
         "results": results, "connections": reader.connections, "statements": reader.statements}

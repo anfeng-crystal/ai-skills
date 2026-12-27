@@ -300,6 +300,8 @@ python scripts/kingdee-platform.py webapi history-compare 新登记编码 1 2
 
 ## 查询菜单
 
+中文菜单名已知、表单标识未知时，`python scripts/kingdee-menu.py --env dev --lookup "完整菜单名"` 按运行态中文名精确匹配。返回挂载应用、父路径、菜单内码和表单标识。可加 `--app` 或 `--parent` 消歧，根路径传空串。加 `--open --task-space 空间编号` 才从首页按路径打开并保留页面。无匹配、多匹配、路径断裂或应用不可见均不点开。不与挂载、删除、刷新合用。无同名运行菜单且未限父路径时，若有同名表单，另列最多 20 个真实菜单名（`formMenus`）。核对应用和表单后按实际菜单名重新定位。提示项不进入匹配结果，也不自动打开。运行态菜单缺失不能推断实体不存在，菜单可见也不能推断有业务操作权限。
+
 ```sh
 python scripts/kingdee-menu.py 表单标识
 python scripts/kingdee-menu.py --env prod 表单标识 --app 应用编码 --parent 父菜单路径 --name 菜单名称 --open

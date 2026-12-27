@@ -1,5 +1,7 @@
 # Kingdee Cosmic Skills
 
+PC 业务验收支持按完整中文名定位运行菜单、核对常规字段和接收原生报表下载。多实体查库时，管理中心无候选可按同工程同环境的 `dbRoutes` 逐表做只读验证。详见[菜单](kingdee-platform/references/platform-cli-manual.md#查询菜单)、[字段与导出](kingdee-testing/SKILL.md#触发条件与验收输入)和[业务库定位](kingdee-metadata-analyzer/references/database-routing.md#同工程已配置的路由)。
+
 按当前交付结果选择一个主责入口。查口径先找业务实现，执行指定平台动作找 `kingdee-platform`，判断业务能否使用找 `kingdee-testing`。安装依赖只保证文件可用，按缺失证据再查其他入口。
 
 - 同一任务、对象与版本，先查已有记录和差异，再读相关章节、方法、节点或日志片段。证据冲突、继承或共用逻辑受影响时扩查。独立任务按需重新取证。
