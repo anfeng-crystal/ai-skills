@@ -125,6 +125,14 @@ def attempt(call):
     return True
 
 
+def menu_delete_prompt(reply, name):
+    prompt = unique((item for item in objects(reply) if item.get("id") == "deleteNodeCallBack"), "删除菜单确认")
+    # 部分版本在名称两侧各加一个空格。名称内部空格也属于菜单标识。
+    expected = (f"确认要删除{name}吗？", f"确认要删除 {name} 吗？")
+    require(prompt.get("msg") in expected, "删除确认与目标菜单名称不一致")
+    return prompt
+
+
 def remove_menu(args, app, before, portal):
     design, _ = verified_menu(before[0])
     require(design["id"] == args.id and app["version"] == args.revision, "菜单内码或应用版本不匹配")
@@ -133,7 +141,7 @@ def remove_menu(args, app, before, portal):
     _, post = select_tree(portal, page, loaded, "menutreeview", identifier=args.id, name=design["name"],
                           parent=design["parent_id"])
     reply = portal.click(page, "btndelete", post)
-    prompt = confirm_prompt(reply, "deleteNodeCallBack", f'确认要删除{design["name"]}吗？')
+    prompt = menu_delete_prompt(reply, design["name"])
     emit("menu-remove-preview", app=app["code"], menu=design)
     if not args.apply:
         return
