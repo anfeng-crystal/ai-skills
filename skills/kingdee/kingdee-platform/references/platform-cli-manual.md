@@ -11,11 +11,9 @@ python scripts/kingdee-platform.py --help
 python scripts/kingdee-menu.py --help
 ```
 
-- 用入口参数 `--env` 指定目标环境。生产命令加 `--env prod`，可用动作见[命令范围](platform-cli.md#运行与取证)。查询单据时，使用该环境的业务库映射。
-- 使用原生平台动作时，从 `PATH` 查找 `ego-browser`，也可以用 `KINGDEE_CLI_BROWSER` 指向可执行文件。使用运行机器上已登录目标数据中心的会话。纯数据库回读和服务流程 DTS 传输无需浏览器。
-- 原生列表按同环境运行期元数据绑定表单、业务实体和应用。发送工具栏操作前，CLI 核对平台列表回显的实体内码列。浏览器会话失效时，命令先查询同站点、数据中心及账号的有效 CLI 会话，再按配置登录。已有浏览器会话必须匹配目标数据中心。配置账号已有验证记录时，还要核对控制台返回的用户 ID。冲突时停止，不覆盖当前登录。
-
-`api-metadata` 优先使用已配置的 OpenAPI 访问令牌。可在环境认证配置的 `accessTokenEnv` 指定变量名，省略时读取 `KINGDEE_DEV_OPENAPI_ACCESS_TOKEN`。缺少访问令牌或服务端返回 HTTP 401 时才重新获取，权限错误直接回报。
+- 用 `--env dev` 或 `--env prod` 选择环境。两端共用命令、预检和回读，在线操作使用该环境的私有配置、身份和权限。
+- 原生 CLI 使用已验证的目标环境平台会话。浏览器传输和真实页面验收从 `PATH` 查找 `ego-browser`，或用 `KINGDEE_CLI_BROWSER` 指定可执行文件。空间、身份须匹配目标站点及数据中心。冲突时保留原登录。
+- 环境凭据默认分别使用 `KINGDEE_DEV_`、`KINGDEE_PROD_` 前缀，按需读取 `USERNAME`、`PASSWORD`、`ACCOUNT_ID` 或 `OPENAPI_ACCESS_TOKEN` 后缀。OpenAPI 认证配置可用 `accessTokenEnv` 指定本环境的变量名。缺访问令牌或收到 HTTP 401 时才重新获取。权限错误直接回报。
 
 用 `python scripts/kingdee-platform.py 命令 子命令 --help` 查看参数。下文的业务编码、时间和文件名均为示例，执行前替换成任务授权的对象。下载使用已有目录下的新文件名。元数据导出在 `--output` 和 `--discard` 中选择一项。
 
@@ -77,8 +75,11 @@ python3 scripts/kingdee-platform.py --env dev api-catalog verify \
 
 ## 元数据
 
+用 `metadata review-formulas 候选.zip --template 标准模板.zip --review-layout` 查看四种视图的字段归属、列表方案、快搜、数量范围与汇总配置。实际列头、查询命中和录入按现场验收。设计重导成功但页面空白时，逐个查脚本调用的实体、字段、运行操作、物理表和有效授权。
+
 ```sh
 python scripts/kingdee-platform.py --env dev metadata export 页面编码 --output 开发原包.zip
+python scripts/kingdee-platform.py --env dev metadata review-formulas 开发候选.zip --template 同版模板.zip
 python scripts/kingdee-platform.py --env dev metadata inspect 开发候选.zip
 python scripts/kingdee-platform.py --env dev metadata session 开发候选.zip
 python scripts/kingdee-platform.py --env dev metadata import 开发候选.zip
@@ -90,6 +91,8 @@ python scripts/kingdee-platform.py --env prod metadata session 生产候选.zip
 python scripts/kingdee-platform.py --env prod metadata import 生产候选.zip
 python scripts/kingdee-platform.py --env prod metadata export 页面编码 --output 生产回导后.zip
 ```
+
+离线 `review-formulas` 接受多个候选，按需重复 `--template`。退出 2 时逐包核[表达式、编号与权限项](../../kingdee-metadata-change/references/native-design.md)。导入两种传输在上传前复查同一包，无法解析或函数注册未确认时停止。遇扩展函数，两步使用同一份 `--function-registry`。多语言与提前取号校验仅提示复核，确认目标语言和生成时点后再继续。
 
 使用原生普通页面 ZIP。单独导出的 PC 布局包可以导入，CLI 在目标环境核对其表单、应用、分组和共享实体，并在导入后核对布局变更与共享实体原设计。基础表单和 PC 布局分别导入。缺少基础对象时先补基础依赖。已有对象按 [review-group](../../kingdee-metadata-change/references/field-change-rules.md#实体与派生布局成组预检)检查新父配旧布局、旧父配新布局及最终组合。两种顺序均受阻时先处理依赖。
 
@@ -114,7 +117,7 @@ python scripts/kingdee-platform.py --env prod metadata export 页面编码 --out
 
 普通元数据传输默认走纯 CLI，修改 XML 和样式对照均在本地进行。当前任务已在浏览器登录时，给 `export`、`session` 或 `import` 追加 `--task-space 1`，把 1 换成本任务的实际编号。命令自动选择浏览器传输，核对站点、数据中心和已知用户，结束只关临时页。指定空间不可用或未登录时停止，不挤下其他设备，不重复提交。
 
-同一 DEV 任务多次调用时，可仅在子进程环境设置 `KINGDEE_DEV_TASK_SPACE`，供元数据、菜单和原生页面命令复用。显式空间参数优先。勿写入长期配置，任务交接时由当时控制空间的一方操作。显式 `--transport cli` 忽略该环境变量，不能同时传 `--task-space`。生产不读取 DEV 空间变量。
+同一任务多次调用时，可按环境仅在子进程设置 `KINGDEE_DEV_TASK_SPACE` 或 `KINGDEE_PROD_TASK_SPACE`，从支持任务空间的命令复用。显式空间参数优先。任务交接时由当时控制空间的一方操作。`--transport cli` 不能和 `--task-space` 同传。
 
 `kingdee-menu.py` 的浏览器动作也支持 `--task-space`。预填和打开菜单会保留目标页，完成验收后由本次任务统一收尾。省略空间参数时沿用原调用方式。
 
@@ -130,20 +133,21 @@ python scripts/kingdee-platform.py --env dev metadata import 开发候选.zip --
 ## 单据导入与回读
 
 ```sh
-python scripts/kingdee-platform.py bill import 目标单据编码 数据.xlsx --expect-count 1
-python scripts/kingdee-platform.py bill import 目标单据编码 数据.xlsx --import-mode override --key-field number
-python scripts/kingdee-platform.py bill import 目标单据编码 数据.xlsx --import-mode overridenew --template 模板编码
-python scripts/kingdee-platform.py bill check 目标单据编码 单据编码 --expect present
-python scripts/kingdee-platform.py bill export 目标单据编码 单据编码 --template 导出模板编码 --output 导出.xlsx
-python scripts/kingdee-platform.py bill preview 目标单据编码 单据编码 --template 打印模板编码 --output 预览.pdf
+python scripts/kingdee-platform.py --env dev bill session 目标表单编码
+python scripts/kingdee-platform.py --env dev bill check 目标表单编码 单据编号 --expect absent
+python scripts/kingdee-platform.py --env dev bill import 目标表单编码 数据.xlsx --template 导入模板编码 --expect-count 1 --expect-sha256 工作簿摘要
+python scripts/kingdee-platform.py --env dev bill check 目标表单编码 单据编号 --expect present
+python scripts/kingdee-platform.py --env dev bill export 目标表单编码 单据编号 --template 导出模板编码 --output 导出.xlsx
+python scripts/kingdee-platform.py --env dev bill preview 目标表单编码 单据编号 --template 打印模板编码 --output 预览.pdf
 ```
 
-`new` 对应添加新数据，`override` 对应更新已有数据，`overridenew` 对应更新已有数据并添加新数据。三种方式都在营销标段状态实测。更新按编码匹配，并回读原内码和新名称。默认技术表头在第 3 行，数据从第 5 行开始，可以传入 `--header-row` 和 `--data-row`。当前校验方式适用于单张单据在工作簿内只出现一行的原生 XLSX。使用 `--template` 时额外核对该模板是否属于目标业务对象，以及模板是否允许工作簿技术列。
+`session`、`import`、`export`、`preview` 默认走原生会话。用 `--transport browser` 调用原浏览器传输，或用 `--task-space` 显式复用空间。显式 `--transport cli` 时去掉任务空间参数。旧脚本路径可继续使用。
 
-`bill export` 支持按唯一启用的导出模板导出一张单据。命令先核对编码和模板，再核对原生列表弹出的导出条数，最后直接请求平台文件。
-`bill preview --template` 用指定的启用模板生成 PDF。命令以当前单据的原生可用模板为准，核对下拉选项回显后才生成文件。省略 `--template` 时使用平台当前模板。
+`new` 添加新数据，`override` 更新已有数据，`overridenew` 更新已有并添加新数据。技术表头和起始行默认是 3 与 5，可传 `--header-row` 和 `--data-row`。当前回读契约要求每张单据在 XLSX 中只出现一行。传入的 `--template` 必须已启用、属于目标表单且覆盖技术列。`--key-field number` 或 `billno` 须与实际编码字段一致。
 
-需要校验文件版本时，向 `--expect-sha256` 传入预期工作簿摘要。编码数、文件内容或目标编码唯一性与预期冲突会在上传前中止。
+提交前核对工作簿摘要、编码个数、目标内码和记录变化。保存后核对原生导入汇总及 `bill-readback.passed=true`，并回读单据编码、记录数、可知名称和已有记录内码。覆盖中断时先核对本次原生回执与实际记录。定位记录使用正式编号或内码。
+
+导出按唯一启用的模板匹配一张持久单据。打印预览核对详情单号和打印模板，省略 `--template` 时沿用平台当前模板。下载限定原生文件入口并检查格式和内容。`--output` 指定新文件，省略时验证后返回结果。
 
 ## 模板
 
@@ -200,11 +204,11 @@ python scripts/kingdee-platform.py resource schedule-run --limit 5
 python scripts/kingdee-platform.py query-template 导入模板编码
 python scripts/kingdee-platform.py workflow-check 流程模型编码
 python scripts/kingdee-platform.py schedule-detect 计划编码
-python scripts/kingdee-platform.py logs query 0123456789abcdef --start 2026-11-29T23:44:00+08:00 --end 2026-11-29T23:46:00+08:00
-python scripts/kingdee-platform.py logs watch 0123456789abcdef --duration 30
+python scripts/kingdee-platform.py logs query 0123456789abcdef --scope 本次范围 --approval-ref 授权依据 --start 2026-11-29T23:44:00+08:00 --end 2026-11-29T23:46:00+08:00
+python scripts/kingdee-platform.py logs watch 0123456789abcdef --scope 本次范围 --approval-ref 授权依据 --duration 30
 ```
 
-`resource` 读取验收样本及运行记录。`logs query/watch` 使用 Monitor。服务器直连见[容器日志](../../kingdee-observability/references/server-container-logs.md)。
+`resource` 读取验收样本及运行记录。`logs query/watch` 使用 Monitor，两个环境都须传入 `--scope` 和 `--approval-ref`。服务器直连见[容器日志](../../kingdee-observability/references/server-container-logs.md)。
 
 `query-template` 调用平台原生 KSQL 查询分析器，以模板编码查一条系统库记录。
 
@@ -308,4 +312,4 @@ python scripts/kingdee-menu.py --env prod 表单标识 --app 应用编码 --pare
 python scripts/kingdee-platform.py integration-menu --group 服务编排 --form isc_service_flow
 ```
 
-普通应用查询返回设计态与运行态菜单。按 `path`、打开类型及已发布表单定位入口。集成管理可加 `--check-platform` 验证对应原生入口能加载，共用表单时用 `--menu-path` 选择完整路径。UI 用例从对应端打开页面后核对目标控件。`--open` 会保留页面供继续验收。菜单配置变更、缓存刷新和在线录入按授权单独执行。
+普通应用查询返回设计态与运行态菜单。按 `path`、打开类型及已发布表单定位入口。集成管理可加 `--check-platform` 验证对应原生入口能加载，共用表单时用 `--menu-path` 选择完整路径。UI 用例从对应端打开页面后核对目标控件。`--open` 会保留页面供继续验收。菜单配置变更、缓存刷新和在线录入按授权单独执行。命令加载的原生路由、实际首页菜单与目标角色页面分别核验。增删挂载用[原生菜单命令](native-portal.md#菜单)。

@@ -55,7 +55,7 @@ def run_integration_object(args):
         system_id = source_ids(args.system, args.system)[args.system]
         name = entity.get("DisplayName", {}).get("zh_CN")
         if not name:
-            raise ValueError("DEV 运行期实体未返回中文名称")
+            raise ValueError("平台运行期实体未返回中文名称")
         invoke("integration-object-create-entity", args.timeout, context={"entity": args.form,
                "name": name, "system": {"code": args.system, "id": system_id}})
         row = integration_entity(args.system, args.form)

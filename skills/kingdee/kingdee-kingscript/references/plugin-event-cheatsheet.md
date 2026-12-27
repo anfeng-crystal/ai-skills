@@ -4,6 +4,8 @@
 
 ## 插件基类 × 事件
 
+操作插件逐事件确认宿主实际传值，详见[操作上下文、运行依赖与锁](host-long.md#操作上下文运行依赖与锁)。
+
 | 插件类型 | 基类 | 导入路径 | 核心事件(触发序) |
 |---|---|---|---|
 | 动态表单 | `AbstractFormPlugin` | `@cosmic/bos-core/kd/bos/form/plugin` | registerListener → afterCreateNewData → afterBindData → propertyChanged → beforeDoOperation → afterDoOperation |
@@ -15,7 +17,7 @@
 | 报表界面 | `AbstractReportFormPlugin` | `@cosmic/bos-core/kd/bos/report/plugin` | verifyQuery → beforeQuery → afterQuery → processRowData → packageData |
 | 调度任务 | `AbstractTask` | `@cosmic/bos-core/kd/bos/schedule/executor` | execute（主执行入口） |
 
-选型:界面加载/字段联动/控件状态→表单或单据;列表过滤/批量→列表;保存/提交/审核前后→操作;报表查询/DataSet→报表。基类与注册场景必须匹配,单据不能用 `AbstractFormPlugin`。
+先查字段默认值、界面与实体服务规则、原生汇总、F7 和操作校验。仅对未覆盖部分选型。界面交互用表单或单据，列表过滤用列表，操作校验用实际共用操作，报表查询用报表。基类与注册场景必须匹配,单据不能用 `AbstractFormPlugin`。
 
 ## SDK 模块与导入映射
 

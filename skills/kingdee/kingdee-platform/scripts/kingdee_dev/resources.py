@@ -1,5 +1,6 @@
 """Read actual platform identifiers for platform feature tests."""
 from database import route_database, cursor
+import environment
 from xml.etree import ElementTree
 
 # Each entry limits the query to the fields needed to identify and load a sample.
@@ -62,6 +63,7 @@ def schedule_program(plan):
 
 
 def read_resource(resource, filters, maximum):
+    environment.require_project_config()
     from psycopg2 import sql
 
     route, table, fields = SOURCES[resource]
@@ -100,7 +102,7 @@ def workflow_model(code):
         """, (code,))
         models = query.fetchall()
         if len(models) != 1:
-            raise ValueError("DEV 流程模型编码没有唯一匹配")
+            raise ValueError("平台流程模型编码没有唯一匹配")
         model = dict(models[0])
         query.execute("""
             SELECT fid, fentrabill, fversion, fenable, fversionstate
@@ -140,13 +142,13 @@ def conversion_rule(rule_id):
         """, (rule_id,))
         rows = query.fetchall()
     if len(rows) != 1:
-        raise ValueError("DEV 转换规则内码没有唯一匹配")
+        raise ValueError("平台转换规则内码没有唯一匹配")
     rule = dict(rows[0])
     metadata = ElementTree.fromstring(rule.pop("fdata"))
     if (metadata.findtext("Id") != rule_id
             or metadata.findtext(".//SourceEntityNumber") != rule["fsourceentitynumber"]
             or metadata.findtext(".//TargetEntityNumber") != rule["ftargetentitynumber"]):
-        raise ValueError("转换规则定义的内码或业务对象与 DEV 记录不一致")
+        raise ValueError("转换规则定义的内码或业务对象与所选环境的记录不一致")
     mappings = metadata.findall(".//FieldMapItem")
     rule["mapping_count"] = len(mappings)
     rule["field_pairs"] = [(node.findtext("SourceFieldKey"), node.findtext("TargetFieldKey")) for node in mappings

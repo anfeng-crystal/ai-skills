@@ -105,13 +105,13 @@ def copy_flow(args, source):
     derived_properties, derived_variables, derived_resources, derived_topology = flow_copy_snapshot(derived["fid"])
     if (derived["fid"] == source["fid"] or derived["fversion"] != 0 or derived["fenable"] != "0" or
             derived["fis_released"] != "0" or release_ids(derived["fid"])):
-        raise ValueError("DEV 副本没有保存为独立、停用、未发布的草稿")
+        raise ValueError("平台副本没有保存为独立、停用、未发布的草稿")
     if derived_properties != {**properties, "name": name}:
-        raise ValueError("DEV 副本的流程属性与预期不一致")
+        raise ValueError("平台副本的流程属性与预期不一致")
     if (derived_variables, derived_resources, derived_topology) != (parameters, resources, topology):
-        raise ValueError("DEV 副本的变量、资源或流程图与源流程不一致")
+        raise ValueError("平台副本的变量、资源或流程图与源流程不一致")
     if flow_copy_snapshot(source["fid"]) != (properties, parameters, resources, topology):
-        raise ValueError("DEV 源流程在复制期间发生变更")
+        raise ValueError("平台源流程在复制期间发生变更")
     emit_flow({"step": "service-flow-copy-verified", "source": args.code, "code": args.target,
                "id": str(derived["fid"]), "variables": len(parameters), "resources": len(resources),
                "nodes": len(topology["nodes"]), "links": len(topology["links"])})
@@ -130,14 +130,14 @@ def update_flow(args, flow):
     if "name" in values and not values["name"].strip():
         raise ValueError("请输入服务流程名称")
     if "priority" in values and (not isinstance(values["priority"], str) or values["priority"] not in FLOW_PRIORITIES):
-        raise ValueError("请选择 DEV 支持的流程优先级")
+        raise ValueError("请选择平台支持的流程优先级")
     if "auto_save_time" in values and (type(values["auto_save_time"]) is not int
                                        or not 0 <= values["auto_save_time"] <= 2147483647):
         raise ValueError("自动保存时间须为非负整数")
     expected = {names[key]: value for key, value in values.items()}
     if "classification" in values:
         if not isinstance(values["classification"], str) or not values["classification"].strip():
-            raise ValueError("请输入有效的 DEV 分类编码")
+            raise ValueError("请输入有效的所选环境的分类编码")
         category = enabled_category(values.pop("classification"))
         values["classification"] = category["id"]
         expected["fclassification"] = int(category["id"])
@@ -148,7 +148,7 @@ def update_flow(args, flow):
     persisted = flow_copy_snapshot(current["fid"])
     if current != flow or persisted != ({**properties, **expected}, variables, resources, topology):
         differences = [key for key, value in expected.items() if persisted[0].get(key) != value]
-        raise ValueError("DEV 流程属性回读不一致：" + (", ".join(differences) or "流程状态或其他属性"))
+        raise ValueError("平台流程属性回读不一致：" + (", ".join(differences) or "流程状态或其他属性"))
     emit_flow({"step": "service-flow-update-verified", "code": args.code, "properties": sorted(values)})
     return 0
 
@@ -296,7 +296,7 @@ def flow_create_parameters(path):
         names.add(name)
         kind = row.get("type")
         if not isinstance(kind, str) or kind not in simple_types:
-            raise ValueError("请选择 DEV 已登记的简单值类型")
+            raise ValueError("请选择当前环境已登记的简单值类型")
         text = {key: row.get(key, "") for key in ("description", "default")}
         if any(not isinstance(value, str) for value in text.values()):
             raise ValueError("流程变量的说明和默认值需要提供字符串")
@@ -319,14 +319,14 @@ def verify_flow_parameters(flow_id, expected):
     expected = [{**{key: value for key, value in row.items() if key != "typeCode"},
                  "fcategory": "isc_type_simple_value"} for row in expected]
     if actual != expected:
-        raise ValueError("DEV 服务流程变量回读与提交值或顺序不一致")
+        raise ValueError("平台服务流程变量回读与提交值或顺序不一致")
 
 
 def require_unused_flow_code(code):
     with cursor(route_database("eip")) as query:
         query.execute("SELECT 1 FROM public.t_isc_service_flow WHERE fnumber = %s LIMIT 1", (code,))
         if query.fetchone():
-            raise ValueError("DEV 服务流程编码已存在")
+            raise ValueError("平台服务流程编码已存在")
 
 
 def run_service_flow(args):
@@ -371,7 +371,7 @@ def run_service_flow(args):
         links = list(graph.get("links", {}).values())
         if (len(links) != 1 or links[0]["type"] != "NormalTransition" or
                 service_flow(args.code)["parameters"] != flow["parameters"]):
-            raise ValueError("DEV 流程图没有保存预期的开始到结束连线")
+            raise ValueError("平台流程图没有保存预期的开始到结束连线")
         emit_flow({"step": "service-flow-graph-verified", "code": args.code, "links": len(links)})
     if args.mode in {"release", "run", "instances", "enable", "disable"}:
         return operate_flow(args, flow, native)

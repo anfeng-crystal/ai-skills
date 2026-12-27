@@ -2,6 +2,10 @@
 
 PC 业务验收支持按完整中文名定位运行菜单、核对常规字段和接收原生报表下载。多实体查库时，管理中心无候选可按同工程同环境的 `dbRoutes` 逐表做只读验证。详见[菜单](kingdee-platform/references/platform-cli-manual.md#查询菜单)、[字段与导出](kingdee-testing/SKILL.md#触发条件与验收输入)和[业务库定位](kingdee-metadata-analyzer/references/database-routing.md#同工程已配置的路由)。
 
+已知中文名称，可用 `kingdee-menu.py --lookup` 定位实际菜单，或用 `numbering inspect --app 应用编码 --names 名称甲 名称乙` 核对同一应用的多项编码规则。脱敏对账的 `delta --values` 同时列出未变化表的覆盖范围与各异常的预期和实值。
+
+原生 `record new` 可回报新增页收到的编码初值 `initialNumber`。清理已核实的草稿时，列表无法定位可用 `record delete --detail` 按主键预检。只有明确加 `--apply` 才执行。
+
 按当前交付结果选择一个主责入口。查口径先找业务实现，执行指定平台动作找 `kingdee-platform`，判断业务能否使用找 `kingdee-testing`。安装依赖只保证文件可用，按缺失证据再查其他入口。
 
 - 同一任务、对象与版本，先查已有记录和差异，再读相关章节、方法、节点或日志片段。证据冲突、继承或共用逻辑受影响时扩查。独立任务按需重新取证。
@@ -36,7 +40,7 @@ PC 业务验收支持按完整中文名定位运行菜单、核对常规字段�
 | [`kingdee-sdk-helper`](kingdee-sdk-helper/SKILL.md) | 查苍穹 SDK 类、方法签名、Javadoc 及目标版本兼容依据。 |
 | [`kingdee-sql-and-data`](kingdee-sql-and-data/SKILL.md) | 查改苍穹数据库、准备测试数据及取号、校验 KSQL、生成预置数据、DDL 和导入模板。 |
 | [`kingdee-platform`](kingdee-platform/SKILL.md) | 通过项目 CLI 处理菜单、元数据取包回导、单据、模板、集成、调度、接口登记和操作回读。 |
-| [`kingdee-testing`](kingdee-testing/SKILL.md) | 设计和执行用例、Gradle、构建部署交接，验证服务、实际业务菜单和数据结果。 |
+| [`kingdee-testing`](kingdee-testing/SKILL.md) | 设计用例，按变更复用验收证据，验证 Gradle、部署、真实菜单、上下游和报表结果。 |
 | [`kingdee-cosmic-login`](kingdee-cosmic-login/SKILL.md) | 登录苍穹控制台、列数据中心，验证账号、Cookie 与 CSRF 会话。 |
 | [`kingdee-kddt`](kingdee-kddt/SKILL.md) | 用 KDDT 创建苍穹工程和类骨架，维护本机 COSMIC_HOME 资源。 |
 | [`kingdee-kcs-ops`](kingdee-kcs-ops/SKILL.md) | 查金蝶 KCS 服务状态，按批准计划执行重启、运维变更和回滚。 |
@@ -51,9 +55,15 @@ PC 业务验收支持按完整中文名定位运行菜单、核对常规字段�
 
 ## 安装
 
+报表开发先写清主查询、补查范围和合并顺序。提前筛选时，让取数和展示共用同一条业务判断。Java 检查新增两项提示，分别检查调用间缩小集合和向同一参数写入不同结果的情况。平台 CLI 处理单据状态时，按当前列表返回的字段顺序传回所选行。清理单条编号流水时，兼容平台的两种确认提示，仍会核对流水标识、数量和回执。
+
+用 `metadata review-formulas 候选.zip --template 同版模板.zip --review-layout` 查字段来源、四种视图、筛选与汇总，按真实入口确认实际显示。用 `check-project.mjs --review-native` 核操作上下文、事务监听、日期与查询重载。按同环境、同版本复用证据，只对差量补检查。
+
+批量改包用 `metadata_package_guard.py review-batch` 输出一次摘要。详细证据留在本轮报告，按逻辑名只改差量并检查受影响项。
+
 DEV 命令可复用当前浏览器任务空间。新建单据先核原生编号和保存操作，验收记录正式单号，整数输入分开核对键入和粘贴。
 
-个人库提供 18 个入口。独立插件合并元数据分析与变更，共 17 个入口。[下载 GitHub 完整包](https://github.com/anfeng-crystal/ai-skills/releases/download/kingdee-dev-v0.6.4/kingdee-dev-0.6.4.tgz)后，在下载目录运行 `npx --offline --yes --package=./kingdee-dev-0.6.4.tgz kingdee-dev install --all --target codex`。也可通过 [npm](https://www.npmjs.com/package/kingdee-dev) 安装，执行 `npx --yes kingdee-dev@0.6.4 install --all --target codex`。
+个人库提供 18 个入口。独立插件合并元数据分析与变更，共 17 个入口。拿到对应版本本地包后，在包所在目录运行 `npx --offline --yes --package=./kingdee-dev-0.7.1.tgz kingdee-dev install --all --target codex`。版本发布后也可通过 [npm](https://www.npmjs.com/package/kingdee-dev) 安装，执行 `npx --yes kingdee-dev@0.7.1 install --all --target codex`。
 
 不要在同一宿主同时启用两份金蝶入口。两套都已安装时，按[Codex 切换说明](../../README.md#codex-中切换金蝶入口)选择来源。切换保留本地链接与插件，下一次会话核对生效项。
 

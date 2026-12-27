@@ -128,7 +128,7 @@ ATTACHMENT_FIELDS = {
 def resolve_users(numbers):
     if not isinstance(numbers, list) or not numbers or not all(
             isinstance(item, str) and item.strip() for item in numbers) or len(set(numbers)) != len(numbers):
-        raise ValueError("users 须为互不重复的 DEV 使用人编码")
+        raise ValueError("users 须为互不重复的所选环境的使用人编码")
     with cursor(route_database("sys")) as query:
         query.execute("""
             SELECT fnumber, fid::text AS id FROM public.t_sec_user
@@ -136,7 +136,7 @@ def resolve_users(numbers):
         """, (numbers,))
         rows = query.fetchall()
     if len(rows) != len(numbers) or {row["fnumber"] for row in rows} != set(numbers):
-        raise ValueError("指定使用人编码在 DEV 中没有唯一启用的匹配")
+        raise ValueError("指定使用人编码在 所选环境中没有唯一启用的匹配")
     return [{"number": row["fnumber"], "id": row["id"]} for row in rows]
 
 
@@ -207,7 +207,7 @@ def configure_context(config, update=False, config_dir=Path.cwd()):
     if existing and not update:
         raise ValueError("模板编码已经存在，更新现有配置请显式指定 --update")
     if update and (len(existing) != 1 or existing[0]["fbizobject"] != bill):
-        raise ValueError("待更新模板必须与 DEV 中唯一模板的类型和业务对象一致")
+        raise ValueError("待更新模板必须与 所选环境中唯一模板的类型和业务对象一致")
     if update and kind == "entry" and (existing[0]["fmulcombo"] or "").strip(",").split(",") != entries:
         raise ValueError("更新单据体模板时须传入其现有单据体")
     if update and options.get("applyscope") == "1" and users is None:

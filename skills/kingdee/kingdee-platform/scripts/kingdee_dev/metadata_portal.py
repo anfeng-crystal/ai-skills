@@ -2,8 +2,7 @@
 from contextlib import contextmanager
 from time import monotonic
 
-import environment
-from database import dev_settings, production_platform_settings
+from database import platform_settings
 from platform_auth import acquire_platform
 
 
@@ -12,8 +11,7 @@ def open_portal_app(context, timeout):
     import requests
     from dts_transport import form_id, objects
 
-    settings = production_platform_settings if environment.selected == "prod" else dev_settings
-    _, origin, account = settings()
+    _, origin, account = platform_settings()
     deadline = monotonic() + timeout
 
     def remaining():

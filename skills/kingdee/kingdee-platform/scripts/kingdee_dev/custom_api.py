@@ -2,6 +2,8 @@
 from hashlib import sha256
 import json
 import os
+
+import environment
 from pathlib import Path
 import re
 
@@ -22,7 +24,7 @@ RESOURCE_TABLES = {"isc_data_source": "t_isc_datasource", "isc_data_copy": "t_is
 
 
 def add_custom_api_command(commands):
-    menu = commands.add_parser("custom-api", help="配置、回读、测试和导出 DEV 自定义 API 登记")
+    menu = commands.add_parser("custom-api", help="配置、回读、测试和导出所选环境的自定义 API 登记")
     modes = menu.add_subparsers(dest="mode", required=True)
     for mode in ("create", "show", "enable", "disable", "test", "export", "document", "logs"):
         parser = modes.add_parser(mode)
@@ -33,7 +35,7 @@ def add_custom_api_command(commands):
     modes.choices["show"].add_argument("--platform", action="store_true", help="同时重新加载原生脚本编辑器并核对内容")
     tester = modes.choices["test"]
     tester.add_argument("--input", type=Path, required=True, help="原生测试请求的 JSON 文件")
-    tester.add_argument("--password-env", default="KINGDEE_DEV_ISCB_TEST_PASSWORD", help="提供 DEV 集成测试密码的环境变量名")
+    tester.add_argument("--password-env", help="集成测试密码变量，默认取所选环境的 ISCB_TEST_PASSWORD")
     expected = tester.add_mutually_exclusive_group(required=True)
     expected.add_argument("--expect-json", type=Path, help="响应必须包含的 JSON 字段和值")
     expected.add_argument("--expect-error", help="原生平台错误应包含的文本")
@@ -108,7 +110,7 @@ def create_config(path):
         raise ValueError("openapi_version 需要提供 1 或 2")
     category = config.get("category")
     if "category" in config and (not isinstance(category, str) or not category.strip()):
-        raise ValueError("category 需要提供已启用的 DEV 自定义分类编码")
+        raise ValueError("category 需要提供已启用的所选环境的自定义分类编码")
     entries = {group: parameter_rows(config, group) for group in ("inputs", "outputs")}
     return fields, script, entries, enabled_category(category) if category else None, resource_rows(config)
 
@@ -140,7 +142,7 @@ def resource_rows(config):
                 sql.Identifier("public", RESOURCE_TABLES[category])), (code,))
             rows = query.fetchall()
             if len(rows) != 1:
-                raise ValueError(f"DEV 依赖资源编码没有唯一匹配：{category}/{code}")
+                raise ValueError(f"平台依赖资源编码没有唯一匹配：{category}/{code}")
             resolved.append({"category": category, "id": rows[0]["id"], "alias": alias})
     return resolved
 
@@ -167,7 +169,7 @@ def read_custom_api(code):
         if not records:
             return None
         if len(records) != 1:
-            raise ValueError("DEV 自定义 API 编码没有唯一匹配")
+            raise ValueError("平台自定义 API 编码没有唯一匹配")
         record = dict(records[0])
         script = (record.pop("script") or "").encode("utf-8")
         record["script_sha256"] = sha256(script).hexdigest()
@@ -199,20 +201,20 @@ def run_custom_api(args):
     record = read_custom_api(args.code)
     if args.mode == "create":
         if record:
-            raise ValueError("DEV 已有同编码自定义 API")
+            raise ValueError("平台已有同编码自定义 API")
         fields, script, entries, category, resources = create_config(args.config)
         invoke("custom-api-create", args.timeout, context={"entity": ENTITY, "code": args.code, "fields": fields,
                "script": script, "entries": entries, "category": category, "resources": resources})
         record = read_custom_api(args.code)
         if not record:
-            raise ValueError("DEV 未回读到已保存的自定义 API")
+            raise ValueError("平台未回读到已保存的自定义 API")
         expected = {**fields, **entries, "resources": resources, "group_id": category["id"] if category else "0",
                     "script_sha256": sha256(script.encode("utf-8")).hexdigest()}
         mismatch = [key for key, value in expected.items() if record.get(key) != value]
         if mismatch:
-            raise ValueError("DEV 自定义 API 回读与配置不一致：" + "、".join(mismatch))
+            raise ValueError("平台自定义 API 回读与配置不一致：" + "、".join(mismatch))
     elif not record:
-        raise ValueError("DEV 未找到指定的自定义 API")
+        raise ValueError("平台未找到指定的自定义 API")
     info = {"entity": ENTITY, "id": record["id"], "code": record["code"]}
     if args.mode == "logs":
         rows = read_integration_api_logs(record["id"], args.limit)
@@ -228,9 +230,10 @@ def run_custom_api(args):
         return 0
     if args.mode == "test":
         request = json.loads(args.input.read_text(encoding="utf-8-sig"))
-        password = os.environ.get(args.password_env)
+        password_key = environment.secret_env_name(getattr(args, "password_env", None), "ISCB_TEST_PASSWORD")
+        password = os.environ.get(password_key)
         if args.expect_json and not password:
-            raise ValueError(f"DEV 原生测试需要通过环境变量 {args.password_env} 提供集成测试密码")
+            raise ValueError(f"平台原生测试需要通过环境变量 {password_key} 提供集成测试密码")
         if args.expect_error is not None and not args.expect_error.strip():
             raise ValueError("--expect-error 需要提供要匹配的错误文本")
         expected = json.loads(args.expect_json.read_text(encoding="utf-8-sig")) if args.expect_json else None
@@ -245,7 +248,7 @@ def run_custom_api(args):
             invoke("custom-api-status", args.timeout, context={**info, "action": args.mode})
             current = read_custom_api(args.code)
             if not current or current["id"] != record["id"] or current["enabled"] != expected_enabled:
-                raise ValueError("DEV 自定义 API 没有回读到预期使用状态")
+                raise ValueError("平台自定义 API 没有回读到预期使用状态")
             record = current
     print(json.dumps({"step": "custom-api-readback", **record}, ensure_ascii=False))
     return 0

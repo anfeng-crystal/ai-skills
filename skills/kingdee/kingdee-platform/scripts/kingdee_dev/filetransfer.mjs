@@ -16,9 +16,9 @@ async function browserFileUpload(endpoint, fields, name, contentType, bytes) {
         await page.setInputFiles("loc=css:#" + element, [staged]);
         return await page.evaluate(async args => {
             const url = new URL(args.endpoint);
-            if (url.origin !== location.origin) throw new Error("DEV 上传地址不属于当前站点");
+            if (url.origin !== location.origin) throw new Error("平台上传地址不属于当前站点");
             const file = document.getElementById(args.element)?.files?.[0];
-            if (!file || file.size !== args.size) throw new Error("DEV 上传文件未完整载入");
+            if (!file || file.size !== args.size) throw new Error("平台上传文件未完整载入");
             const data = new FormData();
             for (const [field, value] of Object.entries(args.fields)) data.set(field, value);
             data.set("file", new File([file], args.name, { type: args.contentType }));
@@ -27,7 +27,7 @@ async function browserFileUpload(endpoint, fields, name, contentType, bytes) {
                 headers: { ...args.headers, ajax: "true", "x-requested-with": "XMLHttpRequest" },
                 signal: AbortSignal.timeout(args.timeout),
             });
-            if (!response.ok) throw new Error("DEV 文件服务返回 HTTP " + response.status);
+            if (!response.ok) throw new Error("平台文件服务返回 HTTP " + response.status);
             return response.json();
         }, { endpoint, fields, name, contentType, element, size: bytes.length,
             headers: authHeaders, timeout: remaining() });
@@ -54,7 +54,7 @@ async function downloadFile(result, kind = "xlsx") {
     };
     if (url.origin !== origin || !routes[kind].includes(url.pathname)) {
         step("download-route", { path: url.origin === origin ? url.pathname : "[不同站点]" });
-        throw new Error("原生文件地址不属于已核实的 DEV 下载入口");
+        throw new Error("原生文件地址不属于已核实的所选环境的下载入口");
     }
     const { tmpdir } = await import("node:os");
     const { join } = await import("node:path");
@@ -90,7 +90,7 @@ async function downloadFile(result, kind = "xlsx") {
             && (kind !== "xlsx" || file.includes(Buffer.from("xl/workbook.xml")));
     }
     if (!valid) {
-        throw new Error(kind === "attachment" ? "DEV 附件字节数或 SHA-256 与样本不一致" : "平台下载内容与预期文件类型不符");
+        throw new Error(kind === "attachment" ? "平台附件字节数或 SHA-256 与样本不一致" : "平台下载内容与预期文件类型不符");
     }
     if (input.output) await fs.writeFile(input.output, file, { flag: "wx", mode: 0o600 });
     step("download-verified", { bytes: file.length, retained: Boolean(input.output && !input.discardAfterVerify),

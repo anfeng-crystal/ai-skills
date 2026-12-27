@@ -10,7 +10,7 @@ import sys
 
 import environment
 from api_catalog_dts import invalid_constant, read_definition, unique_object
-from database import SKILL_ROOT, cursor, dev_settings, production_platform_settings, route_database
+from database import SKILL_ROOT, cursor, platform_settings, route_database
 from runner import invoke
 
 
@@ -38,7 +38,7 @@ def emit(step, **values):
 
 
 def app_code(path):
-    _, origin, account = production_platform_settings() if environment.selected == "prod" else dev_settings()
+    _, origin, account = platform_settings()
     if path.is_symlink() or not path.is_file() or path.stat().st_size > 65536 or (
             os.name == "posix" and path.stat().st_mode & 0o077):
         raise ValueError("请使用独立的私有配置文件")

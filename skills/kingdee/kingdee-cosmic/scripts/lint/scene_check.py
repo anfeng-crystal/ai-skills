@@ -76,6 +76,86 @@ def _first_capture(captures: dict, name: str):
     return nodes
 
 
+def _review_transaction_boundaries(filepath, tree, lang, issues):
+    """只定位实际操作插件中的宿主调用，不推断锁是否必要或权限是否正确。"""
+    imports = {re.sub(rb"\s+", b"", child.text) for child in tree.root_node.named_children
+               if child.type == "import_declaration"}
+    sdk_lock = bool(imports & {b"importkd.bos.dlock.DLock;", b"importkd.bos.dlock.*;"})
+    query = '(method_declaration name: (identifier) @name body: (block) @body) @method'
+    for match in _query_matches(lang, query, tree.root_node):
+        captures = _capture_map(match)
+        method = _first_capture(captures, "method")
+        event = _first_capture(captures, "name").text
+        if event not in {b"beginOperationTransaction", b"endOperationTransaction",
+                         b"rollbackOperation", b"afterExecuteOperationTransaction"}:
+            continue
+        if not _is_inherited_plugin_method(method):
+            continue
+        pending = [_first_capture(captures, "body")]
+        while pending:
+            node = pending.pop()
+            if node.type in {"class_body", "class_declaration", "lambda_expression"}:
+                continue
+            pending.extend(reversed(node.named_children))
+            if node.type == "method_invocation":
+                name = node.child_by_field_name("name")
+                if not name or name.text != b"getOperationContext":
+                    continue
+                parent = node.parent
+                while parent and parent.type == "parenthesized_expression":
+                    node, parent = parent, parent.parent
+                if parent and parent.type in {"method_invocation", "field_access"} and parent.child_by_field_name("object") == node:
+                    issues.append(LintIssue(filepath, name.start_point[0] + 1, Severity.WARNING, "SCENE-017",
+                                            "事务回调直接解引用操作上下文",
+                                            "核对该时点能否取得上下文，覆盖空值与按主键、直接传包两种操作入口。"))
+            if event == b"beginOperationTransaction" and node.type == "local_variable_declaration":
+                declared = node.child_by_field_name("type")
+                if not declared or not (declared.text == b"kd.bos.dlock.DLock" or
+                                         (sdk_lock and declared.text == b"DLock")):
+                    continue
+                if any(part.type == "variable_declarator" and part.child_by_field_name("value") is not None
+                       and part.child_by_field_name("value").type == "method_invocation"
+                       for part in node.named_children):
+                    issues.append(LintIssue(filepath, node.start_point[0] + 1, Severity.INFO, "SCENE-018",
+                                            "核对本次操作取得的分布式锁",
+                                            "分开核对引用保护与记账。查动作、冲突键、部分取锁失败和事务完成后的释放证据。"))
+
+
+def _review_native_calls(filepath, tree, lang, issues):
+    """定位需对照实际配置的调用，避免推定权限和业务错误。"""
+    registered = set()
+    query = "(method_invocation name: (identifier) @name arguments: (argument_list) @args) @call"
+    for match in _query_matches(lang, query, tree.root_node):
+        captures = _capture_map(match)
+        call = _first_capture(captures, "call")
+        name = _first_capture(captures, "name").text.decode()
+        args = _first_capture(captures, "args").named_children
+        if name.startswith("add") and name.endswith("Listener") and any(a.type == "this" for a in args):
+            registered.add(name[3:])
+        if name not in {"checkPermission", "setEnable", "setValue", "setMustInput", "addCustomQFilter"}:
+            continue
+        owner = call.parent
+        while owner and owner.type not in {"method_declaration", "lambda_expression", "class_body"}:
+            owner = owner.parent
+        event = owner.child_by_field_name("name") if owner else None
+        method = event.text.decode() if event else ""
+        receiver = call.child_by_field_name("object")
+        if (name == "checkPermission" and receiver and receiver.text.split(b".")[-1] == b"PermissionServiceHelper"
+                and len([a for a in args if not a.type.endswith("comment")]) == 4):
+            rule, hint = "SCENE-013", "核对目标 SDK 四参重载是否忽略隔离维度，按动作另核组织和记录范围。"
+        elif method == "afterCreateNewData" and name == "setValue":
+            rule, hint = "SCENE-014", "对照字段默认值与复制规则，保留有依据的补值，避免覆盖平台已给值。"
+        elif method in {"beforeBindData", "afterBindData"} and name in {"setEnable", "setMustInput"}:
+            rule, hint = "SCENE-015", "对照字段属性、状态和界面规则，检查重开及切换状态。"
+        elif method == "beforeF7Select" and name == "addCustomQFilter":
+            rule, hint = "SCENE-016", "先核引用实体、原生 F7 和组织条件，仅补缺口，保存时复核已选引用。"
+        else:
+            continue
+        issues.append(LintIssue(filepath, call.start_point[0] + 1, Severity.INFO,
+                                rule, f"复核 {name} 的适用范围", hint))
+    return registered
+
+
 def check(filepath: str, lines: List[str]) -> List[LintIssue]:
     """执行场景错配检查，返回问题列表。"""
     issues: List[LintIssue] = []
@@ -189,7 +269,7 @@ def check(filepath: str, lines: List[str]) -> List[LintIssue]:
                     if before_bind else "不要在 afterBindData() 中修改字段值或数据对象"
                 ),
                 fix_hint=(
-                    "按目的核对事件：新建默认值和初始计算放 afterCreateNewData，交互联动放 propertyChanged；beforeBindData 用于参与绑定的视图属性，其他数据变更需核对目标接口与修改标志影响"
+                    "按目的核对事件：字段默认值和原生计算不足时再用 afterCreateNewData，交互联动放 propertyChanged；beforeBindData 用于参与绑定的视图属性，其他数据变更需核对目标接口与修改标志影响"
                     if before_bind else
                     "afterBindData 用于根据已有字段值设置可见、可用等界面状态；数据变更按目的放 afterCreateNewData、propertyChanged 或正确的业务事件"
                 ),
@@ -222,18 +302,23 @@ def check(filepath: str, lines: List[str]) -> List[LintIssue]:
     _check_unguarded_setvalue_in_property_changed(filepath, lines, method_context, skip_lines, issues)
 
     # ── 文件级检查: Listener 注册 ──
+    registered = _review_native_calls(filepath, tree, lang, issues)
+    _review_transaction_boundaries(filepath, tree, lang, issues)
     if listeners:
         has_register = any(
             re.search(r"void\s+registerListener\s*\(", l) for l in lines
         )
         if not has_register:
-            # SCENE-004: 实现了 Listener 但没有 registerListener 方法
+            # 共享监听器可由表单生命周期调用其注册方法。仍需核对调用链。
+            delegated = all(item.split(".")[-1] in registered for item in listeners)
             issues.append(LintIssue(
                 file=filepath, line=1,
-                severity=Severity.WARNING,
+                severity=Severity.INFO if delegated else Severity.WARNING,
                 rule_id="SCENE-004",
-                message=f"实现了 Listener 接口 ({', '.join(listeners)}) 但未找到 registerListener 方法",
-                fix_hint="在 registerListener() 中调用 addXxxListener() 注册监听",
+                message="监听器已有注册调用，需核对宿主调用链" if delegated else
+                        f"实现了 Listener 接口 ({', '.join(listeners)}) 但未找到 registerListener 方法",
+                fix_hint="核对宿主 registerListener 是否调用注册方法，避免重复注册" if delegated else
+                         "核对宿主 registerListener() 中的对应监听注册",
             ))
         else:
             # SCENE-005: 有 registerListener 但没有 addXxxListener 调用

@@ -26,6 +26,14 @@ import { BeforeClosedEvent } from "@cosmic/bos-core/kd/bos/form/events";
 import { DynamicObject } from "@cosmic/bos-core/kd/bos/dataentity/entity";
 import { EventObject } from "@cosmic/bos-script/java/util";
 import { BigDecimal } from "@cosmic/bos-script/java/math";
+import { Long as HostLong } from "@cosmic/bos-script/java/lang";
+
+/** 仅接已核实的宿主 long 主键或无损文本。不要传入已转为 JS 浮点的值。 */
+function hostKeyText(raw: unknown): string {
+  if (typeof raw === "string" || typeof raw === "bigint") return String(raw);
+  if (typeof raw === "number" || raw instanceof HostLong) return HostLong.toString(raw, 10);
+  throw new Error("主键类型未确认");
+}
 
 /** 子页与父页共用的字符串协议；主键和小数不经过 JavaScript number。 */
 interface MaterialSelection {
@@ -120,10 +128,7 @@ class MaterialSelectDialogPlugin extends AbstractFormPlugin {
     if (pk == null) {
       return null;
     }
-    if (typeof pk === "number" && !Number.isSafeInteger(pk)) {
-      throw new Error("基础资料主键已超出安全整数范围");
-    }
-    const id = String(pk);
+    const id = hostKeyText(pk);
     return id === "" || id === "0" ? null : id;
   }
 

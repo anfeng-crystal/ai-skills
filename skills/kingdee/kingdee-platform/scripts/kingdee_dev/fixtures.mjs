@@ -51,6 +51,6 @@ async function verifyTestPanelFixture() {
     const loaded = await action(id, "", "loadData");
     const file = findObject(loaded, item => item.name === context.attachment.name &&
         item.attPkIdStr === context.attachment.id && typeof item.url === "string");
-    if (!file) throw new Error("DEV 单据面板未回显指定附件 ID 和原生下载地址");
+    if (!file) throw new Error("平台单据面板未回显指定附件 ID 和原生下载地址");
     await downloadFile([{ a: "download", p: [file.url] }], "attachment");
 }

@@ -1,6 +1,8 @@
 """Manage native external-system API registrations in the configured DEV environment."""
 import json
 import os
+
+import environment
 from pathlib import Path
 import re
 from tempfile import TemporaryDirectory
@@ -21,7 +23,7 @@ CODE = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_/-]{0,99}")
 
 
 def add_external_api_command(commands):
-    menu = commands.add_parser(PREFIX, help="配置、测试和验收 DEV 外部系统 API 登记")
+    menu = commands.add_parser(PREFIX, help="配置、测试和验收所选环境的外部系统 API 登记")
     modes = menu.add_subparsers(dest="mode", required=True)
     for mode in ("create", "show", "enable", "disable", "test", "document", "export", "export-zip", "import-dts",
                  "import-results", "logs"):
@@ -49,7 +51,7 @@ def add_external_api_command(commands):
     add_api_classify_command(modes, run_external_api)
     tester = modes.choices["test"]
     tester.add_argument("--input", type=Path, required=True, help="原生 API 测试的请求 JSON")
-    tester.add_argument("--password-env", default="KINGDEE_DEV_ISCB_TEST_PASSWORD", help="DEV 集成测试密码的环境变量名")
+    tester.add_argument("--password-env", help="集成测试密码变量，默认取所选环境的 ISCB_TEST_PASSWORD")
     expectation = tester.add_mutually_exclusive_group(required=True)
     expectation.add_argument("--expect-json", type=Path, help="响应应包含的 JSON 字段和值")
     expectation.add_argument("--expect-error", help="原生错误应包含的文本")
@@ -61,7 +63,7 @@ def external_source(code):
                       (code,))
         rows = query.fetchall()
     if len(rows) != 1:
-        raise ValueError("DEV 数据源编码没有唯一匹配")
+        raise ValueError("平台数据源编码没有唯一匹配")
     return dict(rows[0])
 
 
@@ -91,10 +93,10 @@ def external_definition(path):
         fields[key] = config[key]
     source = config.get("source")
     if not isinstance(source, str) or not source.strip():
-        raise ValueError("source 需要提供 DEV 数据源编码")
+        raise ValueError("source 需要提供所选环境的数据源编码")
     category = config.get("category")
     if "category" in config and (not isinstance(category, str) or not category.strip()):
-        raise ValueError("category 需要提供已启用的 DEV 分类编码")
+        raise ValueError("category 需要提供已启用的所选环境的分类编码")
     entries = {grid: parameter_rows(config, grid, parameter_types=PARAMETER_TYPES - {"string2"}, text_limit=500, description_required=True)
                for grid in ("inputs", "outputs")}
     return fields, entries, external_source(source), enabled_category(category) if category else None
@@ -122,7 +124,7 @@ def read_external_api(code):
         """, (code,))
         rows = query.fetchall()
         if len(rows) > 1:
-            raise ValueError("DEV 外部系统 API 编码没有唯一匹配")
+            raise ValueError("平台外部系统 API 编码没有唯一匹配")
         if not rows:
             return None
         record = dict(rows[0])
@@ -147,9 +149,9 @@ def copy_external_api(args):
         raise ValueError("请提供两个不同且有效的 API 登记编码")
     source = read_external_api(args.source_code)
     if not source:
-        raise ValueError("DEV 未找到指定的源 API 登记")
+        raise ValueError("平台未找到指定的源 API 登记")
     if read_external_api(args.code):
-        raise ValueError("DEV 已有该副本编码，复制未提交")
+        raise ValueError("平台已有该副本编码，复制未提交")
     name = registration_text("name", source["name"] if args.name is None else args.name, 100)
     service = registration_text("service", source["service"] if args.service is None else args.service, 255)
     with TemporaryDirectory(prefix="kingdee-external-copy-") as directory:
@@ -161,22 +163,22 @@ def copy_external_api(args):
                "target": {"code": args.code, "name": {**translations, "zh_CN": name}, "service": service}})
         copied = read_external_api(args.code)
         if not copied or copied["id"] == source["id"]:
-            raise ValueError("DEV 未回读到具有独立内码的外部系统 API 副本")
+            raise ValueError("平台未回读到具有独立内码的外部系统 API 副本")
         expected = {**source, "id": copied["id"], "code": args.code, "name": name, "service": service,
                     "enabled": "0", "not_publish": True, "publish_status": ""}
         changes = [key for key, value in expected.items() if copied.get(key) != value]
         if changes:
-            raise ValueError("DEV 副本回读与预期不一致：" + "、".join(changes))
+            raise ValueError("平台副本回读与预期不一致：" + "、".join(changes))
         exported = Path(directory, "copy.dts")
         export_integration_resource(exported, args.timeout, ENTITY, copied["id"], copied["code"], discard_after_verify=True)
         definition = parse_webapi_dts(exported.read_bytes(), copied["code"], entity=ENTITY)
         if definition.get("is_publish") is not False or definition.get("name") != {**translations, "zh_CN": name}:
-            raise ValueError("DEV 副本未回读到预期的开放状态与语言名称")
+            raise ValueError("平台副本未回读到预期的开放状态与语言名称")
         for grid in ("inputs", "outputs"):
             if {row["id"] for row in baseline[grid]} & {row["id"] for row in definition[grid]}:
-                raise ValueError("DEV 副本分录仍使用源登记内码")
+                raise ValueError("平台副本分录仍使用源登记内码")
     if read_external_api(args.source_code) != source:
-        raise ValueError("DEV 复制期间源登记发生变化，请先回读核对")
+        raise ValueError("平台复制期间源登记发生变化，请先回读核对")
     print(json.dumps({"step": PREFIX + "-copied", "source": args.source_code, "code": args.code, "id": copied["id"]},
                      ensure_ascii=False))
     return 0
@@ -196,19 +198,19 @@ def run_external_api(args):
     record = read_external_api(args.code)
     if args.mode == "create":
         if record:
-            raise ValueError("DEV 已有同编码的外部系统 API 登记")
+            raise ValueError("平台已有同编码的外部系统 API 登记")
         fields, entries, source, category = external_definition(args.config)
         invoke(PREFIX + "-create", args.timeout, context={"entity": ENTITY, "code": args.code, "fields": fields,
                "entries": entries, "source": source, "category": category})
         record = read_external_api(args.code)
         if not record:
-            raise ValueError("DEV 未回读到已保存的外部系统 API")
+            raise ValueError("平台未回读到已保存的外部系统 API")
         expected = {**fields, **entries, "source_id": source["id"], "category": category["code"] if category else None}
         mismatch = [key for key, value in expected.items() if record.get(key) != value]
         if mismatch:
-            raise ValueError("DEV 外部系统 API 回读与配置不一致：" + "、".join(mismatch))
+            raise ValueError("平台外部系统 API 回读与配置不一致：" + "、".join(mismatch))
     if not record:
-        raise ValueError("DEV 未找到指定外部系统 API")
+        raise ValueError("平台未找到指定外部系统 API")
     info = {"entity": ENTITY, "code": args.code, "id": record["id"]}
     if args.mode == "history":
         return webapi_history(args, record, entity=ENTITY, prefix=PREFIX)
@@ -233,9 +235,10 @@ def run_external_api(args):
                output=str(output) if output else None)
         return 0
     if args.mode == "test":
-        password = os.environ.get(args.password_env)
+        password_key = environment.secret_env_name(getattr(args, "password_env", None), "ISCB_TEST_PASSWORD")
+        password = os.environ.get(password_key)
         if args.expect_json and not password:
-            raise ValueError(f"DEV 原生测试需要通过环境变量 {args.password_env} 提供集成测试密码")
+            raise ValueError(f"平台原生测试需要通过环境变量 {password_key} 提供集成测试密码")
         if args.expect_error is not None and not args.expect_error.strip():
             raise ValueError("--expect-error 需要提供预期错误文本")
         request = json.loads(args.input.read_text(encoding="utf-8-sig"))
@@ -255,6 +258,6 @@ def run_external_api(args):
             invoke(PREFIX + "-status", args.timeout, context={**info, "action": args.mode})
             record = read_external_api(args.code)
             if not record or record["id"] != info["id"] or record["enabled"] != desired:
-                raise ValueError("DEV 外部系统 API 使用状态未回读到预期值")
+                raise ValueError("平台外部系统 API 使用状态未回读到预期值")
     print(json.dumps({"step": PREFIX + "-readback", **record}, ensure_ascii=False))
     return 0

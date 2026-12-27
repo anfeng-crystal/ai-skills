@@ -9,7 +9,7 @@ cosmic-post-check.py — 苍穹代码生成后统一检查入口
 3. 编译成功后继续执行 cosmic-post-lint.py；未找到 Gradle 项目时直接执行静态校验
 
 用法:
-    python3 cosmic-post-check.py <file_or_directory> [--fix-hint] [--json] [--strict]
+    python3 cosmic-post-check.py <file_or_directory> [--fix-hint] [--json] [--strict] [--require-gradle]
 
 示例:
     python3 cosmic-post-check.py /path/to/project/code/module-bos/src/main/java/Foo.java
@@ -306,7 +306,7 @@ def check_java_home(gradle_root: Path) -> tuple:
 # ══════════════════════════════════════════════
 
 def run_gradle(gradle_root: Path, module: Optional[str], java_home: str,
-               json_mode: bool = False) -> int:
+               json_mode: bool = False, require_task: bool = False) -> int:
     """执行 Gradle 编译，返回退出码。"""
     # 定位 gradlew
     wrapper_name = "gradlew.bat" if sys.platform == "win32" else "gradlew"
@@ -350,26 +350,41 @@ def run_gradle(gradle_root: Path, module: Optional[str], java_home: str,
     _status("──────────────────────────────────────────────", json_mode=json_mode)
     _status(json_mode=json_mode, flush=True)
 
-    result = subprocess.run(
-        cmd,
-        cwd=str(gradle_root),
-        env=env,
-        stdout=sys.stderr if json_mode else None,
-    )
+    try:
+        if require_task:
+            # A successful build may have skipped the requested source set.
+            pattern = re.compile(r"^> Task " + re.escape(":" + task.lstrip(":")) +
+                                 r"(?: (UP-TO-DATE|FROM-CACHE|SKIPPED|NO-SOURCE))?$")
+            observed = None
+            with subprocess.Popen(cmd, cwd=str(gradle_root), env=env, stdout=subprocess.PIPE,
+                                  text=True, errors="replace") as process:
+                for line in process.stdout:
+                    print(line, end="", file=sys.stderr if json_mode else sys.stdout)
+                    match = pattern.fullmatch(line.strip())
+                    if match:
+                        observed = match.group(1) or "executed"
+                result_code = process.wait()
+            if result_code == 0 and observed not in {"executed", "UP-TO-DATE", "FROM-CACHE"}:
+                _require_gradle_failure("gradle_task", "未见目标编译任务执行或可复用的编译结果。", json_mode)
+        else:
+            result_code = subprocess.run(cmd, cwd=str(gradle_root), env=env,
+                                         stdout=sys.stderr if json_mode else None).returncode
+    except OSError:
+        _require_gradle_failure("gradle_launch", "无法启动 Gradle，请检查工程启动器及执行环境。", json_mode)
 
     _status(json_mode=json_mode)
     _status("══════════════════════════════════════════════", json_mode=json_mode)
-    if result.returncode == 0:
+    if result_code == 0:
         _status("  ✅ Gradle 编译成功，未发现编译错误。", json_mode=json_mode)
     else:
         _status(
-            f"  ❌ Gradle 编译失败 (exit code {result.returncode})",
+            f"  ❌ Gradle 编译失败 (exit code {result_code})",
             json_mode=json_mode,
         )
         _status("  请根据上述编译错误信息修复代码。", json_mode=json_mode)
     _status("══════════════════════════════════════════════", json_mode=json_mode)
 
-    return result.returncode
+    return result_code
 
 
 # ══════════════════════════════════════════════
@@ -421,13 +436,25 @@ def run_post_lint(args: list, jdk_hint: Optional[str] = None,
 #  主入口
 # ══════════════════════════════════════════════
 
+def _require_gradle_failure(stage, message, json_mode):
+    if json_mode:
+        _print_json_failure(stage, 2, message)
+    else:
+        print(message, file=sys.stderr)
+    sys.exit(2)
+
+
 def main():
     global VERBOSE
 
     if any(flag in sys.argv[1:] for flag in ("-h", "--help")):
+        print("--require-gradle  要求实际运行 Gradle 编译任务，不能回退到仅静态检查。", flush=True)
         sys.exit(subprocess.call([sys.executable, str(SCRIPT_DIR / "cosmic-post-lint.py"), "--help"]))
+    require_gradle = "--require-gradle" in sys.argv[1:]
+    if require_gradle:
+        sys.argv.remove("--require-gradle")
     if len(sys.argv) < 2:
-        print("用法: cosmic-post-check.py <file_or_directory> [--fix-hint] [--json] [--strict] [--verbose]")
+        print("用法: cosmic-post-check.py <file_or_directory> [--fix-hint] [--json] [--strict] [--require-gradle] [--verbose]")
         print()
         print("优先使用 Gradle 编译检查；若非 Gradle 项目或 JAVA_HOME 不兼容则回退到 post-lint 静态校验。")
         sys.exit(1)
@@ -441,6 +468,9 @@ def main():
     remaining_args = sys.argv[1:]
     json_mode = "--json" in remaining_args
 
+    if require_gradle and Path(target).suffix in {".ts", ".js"}:
+        _require_gradle_failure("gradle_project", "此目标是脚本，未执行 Java 编译。", json_mode)
+
     # 1. 检测 Gradle 项目
     if Path(target).suffix in {".ts", ".js"}:
         sys.exit(run_post_lint(remaining_args, json_mode=json_mode))
@@ -448,24 +478,29 @@ def main():
     _verbose(f"Gradle 项目检测: {gradle_root or '未找到'}")
 
     if not gradle_root:
+        if require_gradle:
+            _require_gradle_failure("gradle_project", "未定位 Gradle 工程，未执行编译。", json_mode)
         # 非 Gradle → 直接 post-lint
         sys.exit(run_post_lint(remaining_args, json_mode=json_mode))
 
     # 2. 检查 JAVA_HOME
     ok, java_home, current_ver, required_ver = check_java_home(gradle_root)
 
-    if ok and java_home:
-        # JAVA_HOME 兼容 → Gradle 编译
+    # A version estimate is insufficient for an explicit compile request. Use the project's actual launcher.
+    if java_home and (ok or (require_gradle and current_ver is not None)):
         modules = parse_modules(gradle_root)
         module = find_module(gradle_root, target, modules)
         gradle_code = run_gradle(
-            gradle_root, module, java_home, json_mode=json_mode
+            gradle_root, module, java_home, json_mode=json_mode, require_task=require_gradle
         )
         if gradle_code != 0:
             if json_mode:
                 _print_json_failure("gradle", gradle_code, "Gradle 编译失败")
             sys.exit(gradle_code)
         sys.exit(run_post_lint(remaining_args, json_mode=json_mode))
+
+    if require_gradle:
+        _require_gradle_failure("gradle_jdk", "未确认可用的 Gradle 启动 JDK，未执行编译。", json_mode)
 
     # 3. JAVA_HOME 不兼容 → 回退 post-lint，并生成提示信息
     hint_lines = ["══════════════════════════════════════════════"]

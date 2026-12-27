@@ -121,7 +121,7 @@ DynamicObject dataEntity = model.getDataEntity();
 
 普通表单的服务端视图、模型和插件可能在后续请求中重建，`initialize` 用于轻量变量初始化，不能当作整页只执行一次的构造过程。页面缓存中的跨请求业务标记只在缺失时设默认值；再次初始化时保留已恢复状态，业务重置放到明确的操作/回调分支。模板的 `submitflag` 因而不会在下次初始化时被无条件改回 false。
 
-创建数据后的默认值与初始计算放 `afterCreateNewData`；绑定前后围绕生成前端刷新指令，不把 `afterBindData` 当作浏览器完成渲染的确认。`propertyChanged` 处理后续字段联动，人工录入先执行相关实体服务规则；批量变更遍历 `ChangeData[]`，按字段所属实体及数据对象区分头/分录，不能只凭行号 0 判断字段层次。
+先用字段默认值、实体服务与原生计算，仅将其未覆盖的新增逻辑放 `afterCreateNewData`；绑定前后围绕生成前端刷新指令，不把 `afterBindData` 当作浏览器完成渲染的确认。`propertyChanged` 处理后续字段联动，人工录入先执行相关实体服务规则；批量变更遍历 `ChangeData[]`，按字段所属实体及数据对象区分头/分录，不能只凭行号 0 判断字段层次。
 
 依据：[initialize](https://vip.kingdee.com/knowledge/specialDetail/218022218066869248?category=238600539112877056&id=222730410794020096&type=Knowledge&productLineId=29&lang=zh-CN)、[事件总览](https://vip.kingdee.com/knowledge/221684288814181632)、[propertyChanged](https://vip.kingdee.com/knowledge/specialDetail/218022218066869248?category=238600539112877056&id=228917111786574080&type=Knowledge&productLineId=29&lang=zh-CN)。官方正文未给精确 SDK 版本；按目标依赖核签名，不把一页总览外推成所有插件完整调用链。
 
@@ -137,7 +137,7 @@ DynamicObject dataEntity = model.getDataEntity();
 
 3. **afterCreateNewData内赋值不触发propertyChanged**
    - 文档明确说明此时不触发propertyChanged
-   - 初始化所需的计算与默认值在此显式完成；交互时仍由propertyChanged调用相同业务计算，不依赖初始化自动触发联动
+   - 只补原生规则尚未覆盖的初始化计算与默认值；交互时仍由propertyChanged调用相同业务计算，不依赖初始化自动触发联动
    - afterBindData用于设置可见、可用等界面状态，不把初始化字段赋值移到此处
 
 4. **子页面返回统一走closedCallBack**

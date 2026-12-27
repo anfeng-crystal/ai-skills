@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import base64
 import itertools
+import io
 import json
 import re
 import zipfile
@@ -62,16 +63,17 @@ def layers(root):
             yield Layer(kind, identity, parent, header("EntityId"), design.find("Items"))
 
 
-def load(path, safe_member, review_xml):
+def load(path, safe_member, review_xml, *, raw=None):
     if path.suffix.lower() in (".xml", ".dym"):
-        if path.stat().st_size > 20 * 1024 * 1024:
+        if (len(raw) if raw is not None else path.stat().st_size) > 20 * 1024 * 1024:
             raise ValueError("oversized template")
-        raw = path.read_bytes()
+        if raw is None:
+            raw = path.read_bytes()
         if b"<!DOCTYPE" in raw.upper() or b"<!ENTITY" in raw.upper():
             raise ValueError("unexpected XML declaration")
         units = list(layers(ET.fromstring(raw)))
     else:
-        with zipfile.ZipFile(path) as z:
+        with zipfile.ZipFile(io.BytesIO(raw) if raw is not None else path) as z:
             entries = z.infolist()
             if (len(entries) != len(set(z.namelist())) or sum(i.file_size for i in entries) > 50 * 1024 * 1024
                     or any(not safe_member(i.filename) or ".." in i.filename.split("/") for i in entries)):

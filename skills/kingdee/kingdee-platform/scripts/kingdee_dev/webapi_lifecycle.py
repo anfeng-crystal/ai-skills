@@ -19,7 +19,7 @@ ENTRIES = (*PARAMETER_ENTRIES, "resources")
 
 
 def add_webapi_copy_command(modes):
-    copy = modes.add_parser("copy", help="原生复制 DEV WebAPI，副本保持停用且不发布")
+    copy = modes.add_parser("copy", help="原生复制所选环境的WebAPI，副本保持停用且不发布")
     copy.add_argument("source", help="源登记编码")
     copy.add_argument("code", help="副本的唯一编码")
     copy.add_argument("--name", help="副本名称，省略时沿用源名称")
@@ -49,7 +49,7 @@ def webapi_record(code):
         """, (code,))
         rows = [dict(row) for row in query]
     if len(rows) > 1:
-        raise ValueError("DEV WebAPI 登记编码没有唯一匹配")
+        raise ValueError("平台WebAPI 登记编码没有唯一匹配")
     return rows[0] if rows else None
 
 
@@ -84,12 +84,12 @@ def copy_webapi(args):
             raise ValueError("副本路径须以 / 开头，且只包含路径部分")
     source = webapi_record(args.source)
     if not source:
-        raise ValueError("DEV 没有指定的源 WebAPI 登记")
+        raise ValueError("平台没有指定的源 WebAPI 登记")
     name = args.name if args.name is not None else source["name"]
     if not name or not name.strip():
         raise ValueError("源登记没有可沿用的名称，请指定 --name")
     if webapi_record(args.code):
-        raise ValueError("DEV 已有该副本编码，复制未提交")
+        raise ValueError("平台已有该副本编码，复制未提交")
     with TemporaryDirectory(prefix="kingdee-webapi-copy-") as directory:
         src = export_definition(source, Path(directory, "source.dts"), args.timeout)
         translations = src.get("name") if isinstance(src.get("name"), dict) else {}
@@ -97,10 +97,10 @@ def copy_webapi(args):
                "target": {"code": args.code, "name": name, "path": args.path, "translations": translations}})
         copied = webapi_record(args.code)
         if not copied or copied["id"] == source["id"] or copied["name"] != name:
-            raise ValueError("DEV 未回读到具有独立内码及指定名称的 WebAPI 副本")
+            raise ValueError("平台未回读到具有独立内码及指定名称的 WebAPI 副本")
         dst = export_definition(copied, Path(directory, "copy.dts"), args.timeout)
     if dst.get("name") != {**translations, "zh_CN": name}:
-        raise ValueError("DEV 副本的名称和语言版本与预期不一致")
+        raise ValueError("平台副本的名称和语言版本与预期不一致")
     expected = copy_definition(src)
     if args.path is not None:
         expected["url_path"] = args.path
@@ -111,14 +111,14 @@ def copy_webapi(args):
     different = sorted(key for key in expected.keys() | actual.keys()
                        if key not in expected or key not in actual or expected[key] != actual[key])
     if different:
-        raise ValueError("DEV 副本配置与源登记不一致 " + "、".join(different))
+        raise ValueError("平台副本配置与源登记不一致 " + "、".join(different))
     for section in PARAMETER_ENTRIES:
         source_ids = {row["id"] for row in src.get(section, [])}
         copied_ids = {row["id"] for row in dst.get(section, [])}
         if source_ids & copied_ids:
-            raise ValueError("DEV 副本分录仍使用源内码 " + section)
+            raise ValueError("平台副本分录仍使用源内码 " + section)
     if dst.get("enable") != "0" or dst.get("not_publish") is not True or dst.get("is_publish") is not False:
-        raise ValueError("DEV 原生 DTS 未确认副本停用且不发布")
+        raise ValueError("平台原生 DTS 未确认副本停用且不发布")
     if webapi_record(args.source) != source:
         raise ValueError("复制期间源 WebAPI 登记回读发生变化，请核对")
     print(json.dumps({"step": "webapi-copied", "source": args.source, "sourceId": source["id"],

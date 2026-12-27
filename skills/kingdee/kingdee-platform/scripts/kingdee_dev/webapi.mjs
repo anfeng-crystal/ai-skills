@@ -61,7 +61,7 @@ async function selectWebApiOperation(id) {
         const loaded = await action(id, "", "loadData");
         const grid = findObject(loaded, item => item.k === "entryentity" && Array.isArray(item.data?.rows));
         const column = grid?.data.dataindex?.operation;
-        if (column == null) throw new Error("DEV 未返回 Swagger 操作列表");
+        if (column == null) throw new Error("平台未返回 Swagger 操作列表");
         const matches = grid.data.rows.filter(row => {
             const value = row[column];
             const split = typeof value === "string" ? value.lastIndexOf("/") : -1;
@@ -93,7 +93,7 @@ async function configureSwaggerRequest(id, loaded) {
     const url = (read("url_prefix") ?? "") + (read("url_path") ?? "");
     const method = read("method");
     if (!matchesWebApiOperation(url, method)) {
-        throw new Error("DEV 解析后的 WebAPI 地址或请求方式与所选操作不一致");
+        throw new Error("平台解析后的 WebAPI 地址或请求方式与所选操作不一致");
     }
     const key = "web_req_header";
     const grid = findObject(loaded, item => item.k === key && Array.isArray(item.data?.rows))?.data;
@@ -103,10 +103,10 @@ async function configureSwaggerRequest(id, loaded) {
     const current = matches[0];
     const contentType = context.contentType ?? current?.[grid.dataindex[valueField]];
     if (!contentType && String(method).toUpperCase() === "POST") {
-        throw new Error("DEV 的 POST 登记要求常量 Content-Type，请通过 --content-type 填写请求体格式");
+        throw new Error("平台的 POST 登记要求常量 Content-Type，请通过 --content-type 填写请求体格式");
     }
     if (context.contentType) {
-        if (!grid || matches.length > 1) throw new Error("DEV 未找到可唯一修改的 Content-Type 请求头");
+        if (!grid || matches.length > 1) throw new Error("平台未找到可唯一修改的 Content-Type 请求头");
         const previousName = current?.[grid.dataindex[nameField]] ?? null;
         const values = { [nameField]: previousName ?? "Content-Type", [valueField]: contentType };
         await editWebApiEntries(id, loaded, [{ grid: key, nameField, row: current?.[0] ?? grid.rows.length,
@@ -131,7 +131,7 @@ async function updateWebApiRegistration() {
     const loaded = await action(id, "", "loadData");
     const edit = await action(id, "tbmain", "itemClick", ["bar_modify", "modify"], [{}, []]);
     if (!edit.some(item => item.a === "setFormStatus") || findObject(edit, item => item.a === "showConfirm")) {
-        throw new Error("DEV 未确认 WebAPI 已进入修改状态");
+        throw new Error("平台未确认 WebAPI 已进入修改状态");
     }
     try {
         const name = findObject(loaded, item => item.k === "name")?.v;
@@ -150,13 +150,13 @@ async function editWebApiEntries(id, loaded, updates = context.entryUpdates) {
     for (const edit of updates) {
         const grid = findObject(loaded, item => item.k === edit.grid && Array.isArray(item.data?.rows));
         const nameColumn = grid?.data.dataindex?.[edit.nameField];
-        if (nameColumn == null) throw new Error("DEV 未加载 WebAPI 分录名称列：" + edit.grid);
+        if (nameColumn == null) throw new Error("平台未加载 WebAPI 分录名称列：" + edit.grid);
         if (edit.previousName !== null) {
             const previous = grid.data.rows.find(row => row[0] === edit.row);
-            if (previous?.[nameColumn] !== edit.previousName) throw new Error("DEV WebAPI 分录已变化：" + edit.grid);
+            if (previous?.[nameColumn] !== edit.previousName) throw new Error("平台WebAPI 分录已变化：" + edit.grid);
         } else {
             const appendAt = nextRow.get(edit.grid) ?? grid.data.rows.length;
-            if (appendAt !== edit.row) throw new Error("DEV WebAPI 分录行号与回读不一致：" + edit.grid);
+            if (appendAt !== edit.row) throw new Error("平台WebAPI 分录行号与回读不一致：" + edit.grid);
             await action(id, edit.grid, "handleGotoNextRow", [{ r: edit.row - 1 }], [{}, []]);
             nextRow.set(edit.grid, appendAt + 1);
         }
@@ -173,7 +173,7 @@ async function closeWebApiEditor(id, discard = false) {
         if (prompt) closed = await action(id, "", "afterConfirm", [prompt.id, 6, prompt.callbackValue || ""], [{}, []]);
     }
     if (!closed.some(item => ["closeBrowserPage", "closeWindow"].includes(item.a))) {
-        throw new Error("DEV 未确认关闭 WebAPI 修改页");
+        throw new Error("平台未确认关闭 WebAPI 修改页");
     }
 }
 
@@ -182,10 +182,10 @@ async function saveWebApiRegistration(id) {
     const nativeWarning = findObject(saved, item => item.a === "ShowNotificationMsg");
     if (nativeWarning && findObject(nativeWarning, item => typeof item.content === "string" &&
         item.content.includes("Content-Type") && item.content.includes("请求头"))) {
-        throw new Error("DEV 保存校验要求填写常量 Content-Type 请求头");
+        throw new Error("平台保存校验要求填写常量 Content-Type 请求头");
     }
     if (findObject(saved, item => item.a === "showConfirm" || item.a === "showTipNotification")) {
-        throw new Error("DEV WebAPI 保存被拦截，请按 TraceId 核对原生提示");
+        throw new Error("平台WebAPI 保存被拦截，请按 TraceId 核对原生提示");
     }
     const rejected = findObject(saved, item => item.a === "showFormValidMsg");
     if (rejected) {
@@ -204,7 +204,7 @@ async function copyWebApiRegistration() {
         const loaded = await action(id, "", "loadData");
         const field = key => findObject(loaded, item => item.k === key)?.v;
         if (field("number") || !["0", 0, false].includes(field("enable")) || field("is_publish") !== false) {
-            throw new Error("DEV 未返回可保存为停用副本的原生复制表单");
+            throw new Error("平台未返回可保存为停用副本的原生复制表单");
         }
         const fields = { number: context.target.code, name: context.target.name, not_publish: true };
         if (context.target.path !== null) fields.url_path = context.target.path;
@@ -227,7 +227,7 @@ async function createWebApiLink() {
     const grid = findObject(found, item => item.dataindex?.isc_connection_type_id != null && Array.isArray(item.rows));
     const matches = grid?.rows.filter(row => row[grid.dataindex.number] === "WebAPI" &&
         String(row[grid.dataindex.isc_connection_type_id]) === context.typeId);
-    if (matches?.length !== 1) throw new Error("DEV 连接类型选择器未返回唯一的通用 WebAPI 类型");
+    if (matches?.length !== 1) throw new Error("平台连接类型选择器未返回唯一的通用 WebAPI 类型");
     const [row] = matches;
     const selection = { billlistap: { fieldKey: "0", row: row[0], selRows: [row[0]],
         selDatas: [[context.typeId, "WebAPI", row[grid.dataindex.name], null]], isClientNewRow: false, clientNewRows: "" } };
@@ -248,7 +248,7 @@ async function createWebApiSource() {
     const source = form(opened, "isc_data_source");
     const loaded = await action(source, "", "loadData");
     if (findObject(loaded, item => item.k === "number")?.v !== context.code) {
-        throw new Error("DEV 数据源新增窗口没有回显对应连接的编码");
+        throw new Error("平台数据源新增窗口没有回显对应连接的编码");
     }
     const saved = await action(source, "save", "click", [], [{}, []]);
     if (findObject(saved, item => item.a === "showFormValidMsg")) throw new Error("WebAPI 数据源未通过原生保存校验");
@@ -259,7 +259,7 @@ async function changeWebApiStatus() {
     const { list, selected } = await selectIntegrationListRow("isc_apic_webapi", context);
     const item = context.action === "enable" ? "baritemap3" : "disable";
     const result = await action(list, "toolbarap", "itemClick", [item, context.action], [selected, []]);
-    if (findObject(result, item => item.a === "showConfirm")) throw new Error("DEV 返回尚未核对的 WebAPI 状态确认");
+    if (findObject(result, item => item.a === "showConfirm")) throw new Error("平台返回尚未核对的 WebAPI 状态确认");
     step("webapi-status-sent", { code: context.code, operation: context.action });
 }
 
@@ -330,7 +330,7 @@ async function operateWebApiHistoryVersion(prefix = "webapi") {
             const counts = Object.fromEntries(Object.entries({ added: "newcount", updated: "updatecount", deleted: "deletecount" })
                 .map(([kind, key]) => [kind, Number(findObject(loaded, item => item.k === key && /^\d+$/.test(item.v))?.v)]));
             if (!content?.trim() || !Object.values(counts).every(Number.isSafeInteger)) {
-                throw new Error("DEV 未返回完整的原生比较结果");
+                throw new Error("平台未返回完整的原生比较结果");
             }
             step(prefix + "-history-native-comparison", { counts });
         } finally {
@@ -346,12 +346,12 @@ async function restoreWebApiVersion(id, selected, prefix) {
     const prompt = findObject(opened, item => item.id === "continue_restore" &&
         item.msg === "当前环境存在的ID相同的资源将会被覆盖，是否继续？");
     if (!prompt || String(prompt.callbackValue) !== context.versions[0].id) {
-        throw new Error("DEV 未返回与指定历史版本一致的还原确认");
+        throw new Error("平台未返回与指定历史版本一致的还原确认");
     }
     const finished = await action(id, "", "afterConfirm", [prompt.id, 6, prompt.callbackValue], [selected, []]);
     const tip = findObject(finished, item => [item.msg, item.content, item.title].some(
         message => message === "还原成功" || message === "已是当前版本"));
-    if (!tip) throw new Error("DEV 未返回可识别的历史还原结果，请先回读登记");
+    if (!tip) throw new Error("平台未返回可识别的历史还原结果，请先回读登记");
     step(prefix + "-history-native-restore", { version: context.versions[0].version,
         unchanged: [tip.msg, tip.content, tip.title].includes("已是当前版本") });
 }
@@ -381,7 +381,7 @@ async function importWebApiByAi() {
             return;
         }
         const count = Number(text.match(/已为您生成\s*(\d+)\s*个WebAPI/)?.[1]);
-        if (!(count > 0)) throw new Error("DEV AI 导入未回报生成数量，请核对本次 TraceId");
+        if (!(count > 0)) throw new Error("平台AI 导入未回报生成数量，请核对本次 TraceId");
         step("webapi-ai-import-outcome", { count });
     } finally {
         if (!closed) await closeWebApiEditor(id, true).catch(() =>
@@ -402,14 +402,14 @@ async function parseWebApiImport(prefix = "webapi") {
     const taskField = item => item.k === "billno";
     const task = findObject(opened, taskField)?.v ?? findObject(await action(id, "", "loadData"), taskField)?.v;
     if (typeof task !== "string" || !/^[A-Za-z0-9-]{4,32}$/.test(task)) {
-        throw new Error("DEV 文件导入窗口未返回新任务单号");
+        throw new Error("平台文件导入窗口未返回新任务单号");
     }
     await upload(id, "isc_dts_imp", "attachmentpanel", context.path, "application/octet-stream",
         context.sha256, null, false, "iscb");
     const result = await action(id, "tbmain", "itemClick", ["bar_save", "save"], [{}, []]);
     const prompt = findObject(result, item => item.id === "contentChange" &&
         item.msg === "请确认需要导入的文件已全部上传");
-    if (!prompt) throw new Error("DEV 未返回已核实的文件上传确认");
+    if (!prompt) throw new Error("平台未返回已核实的文件上传确认");
     const job = await action(id, "", "afterConfirm", [prompt.id, 6, prompt.callbackValue || ""], [{}, []]);
     const executor = form(job, "isc_job_executor");
     step(prefix + "-import-parse-started", { task });
@@ -428,12 +428,12 @@ async function applyWebApiImport(prefix = "webapi") {
     const codeIndex = grid?.data.dataindex?.main_res_number;
     if (field("billno") !== context.task || field("state") !== "READY" || field("progress") !== "PARSED" ||
         codeIndex == null || grid.data.rows.length !== 1 || grid.data.rows[0][codeIndex] !== context.code) {
-        throw new Error("DEV 导入页面未回读到指定的待导入任务和主资源");
+        throw new Error("平台导入页面未回读到指定的待导入任务和主资源");
     }
     const result = await action(id, "tbmain", "itemClick", ["btn_import", "import"], [{}, []]);
     const prompt = findObject(result, item => item.id === "import" &&
         item.msg?.startsWith("导入前，请确认下列内容已检查完毕：") && item.msg.includes("主资源仅支持覆盖"));
-    if (!prompt) throw new Error("DEV 未返回已核实的 DTS 文件导入确认");
+    if (!prompt) throw new Error("平台未返回已核实的 DTS 文件导入确认");
     const job = await action(id, "", "afterConfirm", [prompt.id, 6, prompt.callbackValue || ""], [{}, []]);
     const executor = form(job, "isc_job_executor");
     step(prefix + "-import-apply-started", { task: context.task });
@@ -457,16 +457,16 @@ async function testWebApiRegistration() {
         [input[key], codeEditValue(JSON.stringify(value))]));
     const result = await action(tester, "btnok", "click", [], [posted, []], true);
     const response = findObject(result, item => item.k === "resp_body" && typeof item.v === "string");
-    if (!response) throw new Error("DEV WebAPI 测试未返回响应内容");
+    if (!response) throw new Error("平台WebAPI 测试未返回响应内容");
     const actual = response.v.startsWith("&#base64#&") ? Buffer.from(response.v.slice(10), "base64").toString("utf8") : response.v;
     let passed = false;
     if (context.expectedJson) {
         try { passed = containsJson(JSON.parse(actual), context.expectedJson); }
-        catch { throw new Error("DEV WebAPI 测试响应不是期望的 JSON"); }
+        catch { throw new Error("平台WebAPI 测试响应不是期望的 JSON"); }
     } else {
         const expected = context.expectedError ?? context.expectedText;
         passed = Boolean(expected) && actual.includes(expected);
     }
-    if (!passed) throw new Error("DEV WebAPI 测试响应与预期不符");
+    if (!passed) throw new Error("平台WebAPI 测试响应与预期不符");
     step("webapi-test-verified", { code: context.code, passed: true });
 }

@@ -15,7 +15,8 @@ sys.path.insert(0, str(Path(__file__).resolve().with_name("kingdee_dev")))
 from database import metadata_state, portal_context
 from environment import check_operation, profile, task_space
 from bills import bill_context, bill_rows, check_bill_numbers, workbook_keys
-from packages import canonical
+from bill_native import invoke_bill_cli
+from packages import canonical, file_sha256
 from runner import invoke, monitor_logs, verify_page
 from templates import FORMS, configure_context, template_details, template_matches, template_rows
 from resources import (PLATFORM_FORMS, SOURCES, conversion_rule, junit_result, read_resource, schedule_program,
@@ -36,6 +37,13 @@ from external_api import add_external_api_command
 from flow_api import add_flow_api_command
 from metadata_export import export_metadata, read_for_inspection
 from metadata_import import invoke_cli
+from numbering import add_numbering_command
+from portal_ops import add_portal_commands
+from portal_menus import add_menu_command
+from portal_scripts import add_script_command
+from records import add_records_command
+from reconcile import add_reconcile_command
+from storage_cleanup import add_storage_cleanup_command
 
 
 def emit(data):
@@ -51,7 +59,34 @@ def check_schedule_program(args):
     return 0
 
 
+def review_formula_packages(packages, registry=None, templates=(), review_layout=False, runtime_entities=()):
+    # Single-capability installs include the metadata guard as a platform dependency.
+    from importlib.util import module_from_spec, spec_from_file_location
+    guard = Path(__file__).resolve().parents[2] / "kingdee-metadata-change/scripts/metadata_package_guard.py"
+    if not guard.is_file():
+        raise ValueError("未找到元数据预检入口，请安装同版本的元数据变更工具")
+    spec = spec_from_file_location("metadata_package_guard", guard)
+    module = module_from_spec(spec)
+    spec.loader.exec_module(module)
+    sys.path.insert(0, str(guard.parent))
+    try:
+        result, code = module.review_formulas(packages, registry, templates, review_layout, runtime_entities)
+    finally:
+        sys.path.pop(0)
+    emit({"step": "metadata-formula-review", **result})
+    return code, result["blocked"]
+
+
 def metadata(args):
+    if args.mode == "review-formulas":
+        return review_formula_packages(args.packages, args.function_registry, args.template, args.review_layout,
+                                       getattr(args, "runtime_entity", ()))[0]
+    if args.mode == "import":
+        package = args.zip.resolve()
+        digest_before = file_sha256(package)
+        if review_formula_packages([package], getattr(args, "function_registry", None))[1]:
+            raise ValueError("包或函数注册依据待核，未发起导入。请核对目标版本并重新审查")
+
     space = getattr(args, "task_space", None)
     if args.mode != "inspect":
         transport = getattr(args, "transport", None)
@@ -65,6 +100,8 @@ def metadata(args):
         return export_metadata(args)
     package = args.zip.resolve()
     (app_id, unit_id), pages, digest = read_for_inspection(package)
+    if args.mode == "import" and digest != digest_before:
+        raise ValueError("元数据包在预检期间发生变化，未发起导入")
     context = portal_context(app_id, unit_id)
     design_present = {}
     checked_pages = []
@@ -111,6 +148,21 @@ def verify_metadata_pages(pages, timeout):
     return 0 if passed else 1
 
 
+def bill_transport(args, context, *, output=None, path=None, digest=None, guard=None):
+    space = getattr(args, "task_space", None)
+    transport = getattr(args, "transport", None)
+    if transport == "cli" and space is not None:
+        raise ValueError("--transport cli 不使用浏览器，请去掉 --task-space 或省略 --transport")
+    if transport == "browser" or space is not None:
+        space = task_space(space)
+        if guard is not None:
+            guard()
+        return invoke(f"bill-{args.mode}", args.timeout, context=context, output=output,
+                      path=str(path) if path is not None else None, sha256=digest, taskSpaceId=space)
+    return invoke_bill_cli(args.mode, args.timeout, context=context, output=output, path=path,
+                           digest=digest, emit=emit, guard=guard)
+
+
 def bill(args):
     if args.mode == "import" and (args.data_row <= args.header_row or args.header_row < 1):
         raise ValueError("数据起始行必须位于技术表头下方")
@@ -121,29 +173,30 @@ def bill(args):
         emit(evidence)
         return 0 if passed else 1
     if args.mode == "session":
-        invoke("bill-session", args.timeout, context=context)
+        bill_transport(args, context)
         return 0
     if args.mode == "preview":
         rows = bill_rows(context, [args.number])
         if len(rows) != 1:
-            raise ValueError("按编码在 DEV 中查不到唯一的打印单据")
-        context["id"] = str(rows[0]["fid"])
+            raise ValueError("按编码在 所选环境中查不到唯一的打印单据")
+        context.update(id=str(rows[0]["fid"]), number=args.number)
         if args.template:
             definition = template_details("print", args.template)
             if definition["fbillformid"] != args.form or definition["fenable"] != "1" or not definition["fprinttplid"]:
                 raise ValueError("打印模板必须已启用并属于指定单据")
             context["printTemplate"] = {"code": args.template, "id": definition["fprinttplid"]}
-        invoke("bill-preview", args.timeout, context=context, output=download_path(args.output, ".pdf"))
+        bill_transport(args, context, output=download_path(args.output, ".pdf"))
         return 0
     if args.mode == "export":
-        if len(bill_rows(context, [args.number])) != 1:
-            raise ValueError("按编码在 DEV 中查不到唯一的导出单据")
+        rows = bill_rows(context, [args.number])
+        if len(rows) != 1:
+            raise ValueError("按编码在 所选环境中查不到唯一的导出单据")
         templates = [row for row in template_rows("export", form=args.form, limit=50) if row["fenable"] == "1"]
         if len(templates) != 1 or templates[0]["fnumber"] != args.template:
             raise ValueError("平台须能唯一选择指定的启用导出模板")
         filters = profile().get("billExportFilters", {}).get(args.form, [])
-        context.update(number=args.number, filters=filters)
-        invoke("bill-export", args.timeout, context=context, output=download_path(args.output))
+        context.update(id=str(rows[0]["fid"]), number=args.number, filters=filters)
+        bill_transport(args, context, output=download_path(args.output))
         return 0
     expected, digest, columns = workbook_keys(
         args.xlsx, args.form, context["numberField"], args.header_row, args.data_row)
@@ -168,11 +221,17 @@ def bill(args):
     if args.import_mode == "new" and existing:
         raise ValueError("新增批次包含已存在的编码")
     if args.import_mode == "override" and set(existing_codes) != set(expected):
-        raise ValueError("更新批次包含 DEV 中不存在的编码")
+        raise ValueError("更新批次包含 所选环境中不存在的编码")
     original_ids = {row["fnumber"]: row["fid"] for row in existing}
     emit({"step": "bill-input", "form": args.form, "template": args.template,
           "records": len(expected), "sha256": digest})
-    invoke("bill-import", args.timeout, context=context, path=str(args.xlsx.resolve()), sha256=digest)
+    context.update(expectedCount=len(expected), allNew=not existing)
+
+    def guard():
+        if bill_rows(context, expected) != existing:
+            raise ValueError("候选编码在预检后发生变化，导入已停止")
+
+    bill_transport(args, context, path=args.xlsx.resolve(), digest=digest, guard=guard)
     deadline = monotonic() + args.verify_timeout
     while True:
         rows = bill_rows(context, expected)
@@ -199,7 +258,7 @@ def template(args):
         if not re.fullmatch(r"[a-z0-9_]{1,80}", args.code) or not args.name.strip():
             raise ValueError("打印模板编码须使用小写字母、数字或下划线，且名称必填")
         if template_rows("print", args.code, limit=1):
-            raise ValueError("DEV 打印模板目标编码已经存在")
+            raise ValueError("平台打印模板目标编码已经存在")
         source = template_details("print", args.source)
         invoke("template-copy-print", args.timeout, context={
             "source": args.source, "sourceId": str(source["fid"]), "code": args.code, "name": args.name,
@@ -239,7 +298,7 @@ def template(args):
 
 def download_path(path, suffix=".xlsx"):
     output = path.resolve() if path else None
-    if output and (output.suffix.lower() != suffix or output.exists() or not output.parent.is_dir()):
+    if output and (path.is_symlink() or output.suffix.lower() != suffix or output.exists() or not output.parent.is_dir()):
         raise ValueError(f"--output 须指向已有目录下尚未存在的 {suffix} 文件")
     return str(output) if output else None
 
@@ -270,7 +329,7 @@ def query_template(args):
 def junit(args):
     cases = read_resource("junit", {"fnumber": args.code, "ftype": "1"}, 2)
     if len(cases) != 1:
-        raise ValueError("当前 DEV 中没有唯一匹配的 JUnit 用例")
+        raise ValueError("当前 所选环境中没有唯一匹配的 JUnit 用例")
     case = cases[0]
     before = junit_result(case["fid"])
     invoke("junit-run", args.timeout, context={"code": args.code, "object": case["fobject"]})
@@ -299,11 +358,11 @@ def api_metadata(args):
 def schedule_detect(args):
     plans = read_resource("schedule-plan", {"fnumber": args.code}, 2)
     if len(plans) != 1:
-        raise ValueError("DEV 调度计划编码没有唯一匹配")
+        raise ValueError("平台调度计划编码没有唯一匹配")
     plan = plans[0]
     jobs = read_resource("schedule-job", {"fid": plan["fjobid"]}, 2)
     if len(jobs) != 1:
-        raise ValueError("DEV 调度计划未找到唯一的对应作业")
+        raise ValueError("平台调度计划未找到唯一的对应作业")
     conditions = {"fjobid": plan["fjobid"], "fscheduleid": plan["fid"]}
     old = {row["fid"] for row in read_resource("schedule-run", conditions, 10)}
     events = invoke("schedule-detect", args.timeout, context={"code": args.code, "id": str(plan["fid"])})
@@ -353,12 +412,19 @@ def conversion_check(args):
     return 0 if verified else 1
 
 
-def main():
+def build_parser():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--env", choices=("dev", "prod"), default="dev", help="选择当前工程环境，默认 dev，生产须显式指定 prod")
     commands = parser.add_subparsers(dest="command", required=True)
     meta = commands.add_parser("metadata", help="检查、原生导出或导入普通页面元数据 ZIP 并回读")
     metadata_modes = meta.add_subparsers(dest="mode", required=True)
+    formulas = metadata_modes.add_parser("review-formulas", help="离线批量审查原生表达式、字段和编号")
+    formulas.add_argument("packages", nargs="+", type=Path)
+    formulas.add_argument("--function-registry", type=Path, help="目标版本同一引擎的函数注册依据 JSON")
+    formulas.add_argument("--runtime-entity", type=Path, action="append", default=[], help="同版运行实体 JSON，可重复")
+    formulas.add_argument("--review-layout", action="store_true", help="按模板核对四端视图的分区、列、筛选和汇总")
+    formulas.add_argument("--template", action="append", type=Path, default=[], help="同版原生模板 ZIP，可重复")
+    formulas.set_defaults(timeout=120, verify_timeout=0)
     for mode in ("inspect", "session", "import", "export"):
         command = metadata_modes.add_parser(mode)
         command.add_argument("--timeout", type=int, default=120)
@@ -371,6 +437,8 @@ def main():
         else:
             command.add_argument("--verify-timeout", type=int, default=20)
             command.add_argument("zip", type=Path)
+        if mode == "import":
+            command.add_argument("--function-registry", type=Path, help="目标版本同一引擎的函数注册依据 JSON")
         if mode != "inspect":
             command.add_argument("--transport", choices=("cli", "browser"),
                                  help="默认纯 CLI，提供任务空间时自动复用该浏览器会话。显式 cli 只用本地会话")
@@ -382,6 +450,10 @@ def main():
         operation.add_argument("form")
         operation.add_argument("--timeout", type=int, default=120)
         operation.add_argument("--verify-timeout", type=int, default=20)
+        if mode != "check":
+            operation.add_argument("--transport", choices=("cli", "browser"),
+                                   help="默认使用原生 CLI 会话。指定 browser 时复用所选环境的浏览器")
+            operation.add_argument("--task-space", type=int, help="显式复用此浏览器任务空间")
         if mode == "check":
             operation.add_argument("number", nargs="+")
             operation.add_argument("--expect", choices=("present", "absent"),
@@ -438,16 +510,16 @@ def main():
     lookup.add_argument("--check-platform", action="store_true", help="通过平台接口加载对应功能入口")
     lookup.add_argument("--timeout", type=int, default=30)
     lookup.set_defaults(verify_timeout=0)
-    query = commands.add_parser("query-template", help="用原生查询分析器验证 DEV 系统库中的模板")
+    query = commands.add_parser("query-template", help="用原生查询分析器验证所选环境的系统库中的模板")
     query.add_argument("code")
     query.add_argument("--kind", choices=("import", "export"), default="import")
     query.add_argument("--timeout", type=int, default=30)
     query.set_defaults(verify_timeout=0)
-    tests = commands.add_parser("junit", help="执行一条 DEV JUnit 用例并回读运行结果")
+    tests = commands.add_parser("junit", help="执行一条所选环境的JUnit 用例并回读运行结果")
     tests.add_argument("code")
     tests.add_argument("--timeout", type=int, default=50)
     tests.add_argument("--verify-timeout", type=int, default=25)
-    api = commands.add_parser("api-metadata", help="用已配置的 DEV OpenAPI 鉴权并读取业务对象字段")
+    api = commands.add_parser("api-metadata", help="用已配置的所选环境的OpenAPI 鉴权并读取业务对象字段")
     api.add_argument("form")
     api.set_defaults(timeout=1, verify_timeout=0)
     api_config = commands.add_parser("api-inspect", help="按完整路由核对 OpenAPI 管理配置")
@@ -464,7 +536,7 @@ def main():
     executor.add_argument("plan")
     executor.add_argument("--timeout", type=int, default=30)
     executor.set_defaults(verify_timeout=0, handler=check_schedule_program)
-    workflow = commands.add_parser("workflow-check", help="加载 DEV 流程模型并回读已发布定义")
+    workflow = commands.add_parser("workflow-check", help="加载所选环境的流程模型并回读已发布定义")
     workflow.add_argument("code")
     workflow.add_argument("--timeout", type=int, default=30)
     workflow.set_defaults(verify_timeout=0)
@@ -478,7 +550,7 @@ def main():
         menu_parser.add_argument("--form", help="核对指定功能表单的设计字段和按钮")
         menu_parser.add_argument("--menu-path", help="使用 / 分隔的完整菜单路径，适用于共享同一表单的功能")
         menu_parser.add_argument("--contracts", action="store_true", help="列出每个功能表单的设计字段和按钮")
-        menu_parser.add_argument("--check-platform", action="store_true", help="加载指定功能的 DEV 原生入口")
+        menu_parser.add_argument("--check-platform", action="store_true", help="加载指定功能的所选环境的原生入口")
         menu_parser.add_argument("--timeout", type=int, default=timeout)
     add_api_app_command(commands)
     add_api_catalog_command(commands)
@@ -493,7 +565,14 @@ def main():
     add_mservice_api_command(commands)
     add_external_api_command(commands)
     add_flow_api_command(commands)
-    conversion = commands.add_parser("conversion-check", help="核对 DEV 转换规则和指定字段映射")
+    add_portal_commands(commands)
+    add_menu_command(commands)
+    add_script_command(commands)
+    add_records_command(commands)
+    add_numbering_command(commands)
+    add_reconcile_command(commands)
+    add_storage_cleanup_command(commands)
+    conversion = commands.add_parser("conversion-check", help="核对所选环境的转换规则和指定字段映射")
     conversion.add_argument("rule_id")
     conversion.add_argument("--mapping", action="append", default=[], metavar="源字段=目标字段")
     conversion.add_argument("--timeout", type=int, default=30)
@@ -503,18 +582,26 @@ def main():
     for mode in ("query", "watch"):
         operation = log_modes.add_parser(mode)
         operation.add_argument("trace_id")
-        operation.add_argument("--scope", help="本次查询范围，生产必填")
-        operation.add_argument("--approval-ref", help="当前任务的授权依据，生产必填")
+        operation.add_argument("--scope", required=True, help="本次查询范围")
+        operation.add_argument("--approval-ref", required=True, help="当前任务的授权依据")
         operation.add_argument("--level", choices=("INFO", "WARN", "ERROR", "DEBUG"))
         operation.add_argument("--limit", type=int, choices=range(1, 201), default=30)
         operation.set_defaults(timeout=1, verify_timeout=0)
         if mode == "query":
             operation.add_argument("--start", required=True)
             operation.add_argument("--end", required=True)
+            operation.add_argument("--brief", action="store_true", help="指定 Trace 的最早观测错误")
+            operation.add_argument("--output", type=Path, help="新建脱敏日志 JSONL")
+            operation.add_argument("--op-key")
         else:
             operation.add_argument("--duration", type=int, choices=range(1, 601), default=30)
             operation.add_argument("--interval", type=int, choices=range(5, 31), default=5)
-    args = parser.parse_args()
+    return parser
+
+
+def main(argv=None):
+    parser = build_parser()
+    args = parser.parse_args(argv)
     try:
         check_operation(args)
         if args.timeout < 1 or args.verify_timeout < 0:

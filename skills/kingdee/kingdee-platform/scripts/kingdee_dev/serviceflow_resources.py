@@ -66,13 +66,13 @@ def resolve_resources(path, existing):
         route = entity.get("DBRouteKey")
         table = entity.get("Alias")
         if not route or not isinstance(table, str) or not table:
-            raise ValueError(f"DEV 无法定位资源类别：{category}")
+            raise ValueError(f"平台无法定位资源类别：{category}")
         with cursor(route_database(route)) as query:
             query.execute(sql.SQL("SELECT fid::text AS id FROM {} WHERE fnumber = %s LIMIT 2").format(
                 sql.Identifier("public", table)), (code,))
             matches = query.fetchall()
         if len(matches) != 1:
-            raise ValueError(f"DEV 资源编码没有唯一匹配：{category}/{code}")
+            raise ValueError(f"平台资源编码没有唯一匹配：{category}/{code}")
         reference_id = matches[0]["id"]
         if (category, reference_id) in identities:
             raise ValueError(f"流程已引用相同资源：{category}/{code}")
@@ -109,7 +109,7 @@ def edit_flow_resources(args, flow, snapshot):
             actual.get(entry["falias"]) != entry for entry in unchanged)
             or (after_properties, after_variables, after_topology) != (properties, variables, topology)
             or any(current[key] != flow[key] for key in flow.keys() - {"resources"})):
-        raise ValueError("DEV 服务流程资源回读不一致")
+        raise ValueError("平台服务流程资源回读不一致")
     return emit_resources(args.code, after_resources)
 
 
@@ -126,7 +126,7 @@ def resource_changes(args, existing):
         raise ValueError("请输入唯一的现有资源别名")
     resolved_rows = [i for i, entry in enumerate(existing) if entry["falias"] in aliases]
     if len(resolved_rows) != len(aliases):
-        raise ValueError("DEV 资源别名没有唯一匹配")
+        raise ValueError("平台资源别名没有唯一匹配")
     replace = args.mode in {"resource-update", "resource-delete"}
     affected = set(resolved_rows) if replace else set()
     preserved = [entry for i, entry in enumerate(existing) if i not in affected]

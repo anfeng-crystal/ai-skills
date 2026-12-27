@@ -28,6 +28,21 @@ public final class ReportTransforms {
                 + " - CASE WHEN q2 IS NULL THEN 0 ELSE q2 END", "balqty");
     }
 
+    /** 输入已按各自授权与业务口径过滤。每个来源头行组合在主表中只有一行。 */
+    public static DataSet lineDetails(DataSet lines, DataSet events, DataSet adjustments) {
+        String[] keys = {"docid", "lineid"};
+        DataSet amounts = events.groupBy(keys).sum("amount").finish();
+        DataSet corrections = adjustments.groupBy(keys).sum("adjustment").finish();
+        // 先各自汇总，保留两把定位键和人员内码。展示名不参与匹配。
+        return lines.leftJoin(amounts).on("docid", "docid").on("lineid", "lineid")
+                .select(new String[]{"docid", "lineid", "userid", "displayname"}, new String[]{"amount"})
+                .finish()
+                .leftJoin(corrections).on("docid", "docid").on("lineid", "lineid")
+                .select(new String[]{"docid", "lineid", "userid", "displayname", "amount"},
+                        new String[]{"adjustment"})
+                .finish();
+    }
+
     /** 按需读取。消费结束前保持输入和所属上下文可用。 */
     public static DataSet mapQuantities(DataSet source) {
         return source.map(new QuantityConversion());

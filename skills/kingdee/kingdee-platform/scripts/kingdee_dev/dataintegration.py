@@ -32,8 +32,8 @@ def add_data_integration_command(commands):
     modes = menu.add_subparsers(dest="mode", required=True)
     wizard = modes.add_parser("wizard-check", help="加载原生向导并核对源和目标选择")
     for side in ("source", "target"):
-        wizard.add_argument(f"--{side}-system", help="DEV 系统配置编码")
-        wizard.add_argument(f"--{side}-entity", help="该系统已同步的 DEV 实体标识")
+        wizard.add_argument(f"--{side}-system", help="平台系统配置编码")
+        wizard.add_argument(f"--{side}-entity", help="该系统已同步的所选环境的实体标识")
     wizard.add_argument("--timeout", type=int, default=65)
     wizard.set_defaults(verify_timeout=0, handler=check_data_integration_wizard)
     for mode in ("create", "wizard-create", "show", "export"):
@@ -178,7 +178,7 @@ def plan_context(code, config):
     source_object = integration_entity(source, source_form)
     target_object = integration_entity(target, target_form)
     if not source_object or not target_object or not source_object["properties"] or not target_object["properties"]:
-        raise ValueError("请先同步源和目标的 DEV 实体集成对象属性")
+        raise ValueError("请先同步源和目标的所选环境的实体集成对象属性")
     mode = config.get("mode", "BreakOnError")
     if mode not in {"BreakOnError", "ResumeOnError", "RequiresTransaction"}:
         raise ValueError("数据集成方案模式无效")
@@ -290,14 +290,14 @@ def run_data_integration(args):
             invoke("data-integration-create", args.timeout, context=settings)
         plan = read_plan(args.code)
         if not plan_readback_matches(plan, expected, target_id):
-            raise ValueError("DEV 数据集成方案配置回读未与输入一致")
+            raise ValueError("平台数据集成方案配置回读未与输入一致")
         if wizard_trigger:
             trigger = read_trigger(wizard_trigger["code"])
             expected_trigger = {"name": wizard_trigger["name"], "type": wizard_trigger["type"], "plan_id": plan["id"],
                                 **wizard_trigger["options"]}
             if (not trigger or any(trigger[key] != value for key, value in expected_trigger.items())
                     or wizard_trigger["type"] == "auto" and not trigger["schedule"]):
-                raise ValueError("DEV 向导启动方案回读未与输入一致")
+                raise ValueError("平台向导启动方案回读未与输入一致")
             print(json.dumps({"step": "data-integration-wizard-trigger-readback", **trigger}, ensure_ascii=False))
     if not plan:
         raise ValueError("目标环境中没有该数据集成方案")
@@ -385,7 +385,7 @@ def run_trigger(args):
             raise ValueError("启动方案编码已存在，请回读当前配置")
         plan = read_plan(args.plan)
         if not plan or plan["enabled"] != "1":
-            raise ValueError("DEV 中没有该启用的数据集成方案")
+            raise ValueError("所选环境中没有该启用的数据集成方案")
         values = {"thread_ubound": args.thread_limit, "batch_size": args.batch_size,
                   "retry_count_str": args.retry_count, "retry_interval": args.retry_interval,
                   "mutex_name": args.mutex, "remark": args.remark}
@@ -407,9 +407,9 @@ def run_trigger(args):
         expected = {"name": args.name, "plan": args.plan, "type": kind, **options}
         if (not trigger or any(trigger[key] != value for key, value in expected.items())
                 or kind == "auto" and not trigger["schedule"]):
-            raise ValueError("DEV 启动方案配置回读未与输入一致")
+            raise ValueError("平台启动方案配置回读未与输入一致")
     if not trigger:
-        raise ValueError("DEV 中没有该启动方案")
+        raise ValueError("所选环境中没有该启动方案")
     if args.mode == "trigger-export":
         return export_integration_resource(args.output, args.timeout, "isc_data_copy_trigger", trigger["id"], args.code)
     if args.mode in {"trigger-enable", "trigger-disable"}:
@@ -419,7 +419,7 @@ def run_trigger(args):
             invoke("data-trigger-status", args.timeout, context={**trigger, "enable": enable})
             trigger = read_trigger(args.code)
             if not trigger or trigger["enabled"] != expected_state:
-                raise ValueError("DEV 启动方案状态回读未确认")
+                raise ValueError("平台启动方案状态回读未确认")
     if args.mode == "trigger-run":
         return execute_trigger(trigger, args)
     if args.mode == "trigger-wait":

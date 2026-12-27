@@ -149,12 +149,112 @@ ENHANCED_FOR_PATTERN = re.compile(
 SAVE_SERVICE_PATTERN = re.compile(r"\bSaveServiceHelper\s*\.\s*(save|update)\s*\(")
 
 
+_SCOPE_FILTERS = {"removeAll", "retainAll", "removeIf"}
+_MAP_WRITES = {"put", "putIfAbsent", "merge"}
+# 两种不同的 Map 写法至少包含一种非 put 操作。普通文件无需再遍历一次语法树。
+_REVIEW_MARKERS = tuple(name.encode() for name in _SCOPE_FILTERS | (_MAP_WRITES - {"put"}))
+
+
+def _direct_call(statement):
+    """只认单条直接调用，不跨条件、赋值或回调推断执行顺序。"""
+    if statement is not None and statement.type == "block":
+        body = [n for n in statement.named_children if "comment" not in n.type]
+        statement = body[0] if len(body) == 1 else None
+    if statement is None or statement.type != "expression_statement":
+        return "", "", []
+    call = statement.named_children[0]
+    if call.type != "method_invocation":
+        return "", "", []
+    return data_access.call_parts(call)
+
+
+def _narrowed_arguments(block):
+    """同一个实参在前后两次调用中指代的范围可能不同。"""
+    statements = [n for n in block.named_children if "comment" not in n.type]
+    for before, change, after in zip(statements, statements[1:], statements[2:]):
+        target, operation, _ = _direct_call(change)
+        if not target.isidentifier() or operation not in _SCOPE_FILTERS:
+            continue
+        receiver, method, first = _direct_call(before)
+        next_receiver, next_method, second = _direct_call(after)
+        if (receiver, method, len(first)) != (next_receiver, next_method, len(second)):
+            continue
+        if any(data_access.text(a) == target == data_access.text(b) for a, b in zip(first, second)):
+            yield change, "STYLE-028", f"两次调用 {method} 之间用 {operation} 原地筛选 {target}", (
+                "区分原始范围和待处理子集。若本来就是逐步消费的集合，核对命名、所有权和后续用途。")
+
+
+def _method_nodes(node):
+    """嵌套类和回调另有执行边界，不能将其中的查询归给外层方法。"""
+    if node.type in {"class_body", "lambda_expression"}:
+        return
+    yield node
+    for child in node.named_children:
+        yield from _method_nodes(child)
+
+
+def _mixed_result_writes(method, imports):
+    """定位一个查询方法在不同分支中对同一输出参数采用不同写法的情形。"""
+    body = method.child_by_field_name("body")
+    if body is None:
+        return
+    params = method.child_by_field_name("parameters")
+    outputs = set()
+    for param in params.named_children:
+        param_type = data_access.text(param.child_by_field_name("type"))
+        if param_type.partition("<")[0].strip() in {"Map", "java.util.Map"}:
+            outputs.add(data_access.text(param.child_by_field_name("name")))
+    if not outputs:
+        return
+    branches = []
+    reads = False
+    for node in _method_nodes(body):
+        if node.type == "if_statement" and node.child_by_field_name("alternative"):
+            branches.append(node)
+        if not reads and node.type == "method_invocation":
+            receiver, name, _ = data_access.call_parts(node)
+            owner = data_access.qualified_owner(receiver, name, *imports)
+            reads = name in data_access.READS.get(owner, ())
+    if not reads:
+        return
+    for branch in branches:
+        target, left, left_args = _direct_call(branch.child_by_field_name("consequence"))
+        other, right, right_args = _direct_call(branch.child_by_field_name("alternative"))
+        if target != other or target not in outputs or left == right:
+            continue
+        if not left_args or not right_args or data_access.text(left_args[0]) != data_access.text(right_args[0]):
+            continue
+        if {left, right} <= _MAP_WRITES:
+            yield branch, "STYLE-029", f"查询方法向参数 {target} 的同一键写入时，分别用了 {left} 和 {right}", (
+                "核对调用处能否看出覆盖、保留或合并的规则。独立变化的规则分开表达，复用相同的取数逻辑。")
+
+
+def _check_readability(filepath, lines, tree):
+    if tree.root_node.has_error:
+        return
+    source = tree.root_node.text
+    if not any(marker in source for marker in _REVIEW_MARKERS):
+        return
+    imports = data_access.imports(tree.root_node)
+    for node in data_access.walk(tree.root_node):
+        if node.type == "block":
+            findings = _narrowed_arguments(node)
+        elif node.type == "method_declaration":
+            findings = _mixed_result_writes(node, imports)
+        else:
+            continue
+        for site, rule, message, hint in findings:
+            row = site.start_point[0]
+            yield LintIssue(filepath, row + 1, Severity.WARNING, rule, message, hint, lines[row].strip())
+
+
 def check(filepath: str, lines: List[str]) -> List[LintIssue]:
     """执行编码偏好检查，返回问题列表。"""
     issues: List[LintIssue] = []
     tree, _ = parse_java(lines)
     _, loop_context = analyze_java_context(lines, tree)
     issues.extend(data_access.check_tree(filepath, lines, tree))
+    issues.extend(_check_readability(filepath, lines, tree))
     plugin_context = analyze_plugin_context(lines)
     skip_lines = classify_lines(lines)
     query_result_vars: dict[str, int] = {}

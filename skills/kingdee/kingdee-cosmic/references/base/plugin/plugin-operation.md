@@ -19,6 +19,8 @@
 
 ## 核心事件与职责
 
+逐回调确认实体类型、事件参数和当前事务。Java 基类的 protected 字段只有在宿主已初始化时才能用。与 KingScript 共享逻辑时分别验证实际传值。先核空批、取消、混合实体和权限，再申请必要范围的锁。检查部分获锁、登记监听失败、业务抛错、回滚和提交的释放路径，防止重复释放或提交前丢失互斥保护。失败后核实库值及锁持有者，再复测同键和无关键保存。
+
 - `onPreparePropertys(PreparePropertysEventArgs e)` 在按主键加载时通过 `e.getFieldKeys()` 补齐所需字段。
 - `onAddValidators(AddValidatorsEventArgs e)` 通过 `e.addValidator(...)` 注册校验器。按主键加载时，注册可能早于插件补字段，此时不要依赖完整单据。
 - `beforeExecuteOperationTransaction(BeforeOperationArgs e)` 在本次操作申请事务句柄前做最后整理。

@@ -8,17 +8,17 @@ from templates import resolve_users
 
 
 def add_junit_case_command(commands):
-    parser = commands.add_parser("junit-register", help="在 DEV 注册 Java JUnit 用例并回读配置")
+    parser = commands.add_parser("junit-register", help="在所选环境的注册 Java JUnit 用例并回读配置")
     parser.add_argument("code", help="DEVCLI- 开头的新用例编码")
     parser.add_argument("name")
     parser.add_argument("form", help="用例所属的业务对象标识")
     parser.add_argument("plugin", help="已部署的 Java 测试类全限定名")
-    parser.add_argument("--owner-code", required=True, help="DEV 负责人编码")
+    parser.add_argument("--owner-code", required=True, help="平台负责人编码")
     parser.add_argument("--parameters", default="", help="平台自定义参数")
     parser.add_argument("--release", action="store_true", help="勾选是否发布")
     parser.add_argument("--timeout", type=int, default=60)
     parser.set_defaults(verify_timeout=0, handler=register_case)
-    publish = commands.add_parser("junit-publish", help="发布已保存的 DEV Java JUnit 用例")
+    publish = commands.add_parser("junit-publish", help="发布已保存的所选环境的Java JUnit 用例")
     publish.add_argument("code")
     publish.add_argument("--timeout", type=int, default=60)
     publish.set_defaults(verify_timeout=0, handler=publish_case)
@@ -67,7 +67,7 @@ def register_case(args):
 def publish_case(args):
     rows = read_case(args.code)
     if not re.fullmatch(r"DEVCLI-[\w-]{2,40}", args.code, re.ASCII) or len(rows) != 1 or rows[0]["fframechose"] != "0":
-        raise ValueError("没有找到可发布的唯一 DEV Java JUnit 测试用例")
+        raise ValueError("没有找到可发布的唯一所选环境的Java JUnit 测试用例")
     case = rows[0]
     if case["freleasetype"] != "1":
         invoke("junit-publish", args.timeout, context={"code": args.code, "id": case["id"]})

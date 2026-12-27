@@ -22,55 +22,98 @@ def route_database(route):
     return dbname
 
 
-def database_host(config):
-    host = config.get("metadataAnalyzer", {}).get("database", {}).get("host")
-    if not isinstance(host, str) or not re.fullmatch(r"[a-zA-Z0-9.-]+", host):
+def database_endpoint(database):
+    host = database.get("host")
+    port = str(database.get("port", 5432))
+    if not isinstance(host, str) or not re.fullmatch(r"[a-zA-Z0-9.-]+", host) or not host.rstrip("."):
         raise ValueError("项目配置缺少有效的元数据库主机")
-    return host.rstrip(".").lower()
+    if not re.fullmatch(r"[0-9]{1,5}", port) or not 1 <= int(port) <= 65535:
+        raise ValueError("项目配置缺少有效的元数据库端口")
+    return host.rstrip(".").lower(), int(port)
+
+
+def read_counterpart_config(label):
+    path = environment.config_path(label)
+    if not path.exists():
+        return {}
+    config = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(config, dict):
+        raise ValueError(f"{path.name} 须为项目配置对象")
+    return config
 
 
 def check_environment(config):
+    database = config.get("metadataAnalyzer", {}).get("database", {})
+    endpoint = database_endpoint(database)
     other = "prod" if environment.selected == "dev" else "dev"
-    counterpart = json.loads(environment.config_path(other).read_text(encoding="utf-8"))
-    if database_host(config) == database_host(counterpart):
-        raise ValueError("DEV 须使用独立于生产的数据库主机，请核对项目环境配置")
+    counterpart = read_counterpart_config(other).get("metadataAnalyzer", {}).get("database", {})
+    if counterpart.get("host") is None or endpoint != database_endpoint(counterpart):
+        return
+    target = database.get("dbname")
+    other_dbname = counterpart.get("dbname")
+    other_routes = environment.read_profile(other).get("dbRoutes", {})
+    if not target or not other_dbname or target == other_dbname or target in other_routes.values():
+        raise ValueError("两个环境的数据库目标重叠，请核对主机、端口、库名及业务路由")
+
+
+def site_origin(value):
+    if not isinstance(value, str):
+        return None
+    origin = urlsplit(value)
+    if not origin.hostname or origin.scheme not in {"http", "https"} or origin.username or origin.password:
+        return None
+    port = origin.port
+    if port == 0:
+        return None
+    if port == (443 if origin.scheme == "https" else 80):
+        port = None
+    host = origin.hostname
+    if ":" in host:
+        host = f"[{host}]"
+    authority = f"{host.rstrip('.')}:{port}" if port else host.rstrip(".")
+    return f"{origin.scheme}://{authority}"
+
+
+def platform_settings(config=None):
+    """Return the selected project configuration, site and data center."""
+    label = environment.selected
+    if config is None:
+        path = environment.config_path(label)
+        config = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(config, dict):
+        raise ValueError(f"ok-cosmic.{label}.json 须为项目配置对象")
+    meta = config.get("meta", {})
+    origin = site_origin(meta.get("apiUrl"))
+    if not origin:
+        raise ValueError(f"项目 {label} 平台地址未配置或无效")
+    account_id = str(meta.get("auth", {}).get("accountId") or "")
+    setting = environment.setting_name("ACCOUNT_ID")
+    configured = os.environ.get(setting, "").strip()
+    if account_id and configured and account_id != configured:
+        raise ValueError(f"{label} 数据中心账号标识与项目配置不一致")
+    account_id = account_id or configured
+    if not account_id.isascii() or not account_id.isdecimal():
+        raise ValueError(f"请核对 {label} 的 meta.auth.accountId 或 {setting}")
+    other = "prod" if label == "dev" else "dev"
+    other_meta = read_counterpart_config(other).get("meta", {})
+    other_account = str(other_meta.get("auth", {}).get("accountId") or "")
+    if not other_account:
+        other_account = os.environ.get(environment.setting_name("ACCOUNT_ID", other), "").strip()
+    if origin == site_origin(other_meta.get("apiUrl")) and account_id.lstrip("0") == other_account.lstrip("0"):
+        raise ValueError("两个环境的平台站点及数据中心重复，请核对项目环境配置")
+    return config, origin, account_id
 
 
 def dev_settings(config=None):
     if environment.selected != "dev":
-        raise ValueError("原生 DEV 平台操作不可使用生产配置")
-    if config is None:
-        config = json.loads(environment.config_path("dev").read_text(encoding="utf-8"))
-    check_environment(config)
-    meta = config.get("meta", {})
-    origin = urlsplit(meta.get("apiUrl", ""))
-    if (not origin.hostname or origin.scheme not in {"http", "https"}
-            or origin.username or origin.password):
-        raise ValueError("项目 DEV 平台地址未配置或无效")
-    account_id = str(meta.get("auth", {}).get("accountId", ""))
-    if not account_id.isdecimal():
-        raise ValueError("DEV 数据中心账号标识无效")
-    return config, f"{origin.scheme}://{origin.netloc}", account_id
+        raise ValueError("此兼容入口要求选择 dev；共用入口为 platform_settings")
+    return platform_settings(config)
 
 
 def production_platform_settings():
-    """Resolve the production platform identity for supported operations."""
     if environment.selected != "prod":
-        raise ValueError("生产操作须明确选择生产环境")
-    config = json.loads(environment.config_path("prod").read_text(encoding="utf-8"))
-    check_environment(config)
-    meta = config.get("meta", {})
-    origin = urlsplit(meta.get("apiUrl", ""))
-    if not origin.hostname or origin.scheme not in {"http", "https"} or origin.username or origin.password:
-        raise ValueError("项目生产平台地址未配置或无效")
-    account_id = str(meta.get("auth", {}).get("accountId", ""))
-    configured = os.environ.get("KINGDEE_PROD_ACCOUNT_ID", "").strip()
-    if account_id and configured and account_id != configured:
-        raise ValueError("生产数据中心账号标识与项目配置不一致")
-    account_id = account_id or configured
-    if not account_id.isdecimal():
-        raise ValueError("请核对生产 meta.auth.accountId 或 KINGDEE_PROD_ACCOUNT_ID")
-    return config, f"{origin.scheme}://{origin.netloc}", account_id
+        raise ValueError("此兼容入口要求选择 prod；共用入口为 platform_settings")
+    return platform_settings()
 
 
 @contextmanager
@@ -100,10 +143,13 @@ def connect_database(dbname=None):
     config, issues = helper.validate_config(path, require_enabled=True)
     if any(item["level"] == "ERROR" for item in issues):
         raise ValueError(f"元数据库配置校验未通过，请核对项目的 {path.name}")
-    # 数据库只读操作不依赖平台登录地址或账号；两个入口可以位于不同主机。
-    check_environment(config)
+    # 比对实际连接的库，包括从当前环境的路由映射选出的业务库。
+    database = config["metadataAnalyzer"]["database"]
+    if password_env := database.get("passwordEnv"):
+        environment.secret_env_name(password_env, "DB_PASSWORD")
     if dbname is not None:
-        config["metadataAnalyzer"]["database"]["dbname"] = dbname
+        database["dbname"] = dbname
+    check_environment(config)
     connection = helper.connect_metadata_db(config, path)
     try:
         connection.set_session(readonly=True)

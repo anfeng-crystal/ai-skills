@@ -130,7 +130,7 @@ def read_operation_routes(context, *, owners=None):
         registered = routes[row["fnumber"]]["operations"]
         key = row["fkey"].lower()
         if key in registered:
-            raise ValueError(f"DEV 运行期操作 {row['fnumber']}.{key} 的登记不唯一")
+            raise ValueError(f"平台运行期操作 {row['fnumber']}.{key} 的登记不唯一")
         implementation = operation.get("type")
         registered[key] = isinstance(implementation, str) and bool(implementation.strip())
     for row in toolbars:

@@ -7,11 +7,11 @@ async function operateDataIntegrationWizard() {
     const loaded = await action(wizard, "", "loadData");
     const selections = ["billlistap", "billlistap1", "billlistap3", "billlistap11"];
     if (selections.some(key => !findObject(loaded, item => item.k === key && item.data))) {
-        throw new Error("DEV 向导未返回完整的源和目标系统及对象选择器");
+        throw new Error("平台向导未返回完整的源和目标系统及对象选择器");
     }
     const missingSource = await action(wizard, "btnnext", "click", [], [{}, []], true);
     if (!JSON.stringify(missingSource).includes("请选择源对象")) {
-        throw new Error("DEV 向导没有拒绝未选择源对象的操作");
+        throw new Error("平台向导没有拒绝未选择源对象的操作");
     }
     step("data-integration-wizard-loaded", { form: "isc_dc_guide", selections, sourceRequired: true });
     if (!context.source) return;
@@ -22,14 +22,14 @@ async function operateDataIntegrationWizard() {
     await action(wizard, "btnnext", "click", [], [{}, []]);
     const missingTarget = await action(wizard, "btnnext", "click", [], [{}, []], true);
     if (!JSON.stringify(missingTarget).includes("请选择目标对象")) {
-        throw new Error("DEV 向导没有拒绝未选择目标对象的操作");
+        throw new Error("平台向导没有拒绝未选择目标对象的操作");
     }
     await selectWizardSide(wizard, "tar", "billlistap3", "billlistap11", context.target);
     const confirmed = await action(wizard, "btnnext", "click", [], [{}, []]);
     for (const [key, resource] of [["source_schema", context.source.entity], ["target_schema", context.target.entity]]) {
         const confirmation = findObject(confirmed, item => item.k === key &&
             (String(item.v?.id) === resource.id || (JSON.stringify(item.v) ?? "").includes(resource.code)));
-        if (!confirmation) throw new Error("DEV 向导基本信息未回读指定对象：" + key);
+        if (!confirmation) throw new Error("平台向导基本信息未回读指定对象：" + key);
     }
     step("data-integration-wizard-objects-confirmed", { source: context.source.entity.code,
         target: context.target.entity.code, targetRequired: true });
@@ -66,7 +66,7 @@ async function operateDataIntegrationWizard() {
 function wizardSubview(response, stepKey, formId = "isc_data_copy_guide") {
     const child = findObject(response, item => item.formId === formId &&
         typeof item.pageId === "string" && item.pageId.startsWith(stepKey));
-    if (!child) throw new Error("DEV 向导未返回子页面：" + stepKey);
+    if (!child) throw new Error("平台向导未返回子页面：" + stepKey);
     return rememberNativePage(child.pageId, formId, false, child.appId);
 }
 
@@ -79,9 +79,9 @@ async function finishWizardTrigger(wizard, response, trigger) {
     const saved = await action(wizard, "btnover", "click", [], [{}, []]);
     const prompt = findObject(saved, item => item.id === "createCompleted" &&
         typeof item.msg === "string" && item.msg.includes("集成方案保存成功"));
-    if (!prompt) throw new Error("DEV 未确认向导启动方案已保存");
+    if (!prompt) throw new Error("平台未确认向导启动方案已保存");
     const closed = await action(id, "", "close");
-    if (!closed.some(item => item.a === "closeWindow")) throw new Error("DEV 未确认关闭向导中的启动方案页签");
+    if (!closed.some(item => item.a === "closeWindow")) throw new Error("平台未确认关闭向导中的启动方案页签");
     await action(wizard, "", "afterConfirm", [prompt.id, 6, prompt.callbackValue || ""], [{}, []]);
     step("data-integration-wizard-trigger-save-sent", { code: trigger.code });
 }
@@ -96,7 +96,7 @@ async function selectWizardRow(wizard, search, list, idColumn, record) {
     const data = findObject(result, item => item.k === list && Array.isArray(item.data?.rows))?.data;
     const rows = data?.rows.filter(row => row[data.dataindex.number] === record.code &&
         String(row[data.dataindex[idColumn]]) === record.id) ?? [];
-    if (rows.length !== 1) throw new Error("DEV 向导未回显指定的系统或对象：" + record.code);
+    if (rows.length !== 1) throw new Error("平台向导未回显指定的系统或对象：" + record.code);
     const [row] = rows;
     const selection = { fieldKey: "0", row: row[0], selRows: [row[0]],
         selDatas: [[record.id, record.code, row[data.dataindex.name], null]], isClientNewRow: false, clientNewRows: "" };
@@ -155,7 +155,7 @@ async function writeIntegrationPlanEntries(id, initial, plan) {
 async function writeIntegrationEntries(id, initial, grid, rows) {
     if (!rows.length) return;
     const current = findObject(initial, item => item.k === grid && Array.isArray(item.data?.rows));
-    if (!current) throw new Error("DEV 未返回方案分录：" + grid);
+    if (!current) throw new Error("平台未返回方案分录：" + grid);
     for (const [index, row] of rows.entries()) {
         if (index >= current.data.rows.length) {
             await action(id, grid, "handleGotoNextRow", [{ r: index - 1 }], [{}, []]);
@@ -179,14 +179,14 @@ async function createDataIntegrationTrigger() {
     step("data-integration-trigger-save-sent", { code: context.code });
     // Closing the browser tab alone leaves the native edit lock active.
     const closed = await action(id, "", "close");
-    if (!closed.some(item => item.a === "closeWindow")) throw new Error("DEV 未确认关闭已保存的启动方案页签");
+    if (!closed.some(item => item.a === "closeWindow")) throw new Error("平台未确认关闭已保存的启动方案页签");
 }
 
 async function selectTriggerType(id, loaded, type) {
     if (findObject(loaded, item => item.k === "trigger_type")?.v === type) return;
     const changed = await action(id, "", "updateValue", [], [{}, [{ k: "trigger_type", v: type, r: -1 }]]);
     if (findObject(changed, item => item.k === "trigger_type")?.v !== type) {
-        throw new Error("DEV 未切换到指定启动类型");
+        throw new Error("平台未切换到指定启动类型");
     }
 }
 
@@ -214,7 +214,7 @@ async function deleteTimestampLog() {
     if (findObject(result, item => item.a === "showConfirm")) {
         const prompt = findObject(result, item => item.id === "contentChange" &&
             item.msg === "删除选中的1张单据后将无法恢复，是否确认删除？");
-        if (!prompt) throw new Error("DEV 返回尚未验证的时间戳日志删除确认");
+        if (!prompt) throw new Error("平台返回尚未验证的时间戳日志删除确认");
         await action(list, "", "afterConfirm", [prompt.id, 6, prompt.callbackValue || ""], [selected, []]);
     }
     step("data-integration-timestamp-log-delete-sent", { id: context.id });
@@ -230,14 +230,14 @@ async function selectIntegrationListRow(entity, record) {
     const listForm = input.operationRoutes[entity]?.binding?.form;
     if (!grid?.rows.some(match) && listForm && listForm !== "bos_templatetreelist") {
         // The tree-list search can depend on which category is selected.
-        if (!grid) throw new Error("DEV 未返回指定实体的列表数据");
+        if (!grid) throw new Error("平台未返回指定实体的列表数据");
         const pager = data => findObject(data, item => Number.isInteger(item.pagecount) && Number.isInteger(item.pageindex));
         const first = pager(initial);
-        if (first?.pageindex !== 1) throw new Error("DEV 未返回列表的首页分页信息");
+        if (first?.pageindex !== 1) throw new Error("平台未返回列表的首页分页信息");
         for (let index = 2; index <= first.pagecount && !grid.rows.some(match); index += 1) {
             const next = await action(list, "billlistap", "setPageIndex", [index], [{}, []]);
             grid = findGrid(next);
-            if (!grid || pager(next)?.pageindex !== index) throw new Error("DEV 未返回所请求的列表分页");
+            if (!grid || pager(next)?.pageindex !== index) throw new Error("平台未返回所请求的列表分页");
         }
     } else if (!grid?.rows.some(match)) {
         const found = await action(list, "filtercontainerap", "commonSearch",
@@ -246,7 +246,7 @@ async function selectIntegrationListRow(entity, record) {
         grid = findGrid(found);
     }
     const rows = grid?.rows.filter(match) || [];
-    if (rows.length !== 1) throw new Error("DEV 资源列表没有回显唯一的目标记录");
+    if (rows.length !== 1) throw new Error("平台资源列表没有回显唯一的目标记录");
     const [row] = rows;
     const selected = { billlistap: { fieldKey: "0", row: row[0], selRows: [row[0]],
         selDatas: [[record.id, record.code, row[grid.dataindex.name], null]],
@@ -262,7 +262,7 @@ async function setDataIntegrationTriggerStatus() {
     const button = context.enable ? "tbldisable" : "tblenable";
     const changed = await invokeNativeToolbar(list, { owner, view: "list", operation, toolbar: "toolbarap", button }, [selected, []]);
     const prompt = findObject(changed, item => item.a === "showConfirm");
-    if (prompt) throw new Error("DEV 返回尚未核对的状态变更确认");
+    if (prompt) throw new Error("平台返回尚未核对的状态变更确认");
     step("data-integration-trigger-status-sent", { code: context.code, operation });
 }
 
@@ -273,7 +273,7 @@ async function runDataIntegrationTrigger() {
     if (findObject(started, item => item.a === "showConfirm")) {
         const prompt = findObject(started, item => item.id === "contentChange"
             && item.msg === "即将启动数据集成方案进行数据同步，确定继续吗？");
-        if (!prompt) throw new Error("DEV 返回尚未核对的执行确认");
+        if (!prompt) throw new Error("平台返回尚未核对的执行确认");
         await action(list, "", "afterConfirm", [prompt.id, 6, prompt.callbackValue || ""], [selected, []]);
     }
     step("data-integration-trigger-run-sent", { code: context.code });
@@ -308,7 +308,7 @@ async function downloadIntegrationZip(opened) {
         const file = findObject(updated, item => ["openUrl", "download"].includes(item.a) && typeof item.p?.[0] === "string");
         if (file) return downloadFile([{ a: "download", p: [file.p[0]] }], "metadata-zip");
         if (findObject(updated, item => item.a === "closeWindow" || item.percent === 100)) {
-            throw new Error("DEV ZIP 导出已结束，平台未返回文件");
+            throw new Error("平台ZIP 导出已结束，平台未返回文件");
         }
         await new Promise(resolve => setTimeout(resolve, Math.min(remaining(), 650)));
     }

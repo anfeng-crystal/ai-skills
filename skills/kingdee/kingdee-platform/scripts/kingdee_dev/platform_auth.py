@@ -27,8 +27,8 @@ def session_module():
 def platform_credentials(*, optional=False):
     from dotenv import dotenv_values
 
-    prefix = f"KINGDEE_{environment.selected.upper()}_"
-    user_key, password_key = prefix + "USERNAME", prefix + "PASSWORD"
+    user_key = environment.setting_name("USERNAME")
+    password_key = environment.setting_name("PASSWORD")
     path = environment.PROJECT_ROOT / ".env"
     local = dotenv_values(path, interpolate=False) if path.is_file() else {}
     local_user = (local.get(user_key) or "").strip()
@@ -51,10 +51,9 @@ def platform_credentials(*, optional=False):
 
 def acquire_platform(origin, account, *, credentials=None):
     username, password = credentials or platform_credentials()
-    prefix = f"KINGDEE_{environment.selected.upper()}_"
     session = session_module()
     return session.acquire(origin, account, username, password,
-                           allow_kick=os.environ.get(prefix + "ALLOW_SESSION_TAKEOVER") == "1",
+                           allow_kick=os.environ.get(environment.setting_name("ALLOW_SESSION_TAKEOVER")) == "1",
                            project_root=environment.PROJECT_ROOT)
 
 
@@ -96,7 +95,7 @@ def isolated_browser_session(origin, account, expected_user):
     """Verify a fresh login for the selected environment without rotating a shared session."""
     import requests
 
-    if os.environ.get(f"KINGDEE_{environment.selected.upper()}_ALLOW_SESSION_TAKEOVER") == "1":
+    if os.environ.get(environment.setting_name("ALLOW_SESSION_TAKEOVER")) == "1":
         raise ValueError("隔离浏览器不可接管已登录设备")
     username, password = platform_credentials()
     module = session_module()

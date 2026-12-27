@@ -21,11 +21,11 @@ async function convertIntegrationCode() {
         if (context.expectedError !== null) {
             const expected = findObject(result, item => [item.msg, item.content, item.title].some(
                 value => typeof value === "string" && value.includes(context.expectedError)));
-            if (!expected || code?.trim()) throw new Error("DEV 未返回预期的代码转换拒绝提示");
+            if (!expected || code?.trim()) throw new Error("平台未返回预期的代码转换拒绝提示");
             step("integration-code-conversion-rejected", { source: context.sourceType, target: context.targetType });
             return;
         }
-        if (!code?.trim()) throw new Error("DEV 未返回目标代码，请按 TraceId 查看原生转换结果");
+        if (!code?.trim()) throw new Error("平台未返回目标代码，请按 TraceId 查看原生转换结果");
         if (context.prepareTest) await prepareConvertedScript(id, owner, code);
         if (input.output) await fs.writeFile(input.output, code, { encoding: "utf8", mode: 0o600, flag: "wx" });
         step("integration-code-conversion-verified", { source: context.sourceType, target: context.targetType,
@@ -41,7 +41,7 @@ async function prepareConvertedScript(id, owner, code) {
     try {
         const loaded = await action(test, "", "loadData");
         const script = findObject(loaded, item => typeof item.v?.script === "string" && convertedCodeValue(item.v.script) === code);
-        if (!script) throw new Error("DEV 测试工具未回读相同的转换脚本");
+        if (!script) throw new Error("平台测试工具未回读相同的转换脚本");
         step("integration-code-test-ready", { form: "isc_script_editorv2" });
     } finally {
         await closeWebApiEditor(test, true);

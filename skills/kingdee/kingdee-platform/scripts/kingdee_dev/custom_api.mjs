@@ -27,10 +27,10 @@ async function createCustomApiRegistration() {
         await action(editor, "", "loadData");
         await action(editor, "", "updateValue", [], [{}, [{ k: "textareafield", v: context.script, r: -1 }]]);
         const applied = await action(editor, "btnok", "click", [], [{}, []]);
-        if (!applied.some(item => item.a === "closeWindow")) throw new Error("DEV 脚本编辑器未确认提交");
+        if (!applied.some(item => item.a === "closeWindow")) throw new Error("平台脚本编辑器未确认提交");
         const saved = await action(id, "tbmain", "itemClick", ["bar_save", "save"], [{}, []]);
         if (findObject(saved, item => ["showFormValidMsg", "showConfirm"].includes(item.a))) {
-            throw new Error("DEV 自定义 API 未通过原生保存校验");
+            throw new Error("平台自定义 API 未通过原生保存校验");
         }
         step("custom-api-save-sent", { code: context.code });
     } catch (error) {
@@ -46,7 +46,7 @@ async function operateCustomApiRegistration() {
         const { list, selected } = await selectIntegrationListRow(context.entity, context);
         const item = context.action === "enable" ? "tblenable" : "tbldisable";
         const reply = await action(list, "toolbarap", "itemClick", [item, context.action], [selected, []]);
-        if (findObject(reply, value => value.a === "showConfirm")) throw new Error("DEV 返回了未核实的状态变更确认");
+        if (findObject(reply, value => value.a === "showConfirm")) throw new Error("平台返回了未核实的状态变更确认");
         step("custom-api-status-sent", { code: context.code, operation: context.action });
         return;
     }
@@ -55,7 +55,7 @@ async function operateCustomApiRegistration() {
         if (mode === "custom-api-test") return testCustomApiRegistration(list, selected);
         const reply = await action(list, "toolbarap", "itemClick", ["generate_doc", "generate_doc"], [selected, []]);
         const file = findObject(reply, item => ["openUrl", "download"].includes(item.a) && typeof item.p?.[0] === "string");
-        if (!file) throw new Error("DEV 未返回自定义 API 的 PDF 地址");
+        if (!file) throw new Error("平台未返回自定义 API 的 PDF 地址");
         return downloadFile([{ a: "download", p: [file.p[0]] }], "api-pdf");
     }
     const id = await openSavedTemplate(context.entity, context.id, context.code);
@@ -70,7 +70,7 @@ async function operateCustomApiRegistration() {
             await action(editor, "", "close");
         }
         const digest = typeof script === "string" ? crypto.createHash("sha256").update(script).digest("hex") : null;
-        if (digest !== context.scriptSha256) throw new Error("DEV 脚本编辑器的加载值与数据库不一致");
+        if (digest !== context.scriptSha256) throw new Error("平台脚本编辑器的加载值与数据库不一致");
         step("custom-api-script-reloaded", { code: context.code, sha256: digest });
     } finally {
         await closeWebApiEditor(id);
@@ -98,15 +98,15 @@ async function testCustomApiRegistration(list, selected, operation = "do_test", 
         const decoded = output?.startsWith("&#base64#&") ? Buffer.from(output.slice(10), "base64").toString("utf8") : output;
         if (context.expectedError) {
             if (!matchError(response) && !decoded?.includes(context.expectedError)) {
-                throw new Error("DEV 原生测试没有返回预期错误");
+                throw new Error("平台原生测试没有返回预期错误");
             }
             step(eventPrefix + "-test-rejected", { code: context.code, stage: "execute", matched: true });
             return;
         }
         let parsed;
         try { parsed = JSON.parse(decoded); }
-        catch { throw new Error("DEV 自定义 API 测试未返回有效 JSON，请按 TraceId 检查测试结果"); }
-        if (!containsJson(parsed, context.expected)) throw new Error("DEV 自定义 API 测试响应与预期不符");
+        catch { throw new Error("平台自定义 API 测试未返回有效 JSON，请按 TraceId 检查测试结果"); }
+        if (!containsJson(parsed, context.expected)) throw new Error("平台自定义 API 测试响应与预期不符");
         step(eventPrefix + "-test-verified", { code: context.code, passed: true });
     } finally {
         await action(tester, "", "close");

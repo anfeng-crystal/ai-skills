@@ -1,6 +1,8 @@
 """Manage DEV APIs backed by published native service flows."""
 import json
 import os
+
+import environment
 from pathlib import Path
 
 from database import route_database, cursor
@@ -21,7 +23,7 @@ TEXT_LIMITS = {"description": 500, "in_digest": 100, "out_digest": 100, "namespa
 
 
 def add_flow_api_command(commands):
-    command = commands.add_parser(PREFIX, help="登记、加载和测试 DEV 服务流程 API")
+    command = commands.add_parser(PREFIX, help="登记、加载和测试所选环境的服务流程 API")
     modes = command.add_subparsers(dest="mode", required=True)
     for mode in ("create", "show", "enable", "disable", "test", "document", "export", "export-zip", "logs",
                  "import-dts", "import-results"):
@@ -30,14 +32,14 @@ def add_flow_api_command(commands):
         parser.add_argument("--timeout", type=int, default=65)
         parser.set_defaults(handler=run_flow_api, verify_timeout=0)
     modes.choices["create"].add_argument("config", type=Path, help="包含已发布流程编码和登记参数的 JSON")
-    modes.choices["show"].add_argument("--platform", action="store_true", help="同时校验 DEV 表单和继承的出入参")
+    modes.choices["show"].add_argument("--platform", action="store_true", help="同时校验所选环境的表单和继承的出入参")
     for name in ("document", "export", "export-zip"):
         modes.choices[name].add_argument("--output", type=Path, help="省略路径时验证原生文件后丢弃")
     modes.choices["document"].add_argument("--format", choices=("pdf", "word"), default="pdf")
     modes.choices["logs"].add_argument("--limit", type=int, default=20)
     test = modes.choices["test"]
     test.add_argument("--input", required=True, type=Path, help="原生 API 测试的请求 JSON")
-    test.add_argument("--password-env", default="KINGDEE_DEV_ISCB_TEST_PASSWORD")
+    test.add_argument("--password-env", help="集成测试密码变量，默认取所选环境的 ISCB_TEST_PASSWORD")
     expected = test.add_mutually_exclusive_group(required=True)
     expected.add_argument("--expect-json", type=Path)
     expected.add_argument("--expect-error")
@@ -66,7 +68,7 @@ def read_flow_api(code):
         """, (code,))
         rows = query.fetchall()
     if len(rows) > 1:
-        raise ValueError("DEV 服务流程 API 登记编码没有唯一匹配")
+        raise ValueError("平台服务流程 API 登记编码没有唯一匹配")
     return dict(rows[0]) if rows else None
 
 
@@ -88,24 +90,24 @@ def flow_api_definition(path):
         fields[key] = data[key]
     flow = service_flow(registration_text("flow", data.get("flow"), 100))
     if flow["fis_released"] != "1" or flow["fenable"] != "1":
-        raise ValueError("服务流程 API 需要选择已发布且启用的 DEV 流程")
+        raise ValueError("服务流程 API 需要选择已发布且启用的所选环境的流程")
     category = enabled_category(registration_text("category", data["category"], 100)) if "category" in data else None
     return fields, {"id": str(flow["fid"]), "code": flow["fnumber"]}, category
 
 
 def create_flow_api(args, record):
     if record:
-        raise ValueError("DEV 已有同编码的服务流程 API 登记")
+        raise ValueError("平台已有同编码的服务流程 API 登记")
     fields, flow, category = flow_api_definition(args.config)
     invoke(PREFIX + "-create", args.timeout, context={"entity": ENTITY, "code": args.code, "fields": fields,
            "flow": flow, "category": category})
     record = read_flow_api(args.code)
     if not record:
-        raise ValueError("DEV 未回读到已保存的服务流程 API")
+        raise ValueError("平台未回读到已保存的服务流程 API")
     expected = {**fields, "flow_id": flow["id"], "category": category["code"] if category else None}
     mismatch = [key for key, value in expected.items() if record.get(key) != value]
     if mismatch:
-        raise ValueError("DEV 服务流程 API 回读与配置不一致：" + "、".join(mismatch))
+        raise ValueError("平台服务流程 API 回读与配置不一致：" + "、".join(mismatch))
     return record
 
 
@@ -120,7 +122,7 @@ def run_flow_api(args):
     if args.mode == "create":
         record = create_flow_api(args, record)
     if not record:
-        raise ValueError("DEV 未找到指定服务流程 API")
+        raise ValueError("平台未找到指定服务流程 API")
     info = {"entity": ENTITY, "code": args.code, "id": record["id"]}
     if args.mode == "history":
         return webapi_history(args, record, entity=ENTITY, prefix=PREFIX)
@@ -143,9 +145,10 @@ def run_flow_api(args):
                output=str(output) if output else None)
         return 0
     if args.mode == "test":
-        password = os.environ.get(args.password_env)
+        password_key = environment.secret_env_name(getattr(args, "password_env", None), "ISCB_TEST_PASSWORD")
+        password = os.environ.get(password_key)
         if args.expect_json and not password:
-            raise ValueError(f"DEV 原生测试需要通过环境变量 {args.password_env} 提供集成测试密码")
+            raise ValueError(f"平台原生测试需要通过环境变量 {password_key} 提供集成测试密码")
         if args.expect_error is not None and not args.expect_error.strip():
             raise ValueError("--expect-error 需要提供预期错误文本")
         request = json.loads(args.input.read_text(encoding="utf-8-sig"))
@@ -165,6 +168,6 @@ def run_flow_api(args):
             invoke(PREFIX + "-status", args.timeout, context={**info, "action": args.mode})
             record = read_flow_api(args.code)
             if not record or record["id"] != info["id"] or record["enabled"] != desired:
-                raise ValueError("DEV 服务流程 API 使用状态未回读到预期值")
+                raise ValueError("平台服务流程 API 使用状态未回读到预期值")
     print(json.dumps({"step": PREFIX + "-readback", **record}, ensure_ascii=False))
     return 0

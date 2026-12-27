@@ -4,10 +4,8 @@ import secrets
 from time import time
 from urllib.parse import urljoin, urlsplit
 
-import requests
-
 import environment
-from database import cursor, dev_settings, production_platform_settings
+from database import cursor, platform_settings
 from platform_auth import acquire_platform
 from operation_routes import read_entity_bindings
 
@@ -57,13 +55,14 @@ def menu_parameters():
 
 class DtsTransport:
     def __init__(self, timeout):
+        from requests import RequestException
+
         self.env = environment.selected
         self.params = menu_parameters()
-        profile = production_platform_settings if environment.selected == "prod" else dev_settings
-        _, self.origin, account = profile()
+        _, self.origin, account = platform_settings()
         try:
             self.client = acquire_platform(self.origin, account)
-        except requests.RequestException:
+        except RequestException:
             raise ValueError("平台登录或验证会话请求失败") from None
         self.client.timeout = timeout
 
@@ -74,18 +73,22 @@ class DtsTransport:
         self.client.session.close()
 
     def act(self, page, control, method, args=None, post_data=None):
+        from requests import RequestException
+
         try:
             response = self.client.action(page, control, method, args, post_data, app_id=APP)
-        except requests.RequestException:
+        except RequestException:
             raise ValueError(f"平台未确认 {method} 请求结果") from None
         if any(x.get("a") == "showErrMsg" for x in objects(response)):
-            raise ValueError(f"平台原生动作 {method} 返回错误，请核对 DEV 或生产日志")
+            raise ValueError(f"平台原生动作 {method} 返回错误，请核对所选环境日志")
         return response
 
     def open_list(self):
+        from requests import RequestException
+
         try:
             config = self.client.open(self.params)
-        except requests.RequestException:
+        except RequestException:
             raise ValueError("读取平台服务流程列表配置失败") from None
         if config.get("appId") != APP:
             raise ValueError("平台未将服务流程列表路由到 iscb")
@@ -128,6 +131,8 @@ class DtsTransport:
         return post
 
     def download(self, result, limit):
+        from requests import RequestException
+
         url = only((x["p"][0] for x in objects(result) if x.get("a") == "openUrl" and x.get("p")
                     and isinstance(x["p"][0], str)), "平台未返回唯一的 DTS 下载地址")
         target = urljoin(self.origin + "/ierp/", url)
@@ -144,7 +149,7 @@ class DtsTransport:
                     if len(data) > limit:
                         raise ValueError("DTS 下载超过 50 MB")
             return bytes(data)
-        except requests.RequestException:
+        except RequestException:
             raise ValueError("DTS 下载请求失败") from None
 
     def open_import(self, page):
@@ -159,6 +164,8 @@ class DtsTransport:
         return wizard, number
 
     def upload(self, wizard, name, content):
+        from requests import RequestException
+
         key = "attachmentpanel"
         mime = "application/octet-stream"
         file = {"uid": secrets.token_hex(23), "name": name, "size": len(content), "type": mime}
@@ -171,7 +178,7 @@ class DtsTransport:
             if response.status_code != 200:
                 raise ValueError(f"目标环境文件服务返回 HTTP {response.status_code}")
             staged = response.json()
-        except requests.RequestException:
+        except RequestException:
             raise ValueError("目标环境文件上传响应无效") from None
         if (not isinstance(staged, dict) or staged.get("status") != "success" or
                 str(staged.get("size")) != str(len(content)) or not isinstance(staged.get("url"), str) or not staged["url"]):
@@ -190,9 +197,11 @@ class DtsTransport:
         return form_id(result, JOB)
 
     def reopen_parsed(self, task, code):
+        from requests import RequestException
+
         try:
             config = self.client.open({"formId": IMPORT, "pkId": task["id"]})
-        except requests.RequestException:
+        except RequestException:
             raise ValueError(f"目标环境未能打开已解析批号 {task['task']}") from None
         if config.get("appId") != APP:
             raise ValueError("目标环境导入任务未路由到 iscb")

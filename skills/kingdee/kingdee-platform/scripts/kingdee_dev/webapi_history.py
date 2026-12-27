@@ -18,14 +18,14 @@ MISSING = object()
 
 def add_api_history_commands(modes, handler, *, restore=True):
     if restore:
-        command = modes.add_parser("history-restore", help="还原停用且未发布的 DEV 登记")
+        command = modes.add_parser("history-restore", help="还原停用且未发布的所选环境的登记")
         command.add_argument("code")
         command.add_argument("version", type=int)
-        command.add_argument("--replace", action="store_true", help="确认覆盖同内码的 DEV 登记")
+        command.add_argument("--replace", action="store_true", help="确认覆盖同内码的所选环境的登记")
         command.add_argument("--backup", type=Path, help="用新 DTS 文件保留覆盖前的原生配置")
         command.add_argument("--timeout", type=int, default=65)
         command.set_defaults(verify_timeout=0, handler=handler)
-    history = modes.add_parser("history", help="回读指定 DEV API 登记的原生历史版本")
+    history = modes.add_parser("history", help="回读指定所选环境的API 登记的原生历史版本")
     history.add_argument("code")
     history.add_argument("--version", type=int, help="精确筛选版本号")
     history.add_argument("--operation", help="精确筛选原生操作编码，例如 save")
@@ -75,11 +75,11 @@ def selected_versions(record, versions, entity=ENTITY):
         """, (record["id"], entity, record["code"], versions))
         selected = [dict(row) for row in query]
     if [row["version"] for row in selected] != sorted(versions):
-        raise ValueError("DEV 登记没有唯一匹配的指定历史版本")
+        raise ValueError("平台登记没有唯一匹配的指定历史版本")
     for row in selected:
         row["snapshot"] = json.loads(row["snapshot"])
         if row["snapshot"].get("id") != record["id"] or row["snapshot"].get("number") != record["code"]:
-            raise ValueError("DEV 历史快照与当前登记不一致")
+            raise ValueError("平台历史快照与当前登记不一致")
     return selected
 
 
@@ -144,7 +144,7 @@ def compare_webapi_history(args, record, *, entity=ENTITY, prefix="webapi"):
     events = invoke(prefix + "-history-compare", args.timeout, context={**history_context(record, selected), "entity": entity})
     native = [event for event in events if event.get("step") == prefix + "-history-native-comparison"]
     if len(native) != 1:
-        raise ValueError("DEV 未确认完成原生版本比较")
+        raise ValueError("平台未确认完成原生版本比较")
     first, second = (definition(row["snapshot"]) for row in selected)
     changes = [row for row in snapshot_fields(first, second) if args.changes in ("all", row["change"])]
     result = {"step": prefix + "-history-comparison", "code": record["code"],
@@ -163,9 +163,9 @@ def compare_webapi_history(args, record, *, entity=ENTITY, prefix="webapi"):
 
 def restore_webapi_history(args, record, *, entity=ENTITY, prefix="webapi"):
     if not args.replace:
-        raise ValueError("还原会覆盖当前 DEV 配置，请显式传入 --replace")
+        raise ValueError("还原会覆盖当前所选环境的配置，请显式传入 --replace")
     if record["enabled"] != "0" or not record["not_publish"]:
-        raise ValueError("还原前请确认当前 DEV 登记已停用且未开放发布")
+        raise ValueError("还原前请确认当前所选环境的登记已停用且未开放发布")
     selected = selected_versions(record, [args.version], entity=entity)
     snapshot = selected[0]["snapshot"]
     if snapshot.get("enable") != "0" or snapshot.get("not_publish") is not True or snapshot.get("is_publish") is not False:
@@ -183,13 +183,13 @@ def restore_webapi_history(args, record, *, entity=ENTITY, prefix="webapi"):
                             context={**history_context(record, selected), "entity": entity})
             outcome = [event for event in events if event.get("step") == prefix + "-history-native-restore"]
             if len(outcome) != 1:
-                raise ValueError("DEV 未确认历史还原结果，请先回读登记")
+                raise ValueError("平台未确认历史还原结果，请先回读登记")
             after = Path(directory, "restored.dts")
             export_integration_resource(after, args.timeout, entity, record["id"], record["code"])
             actual = parse_webapi_dts(after.read_bytes(), record["code"], entity=entity)
             mismatched = list(snapshot_fields(export_definition(snapshot), definition(actual)))
             if mismatched:
-                raise ValueError("DEV 还原回读有差异 " + "、".join(item["field"] for item in mismatched))
+                raise ValueError("平台还原回读有差异 " + "、".join(item["field"] for item in mismatched))
         except (ValueError, OSError) as error:
             if backup is None:
                 with NamedTemporaryFile(prefix="kingdee-api-before-restore-", suffix=".dts", delete=False) as retained:

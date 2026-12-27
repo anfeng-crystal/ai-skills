@@ -68,9 +68,9 @@ view.setEnable(false, "fieldkey");
 
 ## 实践建议
 
-1. 已有单据加载后处理放 `afterLoadData`；新增默认值放 `afterCreateNewData`。一次加载/刷新按数据包来源触发其中一个，避免把新增默认值覆盖到已存单据。
+1. 已有单据加载后处理放 `afterLoadData`；字段默认值未覆盖的新增逻辑放 `afterCreateNewData`。一次加载/刷新按数据包来源触发其中一个，避免把新增默认值覆盖到已存单据。
 2. 事务级校验放操作插件，UI 插件只做交互提示与轻校验。
-3. 字段联动优先在 `propertyChanged`；用户录入先执行相关实体服务规则，再触发此事件。初始化期间（包括 `afterCreateNewData` 内）赋值不触发它，需要的初始联动在初始化路径完成。
+3. 字段联动先核原生规则，不足时再用 `propertyChanged`；用户录入先执行相关实体服务规则，再触发此事件。初始化期间（包括 `afterCreateNewData` 内）赋值不触发它，需要的初始联动在初始化路径完成。
 4. 变更值类型须与字段模型一致；模板的 `qty` 使用 `BigDecimal`。分录或多项变更使用 `e.getChangeSet()` 中各项的值与行索引，不能把包装层取首项的 helper 当成整个变更集合。
 
 ## 常见坑位

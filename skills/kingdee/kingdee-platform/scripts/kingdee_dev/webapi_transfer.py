@@ -29,7 +29,7 @@ def add_dts_import_options(modes):
     importer.add_argument("file", type=Path, help="平台原生 .dts 文件")
     importer.add_argument("--replace", action="store_true", help="覆盖编码及内码相同的目标资源")
     importer.add_argument("--parse-only", action="store_true", help="仅上传并解析，返回导入任务及资源清单")
-    importer.add_argument("--verify-timeout", type=int, default=90, help="每个 DEV 后台任务的终态等待秒数")
+    importer.add_argument("--verify-timeout", type=int, default=90, help="每个所选环境的后台任务的终态等待秒数")
     results = modes.choices["import-results"]
     results.add_argument("--task", help="原生导入任务单号")
     results.add_argument("--state", choices=RESULT_STATES, help="筛选主资源导入状态")
@@ -43,7 +43,7 @@ def parse_webapi_dts(content, code, *, entity=ENTITY):
         if not text:
             continue
         if not text.startswith("({") or not text.endswith("})"):
-            raise ValueError("文件不是 DEV 原生 DTS 格式")
+            raise ValueError("文件不是所选环境的原生 DTS 格式")
         record = json.loads(text[1:-1])
         if not isinstance(record, dict) or not record.get("$entityname"):
             raise ValueError("DTS 资源缺少类型")
@@ -68,10 +68,10 @@ def export_registered_api_zip(args, record, *, entity=ENTITY, prefix="webapi"):
             with ZipFile(archive) as bundle:
                 members = [info for info in bundle.infolist() if not info.is_dir()]
                 if len(members) != 1 or not members[0].filename.lower().endswith(".dts") or members[0].file_size > MAX_BYTES:
-                    raise ValueError("DEV ZIP 未返回指定登记的单份 DTS")
+                    raise ValueError("平台ZIP 未返回指定登记的单份 DTS")
                 parse_webapi_dts(bundle.read(members[0]), record["code"], entity=entity)
         except BadZipFile as error:
-            raise ValueError("DEV ZIP 文件无法读取") from error
+            raise ValueError("平台ZIP 文件无法读取") from error
         if output:
             os.link(archive, output)
     print(json.dumps({"step": prefix + "-zip-verified", "code": record["code"], "retained": bool(output)}, ensure_ascii=False))
@@ -138,9 +138,9 @@ def webapi_import_dts(args, read_record, *, entity=ENTITY, prefix="webapi"):
     expected = import_design(package, entity)
     before = read_record(args.code)
     if before and not (args.replace or args.parse_only):
-        raise ValueError("DEV 已有同编号资源，覆盖时请指定 --replace")
+        raise ValueError("平台已有同编号资源，覆盖时请指定 --replace")
     if before and str(package.get("id")) != before["id"]:
-        raise ValueError("DTS 主资源内码与 DEV 对象不一致")
+        raise ValueError("DTS 主资源内码与所选环境的对象不一致")
     package_id = str(package.get("id", ""))
     if not re.fullmatch(r"[1-9][0-9]{0,18}", package_id) or int(package_id) > 2**63 - 1:
         raise ValueError("DTS 未包含有效的主资源内码")
@@ -149,12 +149,12 @@ def webapi_import_dts(args, read_record, *, entity=ENTITY, prefix="webapi"):
                       (int(package_id),))
         conflict = query.fetchone()
         if conflict and conflict["fnumber"] != args.code:
-            raise ValueError("DTS 内码已被其他 DEV 对象使用")
+            raise ValueError("DTS 内码已被其他所选环境的对象使用")
     digest = hashlib.sha256(content).hexdigest()
     steps = invoke(prefix + "-import-parse", args.timeout, context={"entity": entity, "path": str(path), "sha256": digest})
     parsed = next((step for step in steps if step.get("step") == prefix + "-import-parse-started"), None)
     if not parsed:
-        raise ValueError("DEV 未确认新建 DTS 解析任务")
+        raise ValueError("平台未确认新建 DTS 解析任务")
     task = wait_import_task(parsed["task"], args.verify_timeout, parsed=True, entity=entity)
     print(json.dumps({"step": prefix + "-import-preview", **task}, ensure_ascii=False))
     resources = task["resources"]
@@ -163,26 +163,26 @@ def webapi_import_dts(args, read_record, *, entity=ENTITY, prefix="webapi"):
             not str(resources[0]["type"]).endswith(f"({entity})") or
             resources[0]["operation"] != expected_operation or resources[0]["state"] != "READY" or
             any(row["operation"] != "INSERT" or row["state"] == "FAILED" for row in task["references"])):
-        raise ValueError("DEV 解析结果中的主资源或引用资源操作与预期不符")
+        raise ValueError("平台解析结果中的主资源或引用资源操作与预期不符")
     if args.parse_only:
         return 0
     if read_record(args.code) != before:
-        raise ValueError(f"DEV 目标在解析后发生变化，本次未提交导入（任务 {task['task']}）")
+        raise ValueError(f"平台目标在解析后发生变化，本次未提交导入（任务 {task['task']}）")
     invoke(prefix + "-import-apply", args.timeout, context={"entity": entity, "task": task["task"], "id": task["id"], "code": args.code})
     completed = wait_import_task(task["task"], args.verify_timeout, parsed=False, entity=entity)
     print(json.dumps({"step": prefix + "-import-result", **completed}, ensure_ascii=False))
     if (completed["state"] != "SUCCESS" or completed["resources"] != [{**resources[0], "state": "SUCCESS"}] or
             any(row["state"] not in {"SUCCESS", "OMITTED"} for row in completed["references"])):
-        raise ValueError("DEV 导入任务未成功写入指定资源")
+        raise ValueError("平台导入任务未成功写入指定资源")
     record = read_record(args.code)
     if not record or record["code"] != args.code or str(record["id"]) != package_id:
-        raise ValueError("DEV 导入后没有回读到指定资源")
+        raise ValueError("平台导入后没有回读到指定资源")
     with TemporaryDirectory(prefix="kingdee-api-readback-") as directory:
         saved = Path(directory) / "readback.dts"
         export_integration_resource(saved, args.timeout, entity, record["id"], record["code"], discard_after_verify=True)
         actual = parse_webapi_dts(saved.read_bytes(), args.code, entity=entity)
         if import_design(actual, entity) != expected:
-            raise ValueError("DEV 导入后的原生 DTS 与提交配置不一致")
+            raise ValueError("平台导入后的原生 DTS 与提交配置不一致")
     print(json.dumps({"step": prefix + "-import-verified", "task": completed["task"], "code": record["code"],
                       "id": record["id"], "sha256": digest}, ensure_ascii=False))
     return 0

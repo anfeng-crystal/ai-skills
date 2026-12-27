@@ -4,7 +4,7 @@
 
 脚本在本 Skill 的 `scripts/`，从业务工程运行，入口参数 `--env dev` 或 `--env prod` 放在子命令前。老项目中的 `kingdee-dev.py`、`kingdee-dev-menu.py` 保留为兼容入口。站点、数据中心和库路由读取工程内的 `ok-cosmic.<环境>.json` 和 `config/kingdee-cli.<环境>.json`。首次登录需要的凭据读取工程私有 `.env` 或进程环境；已有会话可直接复用。
 
-两端均可使用 `api-app`、`api-catalog verify`，也可核对 OpenAPI 登记、单据编码、指定模板、集成对象、数据集成方案、菜单和页面元数据。生产支持菜单 `--open`、`metadata inspect/export/session/import`、`data-integration show/export`、`mservice-api export`、`service-flow show/resources/export/import-dts/import-results/run/release/wait/instances`，以及带范围的资源和日志查询。生产模板列表须按编码或表单筛选。应用创建、授权、导入、运行与发布分别需要目标授权。其他命令以实际支持范围为准。
+DEV 与生产共用命令、参数、平台权限、预检与回读。按 `--env` 使用各自的私有配置及会话，核对站点、数据中心、账号和库路由。写入、发布、刷新及清理均须有该环境和对象的授权。
 
 1. `kingdee-platform.py` 操作资源，`kingdee-menu.py` 定位菜单。原生表单命令由 CLI 复用目标数据中心的登录会话，调用方直接读取命令结果。
 2. 先按要完成的开发操作或验收点选择命令，从同环境回读唯一业务编码、表单、菜单或实例。普通应用用菜单脚本的位置参数 `表单标识`；有歧义时补充 `--app`、`--parent`、`--name`。集成、调度用下表的菜单命令。在线执行前核对任务许可、数据源指向、目标对象和原状态。
@@ -12,6 +12,19 @@
 4. 状态未明时按[写入与超时恢复](#写入与超时恢复)续办。`logs query` 按 TraceId、带时区的时间段及行数查 Monitor。需按类名筛选或直连服务器时，按[日志来源](../../kingdee-observability/SKILL.md)选择入口，证据脱敏。
 
 `junit` 和 `schedule-detect` 会执行作业，菜单 `--preview` 会填表，`--parse-only` 会上传并建立解析任务。`test-fixture` 只覆盖内置示例。复用已有授权，越出范围才停。
+
+## 步骤输入与产出
+
+开始时在本地记本轮环境、应用或对象、目标版本、授权范围和验收点。每步只取表中输入，原件与完整回执留本地。给下一步传证据路径、覆盖数量、版本或摘要、差异和待补项。需要解释某条异常时只取对应位置，交付原件时用文件。
+
+| 步骤 | 输入与本地处理 | 下一步用的证据 |
+| --- | --- | --- |
+| 取基线 | 以环境、对象、包型和版本查现有证据。`metadata export --output` 只补缺失或失效的基线，每个所需包型取一次。原包、授权模板和运行回读各存一份。 | 原包路径、对象、版本、SHA-256，缺失的必要包型 |
+| 改动和预检 | 由变更清单决定受影响的实体、布局、脚本和同类路径。用 CLI 批量解包、比较和检查，复用未变项的结果。共享逻辑变动时重编引用它的入口。 | 变更对象和依赖、首个阻塞项及位置、各检查的结果数和差量产物路径 |
+| 写入和回读 | 只提交获准的差量产物。记录原请求并独立回读设计、运行和挂载。遇超时先查原请求。业务验收需要重导时，只取本次变更和回读缺口。 | 请求或任务号、回执、实际生效版本和差异 |
+| 验收和排障 | 先复用该版本的原场景、入口和基线。失败用原动作的 Trace、实例和生效版本定位，只补能区分候选原因的最小证据。 | 失败位置和依据、已核结果、相关正反例及未验项 |
+
+每次追加查询或重试前，先指出它要关闭哪个缺口以及输入、版本、观察窗口或状态有什么变化。证据足以判定、已知条件无法满足，或同一输入无法提供新证据时，结束该项的重复调用，保留可接续的缺口并继续独立步骤。已获准的异步等待按原任务号与约定期限核状态。
 
 ## 写入与超时恢复
 
@@ -111,8 +124,12 @@
 | `api-app` | 按编码 `show`、不保存的 `preview`、缺失时才创建的 `ensure`，见[增强型 Token 测试应用](platform-cli-manual.md#增强型-token-测试应用) |
 | `api-catalog` | `verify` 可按需临时导入指定的 `queryOpenApi` 定义、添加单项授权并在验证后恢复。见[清单接口验证](platform-cli-manual.md#清单接口验证)。仅查询已授权登记用 [catalog-check](../../kingdee-openapi-client/references/query-and-probe.md#核对-queryopenapi-清单) |
 | `api-inspect` | 按完整路径核对 HTTP 动词、登记方法名、自定义分类与分组，见[参数与断言](platform-cli-manual.md#openapi-登记核对) |
-| `metadata` | `inspect`、`session`、`import`、`export`。`export`、`session` 和 `import` 默认纯 CLI，支持普通页面及独立 PC 布局 ZIP。已登录本任务空间时可直接指定 `--task-space` 复用会话，见[浏览器兜底](platform-cli-manual.md#浏览器兜底)。`session` 只核对导入窗口。`import` 核对文件汇总、设计态及运行主记录，实际入口按验收要求复核。 |
-| `bill`、`template` | 单据 `check`、`import`、`export`、`preview`。`check --expect present` 或 `--expect absent` 为每个编码断言一条或零条，返回 `counts`、`passed` 与相应退出码。模板 `list`、`show`、`configure`、`download`、`copy-print`、`export-print` |
+| `metadata` | `review-formulas` 离线批量核对表达式、编号与模板，再按授权使用 `inspect`、`session`、`import`、`export`。`export`、`session` 和 `import` 默认纯 CLI，支持普通页面及独立 PC 布局 ZIP。已登录本任务空间时可直接指定 `--task-space` 复用会话，见[浏览器兜底](platform-cli-manual.md#浏览器兜底)。`session` 只核对导入窗口。`import` 核对文件汇总、设计态及运行主记录，实际入口按验收要求复核。 |
+| `portal`、`menu`、`script` | [应用、分组、首页、菜单和脚本](native-portal.md) |
+| `numbering`、`record` | [标准编号](native-numbering.md)和[资料单据](native-records.md) ，新增样本审查用 `record review-samples` |
+| `reconcile` | [多表独立复算](native-reconcile.md)，核对报表实际值 |
+| `storage-cleanup` | [物理表列清理](native-storage.md)，核对计划与实际目录 |
+| `bill`、`template` | 单据 `check`、`session`、`import`、`export`、`preview`。默认原生 CLI。`check --expect present` 或 `--expect absent` 为每个编码断言一条或零条，返回 `counts`、`passed` 与相应退出码。模板 `list`、`show`、`configure`、`download`、`copy-print`、`export-print` |
 | `integration-menu`、`platform-menu disp` | 原生菜单路径、表单标识、设计参数及页面加载 |
 | `resource`、`test-fixture` | 只读取样，或创建与回读隔离单据和附件 |
 | `conversion-check`、`workflow-check` | 核对指定字段映射、流程设计与发布定义 |
@@ -125,7 +142,7 @@
 | `webapi` | `create-native`、`update`、`show`、`enable`、`disable`、`copy`、`classify`、`category-create`、`category-show`、`export`、`export-zip`、`import-curl`、`import-swagger`、`import-dts`、`import-results`、`history`、`history-compare`、`history-restore` |
 | `custom-api` | `create`、`show`、`enable`、`disable`、`export`、`document` |
 | `mservice-api`、`external-api`、`flow-api` | 共同有 `create`、`show`、`enable`、`disable`、`document`、`export`、`export-zip`、`import-dts`、`import-results`、`history`、`history-compare`。微服务和外部系统另有 `history-restore`，外部系统另有 `copy`、`classify` |
-| `logs` | `query`、`watch` 通过 Monitor 查询或监听指定 TraceId |
+| `logs` | `query`、`watch` 通过 Monitor 查询或监听指定 TraceId，两端均需 `--scope` 和 `--approval-ref` |
 
 ### 数据集成方案传输
 

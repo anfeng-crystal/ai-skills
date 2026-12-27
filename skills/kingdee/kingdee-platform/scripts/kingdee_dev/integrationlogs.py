@@ -25,8 +25,8 @@ def add_execution_modes(modes, handler):
         parser.add_argument("--timeout", type=int, default=65)
         parser.set_defaults(verify_timeout=0, handler=handler)
     logs = modes.choices["execution-logs"]
-    logs.add_argument("--expect-error", help="应出现在本页 DEV 执行失败详情中的字面文本")
-    logs.add_argument("--state", choices=("S", "F", "G", "N", "I", "R"), help="按 DEV 状态码过滤")
+    logs.add_argument("--expect-error", help="应出现在本页所选环境的执行失败详情中的字面文本")
+    logs.add_argument("--state", choices=("S", "F", "G", "N", "I", "R"), help="按所选环境的状态码过滤")
     logs.add_argument("--start", help="起始时间，带时区的 ISO 8601")
     logs.add_argument("--end", help="结束时间，带时区的 ISO 8601，右边界不含")
     attachments = modes.choices["execution-attachment-logs"]
@@ -54,10 +54,10 @@ def add_execution_modes(modes, handler):
 
 
 def add_timestamp_list_mode(modes):
-    parser = modes.add_parser("timestamp-logs", help="查询 DEV 源记录当前的时间戳日志")
+    parser = modes.add_parser("timestamp-logs", help="查询所选环境的源记录当前的时间戳日志")
     add_timestamp_filters(parser)
     parser.set_defaults(execution=None, timeout=65, verify_timeout=0, handler=show_current_timestamps)
-    delete = modes.add_parser("timestamp-log-delete", help="通过 DEV 原生列表删除指定的时间戳日志")
+    delete = modes.add_parser("timestamp-log-delete", help="通过所选环境的原生列表删除指定的时间戳日志")
     delete.add_argument("id", help="要删除的时间戳日志 ID")
     delete.add_argument("--source-id", help="同时核对源单主键")
     delete.add_argument("--timeout", type=int, default=65)
@@ -66,7 +66,7 @@ def add_timestamp_list_mode(modes):
 
 def add_timestamp_filters(parser):
     parser.add_argument("--id", help="匹配时间戳日志 ID")
-    parser.add_argument("--connection", help="匹配 DEV 连接配置编码")
+    parser.add_argument("--connection", help="匹配所选环境的连接配置编码")
     parser.add_argument("--repository", help="匹配原生时间戳日志的数据表标识")
     parser.add_argument("--source-id", help="匹配源单主键")
     parser.add_argument("--candidate-values", help="匹配完整候选键值")
@@ -105,10 +105,10 @@ def delete_timestamp_log(args):
         raise ValueError("时间戳日志 ID 格式无效")
     source_id = timestamp_log_identity(args.id)
     if source_id is None or args.source_id is not None and args.source_id != source_id:
-        raise ValueError("DEV 未回读到匹配的时间戳日志和源单主键")
+        raise ValueError("平台未回读到匹配的时间戳日志和源单主键")
     invoke("data-timestamp-log-delete", args.timeout, context={"id": args.id, "sourceId": source_id})
     if timestamp_log_identity(args.id) is not None:
-        raise ValueError("DEV 未确认删除该时间戳日志")
+        raise ValueError("平台未确认删除该时间戳日志")
     print(json.dumps({"step": "data-integration-timestamp-log-deleted", "id": args.id}, ensure_ascii=False))
     return 0
 
@@ -121,7 +121,7 @@ def verify_execution(query, trigger, execution):
         WHERE fid = %s AND fdata_copy_trigger = %s AND fdata_copy_schama = %s
     """, (execution, trigger["id"], trigger["plan_id"]))
     if not query.fetchone():
-        raise ValueError("执行 ID 不属于该 DEV 启动方案")
+        raise ValueError("执行 ID 不属于该所选环境的启动方案")
 
 
 def execution_time(value):
@@ -159,7 +159,7 @@ def read_execution_logs(query, args):
         details = row.pop("details") or ""
         matched = matched or bool(args.expect_error and row["state"] == "F" and args.expect_error in details)
     if args.expect_error and not matched:
-        raise ValueError("未回读到预期的 DEV 执行失败详情")
+        raise ValueError("未回读到预期的所选环境的执行失败详情")
     return {"step": "data-integration-execution-logs", "logs": rows[:args.limit], "has_more": len(rows) > args.limit}
 
 

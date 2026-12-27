@@ -17,7 +17,7 @@ async function selectRuleReference(id, field, record, entity, controls = {}) {
     const index = grid?.dataindex;
     const matches = grid?.rows.filter(row => row[index.number] === record.code
         && String(row[index[idColumn]]) === record.id);
-    if (matches?.length !== 1) throw new Error("选择器未找到唯一匹配的 DEV 记录：" + field);
+    if (matches?.length !== 1) throw new Error("选择器未找到唯一匹配的所选环境的记录：" + field);
     const [row] = matches;
     const selection = { billlistap: {
         fieldKey: "0", row: row[0], selRows: [row[0]], isClientNewRow: false, clientNewRows: "",
@@ -27,7 +27,7 @@ async function selectRuleReference(id, field, record, entity, controls = {}) {
     const reply = await action(picker, "btnok", "click", [], [selection, []]);
     const value = findObject(reply, item => item.k === field && Array.isArray(item.v));
     if (value?.v[0] !== record.code && String(value?.v[0]) !== record.id) {
-        throw new Error("DEV 表单未回显指定记录：" + field);
+        throw new Error("平台表单未回显指定记录：" + field);
     }
 }
 
@@ -43,7 +43,7 @@ async function createValueRule() {
     if (defaultType !== context.kind) {
         const response = await action(id, "", "updateValue", [], [{}, [{ k: "rule_type", v: context.kind, r: -1 }]]);
         if (findObject(response, item => item.k === "rule_type")?.v !== context.kind) {
-            throw new Error("DEV 未切换到指定规则类型");
+            throw new Error("平台未切换到指定规则类型");
         }
     }
     await selectRuleReference(id, "source_data_source", context.source, "isc_data_source");
@@ -83,7 +83,7 @@ async function editValueRuleContent(id, loaded) {
     if (context.kind === "java") return;
     if (context.kind === "composite") {
         const entry = findObject(loaded, item => item.k === "sub_rules" && Array.isArray(item.data?.rows));
-        if (!entry) throw new Error("DEV 未返回组合规则分录");
+        if (!entry) throw new Error("平台未返回组合规则分录");
         for (const [row, rule] of context.subRules.entries()) {
             if (row >= entry.data.rows.length) {
                 await action(id, "sub_rules", "handleGotoNextRow", [{ r: row - 1 }], [{}, []]);
@@ -137,7 +137,7 @@ async function operateValueRuleCache() {
     const [row] = rows;
     if (rows.length !== 1 || String(row[index.isc_value_convert_cache_id]) !== context.cacheEntry?.id
         || row[index.tar] !== context.cacheEntry.output) {
-        throw new Error("原生缓存列表与 DEV 回读不一致，或该源值超出当前页");
+        throw new Error("原生缓存列表与所选环境的回读不一致，或该源值超出当前页");
     }
     if (!context.delete) {
         step("value-rule-cache-list", { code: context.code, found: true, output: row[index.tar] });
@@ -166,7 +166,7 @@ async function readValueRuleUsages() {
     const list = form(opened, "bos_list");
     const loaded = await action(list, "", "loadData");
     const grid = findObject(loaded, item => item.dataindex?.[entity + "_id"] != null && Array.isArray(item.rows));
-    if (!grid || grid.dataindex.number == null) throw new Error("DEV 未返回值转换规则的关联列表");
+    if (!grid || grid.dataindex.number == null) throw new Error("平台未返回值转换规则的关联列表");
     const codes = grid.rows.map(row => row[grid.dataindex.number]);
     if (context.expected.some(code => !codes.includes(code))) throw new Error("关联列表本页缺少预期的编码");
     step("value-rule-usages-readback", { code: context.code, kind: context.kind, codes });
@@ -187,7 +187,7 @@ async function reloadValueRuleScript() {
     const displayText = body?.startsWith("&#base64#&") ? Buffer.from(body.slice(10), "base64").toString("utf8") : body;
     const actual = displayText?.replace(/\r\n/g, "\n").trimEnd();
     if (context.remark !== null && remark !== context.remark || ![expected, encodeRuleScript(expected)].includes(actual)) {
-        throw new Error("DEV 重开编辑器后，规则内容或备注与输入不一致");
+        throw new Error("平台重开编辑器后，规则内容或备注与输入不一致");
     }
     step("value-rule-script-reloaded", { code: context.code });
 }
@@ -242,7 +242,7 @@ async function runManualAutoMapping() {
             step("value-mapping-auto-completed", { code: context.code });
             return;
         }
-        if (["已失败", "已撤销"].includes(state?.text)) throw new Error("DEV 自动匹配任务未成功完成");
+        if (["已失败", "已撤销"].includes(state?.text)) throw new Error("平台自动匹配任务未成功完成");
         await new Promise(resolve => setTimeout(resolve, Math.min(remaining(), 850)));
     }
 }

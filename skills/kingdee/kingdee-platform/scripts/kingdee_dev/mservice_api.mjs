@@ -7,7 +7,7 @@ async function createMserviceApiRegistration() {
     const list = await openList(context.entity);
     const loaded = await action(list, "", "loadData");
     if (!findObject(loaded, item => item.dataindex?.[context.entity + "_id"] != null && Array.isArray(item.rows))) {
-        throw new Error("DEV 微服务登记列表未完成初始化");
+        throw new Error("平台微服务登记列表未完成初始化");
     }
     const opened = await action(list, "toolbarap", "itemClick", ["tblnew", "new"], [{}, []]);
     const id = form(opened, context.entity);
@@ -27,11 +27,11 @@ async function createMserviceApiRegistration() {
         const saved = await action(id, "tbmain", "itemClick", ["bar_save", "save"], [{}, []], true);
         const duplicate = findObject(saved, item => [item.msg, item.content].some(value =>
             typeof value === "string" && value.includes("组合值与其他表单重复")));
-        if (duplicate) throw new Error("DEV 已存在相同的微服务类别、云、应用、服务和方法组合");
+        if (duplicate) throw new Error("平台已存在相同的微服务类别、云、应用、服务和方法组合");
         const failure = findObject(saved, item => ["showConfirm", "showFormValidMsg", "showErrMsg"].includes(item.a) ||
             typeof item.content === "string" && item.type === 1);
         if (failure) {
-            throw new Error("DEV 未通过微服务登记保存校验");
+            throw new Error("平台未通过微服务登记保存校验");
         }
         closedBySave = saved.some(item => ["closeBrowserPage", "closeWindow"].includes(item.a));
         step("mservice-api-save-sent", { code: context.code });
@@ -49,15 +49,15 @@ async function showMserviceApiRegistration() {
         for (const [key, expected] of Object.entries(context.fields)) {
             const field = findObject(loaded, item => item.k === key);
             const actual = key === "name" ? field?.v?.zh_CN : field?.v;
-            if (actual !== expected) throw new Error("DEV 原生登记回读字段不一致：" + key);
+            if (actual !== expected) throw new Error("平台原生登记回读字段不一致：" + key);
         }
         for (const [grid, expected] of Object.entries(context.entries)) {
             const data = findObject(loaded, item => item.k === grid && Array.isArray(item.data?.rows))?.data;
-            if (!data || data.rows.length !== expected.length) throw new Error("DEV 原生登记分录数不一致：" + grid);
+            if (!data || data.rows.length !== expected.length) throw new Error("平台原生登记分录数不一致：" + grid);
             const columns = mserviceApiColumns(grid);
             for (const [index, row] of data.rows.entries()) {
                 if (Object.entries(columns).some(([key, column]) => (row[data.dataindex[column]] ?? "") !== expected[index][key])) {
-                    throw new Error("DEV 原生登记分录值不一致：" + grid + " 第 " + (index + 1) + " 行");
+                    throw new Error("平台原生登记分录值不一致：" + grid + " 第 " + (index + 1) + " 行");
                 }
             }
         }
@@ -90,11 +90,11 @@ async function operateMserviceApiRegistration() {
     if (mode === "mservice-api-document") {
         const result = await action(list, "toolbarap", "itemClick", ["generate_doc", "generate_doc"], [selected, []]);
         const file = findObject(result, item => ["openUrl", "download"].includes(item.a) && typeof item.p?.[0] === "string");
-        if (!file) throw new Error("DEV 未返回微服务登记的 PDF 地址");
+        if (!file) throw new Error("平台未返回微服务登记的 PDF 地址");
         return downloadFile([{ a: "download", p: [file.p[0]] }], "api-pdf");
     }
     const item = context.action === "enable" ? "tblenable" : "tbldisable";
     const reply = await action(list, "toolbarap", "itemClick", [item, context.action], [selected, []]);
-    if (findObject(reply, value => value.a === "showConfirm")) throw new Error("DEV 返回未核实的状态变更确认");
+    if (findObject(reply, value => value.a === "showConfirm")) throw new Error("平台返回未核实的状态变更确认");
     step("mservice-api-status-sent", { code: context.code, operation: context.action });
 }

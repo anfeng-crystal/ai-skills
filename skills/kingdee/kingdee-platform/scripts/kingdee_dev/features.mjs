@@ -52,7 +52,7 @@ async function queryTemplate() {
         route: document.querySelector("#dbroute")?.innerText,
     }));
     if (!contextIds.root || !contextIds.editor || !contextIds.route?.includes("系统库")) {
-        throw new Error("原生查询分析器没有加载 DEV 系统库");
+        throw new Error("原生查询分析器没有加载所选环境的系统库");
     }
     const { code } = context;
     const sql = "select fnumber from t_bas_importtemplate where fnumber = '" + code + "'";
@@ -64,7 +64,7 @@ async function queryTemplate() {
     const data = await action(resultId, "", "loadData");
     const grid = findObject(data, item => Array.isArray(item.rows));
     if (grid?.rows.length !== 1 || !grid.rows[0].includes(code)) {
-        throw new Error("DEV 原生查询结果与指定模板编码不一致");
+        throw new Error("平台原生查询结果与指定模板编码不一致");
     }
     step("query-verified", { rows: 1, code });
 }
@@ -83,7 +83,7 @@ async function registerJUnitCase() {
     const id = await openJUnitEditor();
     const initial = await action(id, "", "loadData");
     if (findObject(initial, item => item.k === "framechose")?.v !== "0") {
-        throw new Error("DEV 用例编辑器未进入 Java JUnit 新增状态");
+        throw new Error("平台用例编辑器未进入 Java JUnit 新增状态");
     }
     const picker = nativePicker(await action(id, "txt_object", "click", [], [{}, []]), ["bos_treelistf7"], "bos_entityobject", id);
     await action(picker, "", "loadData");
@@ -101,7 +101,7 @@ async function registerJUnitCase() {
     await action(picker, "billlistap", "entryRowClick", [row[0]], [selection, []]);
     const selected = await action(picker, "btnok", "click", [], [selection, []]);
     if (findObject(selected, item => item.k === "txt_object")?.v?.[0] !== context.object) {
-        throw new Error("DEV 用例未回显指定业务对象");
+        throw new Error("平台用例未回显指定业务对象");
     }
     await selectJUnitOwner(id);
     const plugins = { itemId: null, propertyName: null, metaType: null, alias: "", value: [
@@ -129,7 +129,7 @@ async function selectJUnitOwner(id) {
     await action(picker, "billlistap", "entryRowClick", [row[0]], [selection, []]);
     const selected = await action(picker, "btnok", "click", [], [selection, []]);
     if (findObject(selected, item => item.k === "responsers")?.v !== row[grid.dataindex.name]) {
-        throw new Error("DEV 用例未回显指定负责人");
+        throw new Error("平台用例未回显指定负责人");
     }
 }
 
@@ -139,7 +139,7 @@ async function saveJUnitCase(id) {
     if (failure) {
         const message = findObject(failure, item => typeof (item.msg || item.content) === "string");
         const reason = String(message?.msg || message?.content || "").split(/\r?\n/)[0].slice(0, 180);
-        throw new Error("DEV 用例保存失败" + (reason ? "：" + reason : ""));
+        throw new Error("平台用例保存失败" + (reason ? "：" + reason : ""));
     }
 }
 
@@ -147,7 +147,7 @@ async function publishJUnitCase() {
     const id = await openJUnitEditor(context.id);
     const loaded = await action(id, "", "loadData");
     if (findObject(loaded, item => item.k === "txt_number")?.v !== context.code) {
-        throw new Error("DEV 用例编辑器未加载指定用例");
+        throw new Error("平台用例编辑器未加载指定用例");
     }
     await action(id, "", "updateValue", [], [{}, [{ k: "checkreleasetype", v: true, r: -1 }]]);
     await saveJUnitCase(id);
@@ -183,7 +183,7 @@ async function detectSchedule() {
         code, { timeout: remaining() });
     const pageId = await page.evaluate(() =>
         document.querySelector('[data-form-id="sch_schedule"]')?.getAttribute("data-page-id"));
-    if (!pageId) throw new Error("目标 DEV 调度计划没有加载");
+    if (!pageId) throw new Error("目标所选环境的调度计划没有加载");
     const prompt = await action(rememberNativePage(pageId, "sch_schedule"), "toolbarap", "itemClick",
         ["btndetecttask", "detecttask"], [{}, []]);
     const confirm = findObject(prompt, item => item.msg === "是否检测该计划？" && typeof item.id === "string");
@@ -208,7 +208,7 @@ async function loadWorkflow() {
         && document.querySelector("#entrabill input")?.value === bill, { code, bill }, { timeout: remaining() });
     const pageId = await page.evaluate(() =>
         document.querySelector('[data-form-id="wf_model"]')?.getAttribute("data-page-id"));
-    if (!pageId) throw new Error("DEV 流程设计表单没有加载");
+    if (!pageId) throw new Error("平台流程设计表单没有加载");
     const data = await action(rememberNativePage(pageId, "wf_model"), "", "loadData");
     if (!JSON.stringify(data).includes(code)) throw new Error("平台没有回显指定的流程模型");
     step("workflow-model-loaded", { code, bill });

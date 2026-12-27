@@ -9,7 +9,7 @@ import sys
 from xml.etree import ElementTree
 
 from environment import PROJECT_ROOT
-from database import SKILL_ROOT, dev_settings, production_platform_settings, metadata_state
+from database import SKILL_ROOT, platform_settings, metadata_state
 import environment
 from operation_routes import METADATA_PORTAL_FORMS, read_operation_routes
 from platform_auth import BROWSER_SESSION_SCRIPT, browser_session_cache, isolated_browser_session, known_browser_user
@@ -51,32 +51,26 @@ def invoke(mode, timeout, **data):
             data["taskSpaceId"] = space
     if isolated and (mode != "service-flow-check" or data.get("context", {}).get("operation") != "show"):
         raise ValueError("隔离浏览器仅支持服务流程详情核对")
-    if environment.selected == "prod":
-        context = data.get("context", {})
-        allowed = mode in {"service-flow-check", "metadata-export", "metadata-session", "metadata-import"} or (
-            mode == "service-flow-operation" and context.get("operation") in {"run", "release", "instances"}
-        ) or (mode == "integration-export" and context.get("entity") in {"isc_apic_mservice", "isc_data_copy"})
-        if context.get("entity") == "third_app":
-            allowed = allowed or (mode == "api-app" and context.get("operation") in {"show", "preview", "ensure"})
-            if mode == "api-catalog" and context.get("api", {}).get("code") == "queryOpenApi":
-                allowed = context.get("operation") in {"import", "grant", "revoke", "disable", "delete"}
-        if not allowed:
-            raise ValueError("生产平台不支持此动作")
-        _, origin, account = production_platform_settings()
-    else:
-        _, origin, account = dev_settings()
+    context = data.get("context", {})
+    if mode == "api-app" and (context.get("entity") != "third_app" or
+                              context.get("operation") not in {"show", "preview", "ensure"}):
+        raise ValueError("第三方应用动作不在指定范围内")
+    if mode == "api-catalog" and (context.get("entity") != "third_app" or
+                                  context.get("api", {}).get("code") != "queryOpenApi" or
+                                  context.get("operation") not in {"import", "grant", "revoke", "disable", "delete"}):
+        raise ValueError("清单核对仅支持对 queryOpenApi 执行指定的登记及恢复动作")
+    _, origin, account = platform_settings()
     if isolated:
         executable = shutil.which("node")
         if not executable:
             raise ValueError("隔离浏览器需要 Node.js 和 Playwright Chromium")
     else:
         executable = browser_executable()
-    context = data.get("context", {})
     routes = (read_operation_routes(context, owners=METADATA_PORTAL_FORMS)
               if mode.startswith("metadata-") else read_operation_routes(context))
-    payload = {"environment": environment.selected, "expectedUser": known_browser_user(origin, account),
+    payload = {**data, "environment": environment.selected, "expectedUser": known_browser_user(origin, account),
                "origin": origin, "account": account, "mode": mode, "timeout": timeout,
-               "operationRoutes": routes, **data}
+               "operationRoutes": routes}
     native_script = "\n".join(part.read_text(encoding="utf-8") for part in NATIVE_PARTS)
     status, events = run_native_process(executable, payload, native_script)
     if status and [event.get("step") for event in events] == ["platform-session-required"]:
@@ -133,17 +127,29 @@ def run_native_process(executable, payload, native_script):
 def monitor_logs(args):
     if not re.fullmatch(r"[0-9a-fA-F]{8,32}", args.trace_id):
         raise ValueError("无效的 TraceId")
+    if args.env != environment.selected:
+        raise ValueError("日志查询参数的环境与所选环境不一致")
+    scope = (args.scope or "").strip()
+    approval = (args.approval_ref or "").strip()
+    if not scope or not approval:
+        raise ValueError("日志查询和监听须指定 --scope 和 --approval-ref")
     skill = Path(os.environ.get("KINGDEE_OBSERVABILITY_SKILL") or SKILL_ROOT.parent / "kingdee-observability")
     tool = skill.expanduser().resolve() / "scripts" / "monitor-logs.py"
     if not tool.is_file():
         raise ValueError("请将 KINGDEE_OBSERVABILITY_SKILL 指向已安装的 kingdee-observability 目录")
-    command = [sys.executable, str(tool), args.mode, "--env", args.env, "--scope", args.scope or "DEV CLI 验收",
-               "--approval-ref", args.approval_ref or "DEV CLI 只读日志查询",
+    command = [sys.executable, str(tool), args.mode, "--env", args.env, "--scope", scope, "--approval-ref", approval,
                "--trace-id", args.trace_id, "--limit", str(args.limit), "--max-total", str(args.limit)]
     if args.level:
         command.extend(["--level", args.level])
     if args.mode == "query":
         command.extend(["--start", args.start, "--end", args.end])
+        if getattr(args, "brief", False):
+            if not args.output:
+                raise ValueError("--brief 需要新的 --output 路径")
+            command.append("--brief")
+        for flag, value in (("--output", getattr(args, "output", None)), ("--op-key", getattr(args, "op_key", None))):
+            if value is not None:
+                command.extend([flag, str(value)])
     else:
         command.extend(["--duration", str(args.duration), "--interval", str(args.interval)])
     return subprocess.run(command, check=False, env={**os.environ, "KINGDEE_PROJECT_ROOT": str(PROJECT_ROOT)}).returncode

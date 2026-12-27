@@ -166,10 +166,13 @@ def build_parser():
     parser.add_argument('--interval', type=int, default=10, help='轮询间隔秒数，5–600')
     parser.add_argument('--captcha', choices=('auto', 'manual'), default='auto', help='登录验证码方式')
     parser.add_argument('--login-attempts', type=int, default=6, help='自动验证码最多尝试次数，1–8')
+    parser.add_argument('--brief', action='store_true', help='只返回指定 Trace 最早的已观测错误，保留脱敏回执')
     parser.add_argument('--output', type=Path, help='可选：新建脱敏 JSONL 文件，不覆盖')
     return parser
 
 def check_args(parser, args):
+    if args.brief and (args.mode != 'query' or args.source != 'log' or not args.output or not args.trace_id):
+        parser.error('--brief 要求 query 日志、--trace-id 和新的 --output 路径')
     if args.mode in ('query', 'watch') and not all((v or '').strip() for v in (args.scope, args.approval_ref)):
         parser.error('query/watch 必须指定 --scope 和 --approval-ref')
     if not 1 <= args.limit <= 1000 or not 0 <= args.max_total or not 1 <= args.login_attempts <= 8:
@@ -194,7 +197,22 @@ def check_args(parser, args):
     if args.mode == 'watch' and not any(filters):
         parser.error('watch 至少指定一个筛选条件：TraceId、服务、类名、关键字、事件类型等')
 
+def log_time(value):
+    try:
+        if isinstance(value, (int, float)) or str(value).isdigit():
+            return datetime.fromtimestamp(float(value) / 1000, timezone.utc)
+        value = datetime.fromisoformat(str(value).replace('Z', '+00:00'))
+        return value if value.tzinfo else value.replace(tzinfo=SHANGHAI)
+    except (ValueError, OverflowError, OSError):
+        return None
+
+
 def run_query(client, args, settings, output):
+    brief = getattr(args, 'brief', False)
+    first = None
+    count = errors = skipped = 0
+    limited = unordered = False
+    code = 0
     start, end = args.start, args.end
     descriptions, seen, remaining = {}, {}, record_limit(args)
     for cursor, stop in windows(start, end):
@@ -206,16 +224,44 @@ def run_query(client, args, settings, output):
             rows, types = fetch(client, options, cursor, stop, settings)
         descriptions.update(event_descriptions(types))
         if len(rows) >= options.limit:
+            limited = True
             print('警告：单次返回达到上限，结果可能不完整；请缩小时间或筛选范围。', file=sys.stderr)
         for row in iter_unseen_rows(rows[:options.limit], seen, 0):
-            emit(json.dumps(render(args, row, descriptions), ensure_ascii=False), output)
+            event = render(args, row, descriptions)
+            if not brief:
+                emit(json.dumps(event, ensure_ascii=False), output)
+                continue
+            if event.get('traceId') != args.trace_id:
+                skipped += 1
+                continue
+            count += 1
+            output.write(json.dumps(event, ensure_ascii=False) + '\n')
+            if event.get('level') in ('ERROR', 'FATAL'):
+                errors += 1
+                stamp = log_time(event.get('timestamp'))
+                if stamp is None:
+                    unordered = True
+                elif not first or stamp < first[0]:
+                    first = (stamp, count, event)
         remaining -= len(rows)
         if remaining < 0 or (not remaining and stop < end):
             print('本次查询已达读取上限，未能覆盖全部结果。', file=sys.stderr)
-            return 2
-    if not seen:
+            code = 2
+            break
+    if brief:
+        output.flush()
+        status = 'unordered' if unordered else 'error' if errors else 'no-error' if count else 'no-match'
+        summary = dict(status=status, env=args.env, traceId=args.trace_id, operation=args.op_key,
+                       start=iso(start), end=iso(end), matched=count, errors=errors, ignored=skipped,
+                       limited=limited, evidence=str(args.output))
+        if first and not unordered:
+            event = first[2]
+            summary.update(line=first[1], timestamp=event['timestamp'], instance=event.get('instance'),
+                           message=event.get('message', '')[:240])
+        print(json.dumps(summary, ensure_ascii=False))
+    elif not seen:
         print('在指定时间和筛选范围内未查到记录。', file=sys.stderr)
-    return 0
+    return code
 
 def run_watch(client, config, args, settings, session_path, output):
     start = datetime.now(timezone.utc)

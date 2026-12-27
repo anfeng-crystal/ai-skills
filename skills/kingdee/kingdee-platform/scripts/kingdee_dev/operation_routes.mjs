@@ -35,12 +35,12 @@ async function openList(entityCode, formId = input.operationRoutes[entityCode]?.
 }
 
 function rememberNativePage(id, owner, list = false, appHint) {
-    if (!id || !owner) throw new Error("DEV 未返回可辨识的表单上下文");
+    if (!id || !owner) throw new Error("平台未返回可辨识的表单上下文");
     const app = input.operationRoutes[owner]?.binding?.app ?? appHint ?? "bos";
     if (!/^[A-Za-z0-9_]+$/.test(app)) throw new Error("平台返回无效的应用路由");
     const previous = nativePageOwners.get(id);
     if (previous && (previous.owner !== owner || previous.list !== list || previous.app !== app)) {
-        throw new Error(`DEV 页面标识已关联 ${previous.owner}，无法重新关联 ${owner}`);
+        throw new Error(`平台页面标识已关联 ${previous.owner}，无法重新关联 ${owner}`);
     }
     nativePageOwners.set(id, { owner, list, app });
     return id;
@@ -83,15 +83,15 @@ async function rememberNativeList(selector, entity, formId) {
         entity: new URLSearchParams(location.search).get("billFormId"),
         form: new URLSearchParams(location.search).get("formId"),
     }), selector);
-    if (route.entity !== entity) throw new Error(`DEV 列表应加载 ${entity}，实际加载 ${route.entity || "未知"}`);
-    if (formId && route.form !== formId) throw new Error(`DEV 列表未加载配置的表单 ${formId}`);
-    if (route.ids.length !== 1) throw new Error(`DEV 列表 ${entity} 未返回唯一的页面标识`);
+    if (route.entity !== entity) throw new Error(`平台列表应加载 ${entity}，实际加载 ${route.entity || "未知"}`);
+    if (formId && route.form !== formId) throw new Error(`平台列表未加载配置的表单 ${formId}`);
+    if (route.ids.length !== 1) throw new Error(`平台列表 ${entity} 未返回唯一的页面标识`);
     return rememberNativePage(route.ids[0], route.entity, true);
 }
 
 function rememberNativeGrid(id, entity, loaded) {
     const grid = findObject(loaded, item => item.dataindex?.[entity + "_id"] != null && Array.isArray(item.rows));
-    if (!grid) throw new Error(`DEV 列表回显无法确认业务对象 ${entity}`);
+    if (!grid) throw new Error(`平台列表回显无法确认业务对象 ${entity}`);
     rememberNativePage(id, entity, true, nativePageOwners.get(id)?.app);
     return grid;
 }
@@ -102,7 +102,7 @@ async function invokeNativeToolbar(pageId, intent, postData = [{}, []], verifyFr
     const actualView = actual ? (actual.list ? "list" : "form") : null;
     if (actual?.owner !== owner || actualView !== view) {
         step("operation-route-rejected", { owner, view, operation, actualOwner: actual?.owner ?? null, actualView });
-        throw new Error(`DEV 操作 ${operation} 要求 ${owner}/${view}，实际页面为 ` +
+        throw new Error(`平台操作 ${operation} 要求 ${owner}/${view}，实际页面为 ` +
             `${actual?.owner ?? "未知"}/${actualView ?? "未知"}，未提交业务动作`);
     }
     const entry = input.operationRoutes[owner];
@@ -117,7 +117,7 @@ async function invokeNativeToolbar(pageId, intent, postData = [{}, []], verifyFr
     }
     if (candidates.length !== 1) {
         step("operation-route-rejected", { owner, view, operation, toolbar, button, candidates });
-        throw new Error(`DEV ${owner}/${view} 的操作 ${operation} 匹配到 ${candidates.length} 个有效按钮，未提交业务动作`);
+        throw new Error(`平台${owner}/${view} 的操作 ${operation} 匹配到 ${candidates.length} 个有效按钮，未提交业务动作`);
     }
     const [[control, item]] = candidates;
     return action(pageId, control, "itemClick", [item, operation], postData, verifyFromRunLog, maxWait);
@@ -130,7 +130,7 @@ function verifyNativeToolbarRoute(pageId, method, control, args) {
     const command = typeof args[1] === "string" ? args[1] : null;
     if (!route || command === null) {
         step("operation-route-rejected", { owner: route?.owner ?? null, control, item, operation: command });
-        throw new Error("DEV 工具栏请求缺少已识别的页面归属或操作参数，未提交业务动作");
+        throw new Error("平台工具栏请求缺少已识别的页面归属或操作参数，未提交业务动作");
     }
     const { owner, list } = route;
     if (!list && item === null && control === "bizcustomlistap" &&
@@ -173,5 +173,5 @@ function verifyNativeOperationResolution(result, pageId, method, control, args, 
     const route = nativePageOwners.get(pageId);
     const operation = typeof args[1] === "string" && args[1] ? args[1] : control;
     step("operation-resolution-failed", { owner: route?.owner ?? null, control, operation, traceIds });
-    throw new Error(`DEV 无法解析 ${route?.owner ?? "未知表单"} 的操作 ${operation}。请按 TraceId ${traceIds.join("、") || "未返回"} 核对容器日志`);
+    throw new Error(`平台无法解析 ${route?.owner ?? "未知表单"} 的操作 ${operation}。请按 TraceId ${traceIds.join("、") || "未返回"} 核对容器日志`);
 }

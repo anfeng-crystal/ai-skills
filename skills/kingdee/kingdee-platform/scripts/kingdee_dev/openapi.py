@@ -1,12 +1,11 @@
-"""Read form metadata using the configured DEV OpenAPI application."""
+"""Read form metadata using the configured OpenAPI application."""
 from urllib.parse import urlsplit
-from environment import PROJECT_ROOT
 import json
 import os
 import re
 
 import environment
-from database import route_database, cursor, dev_settings
+from database import route_database, cursor, platform_settings, site_origin
 
 
 class AccessTokenExpired(ValueError):
@@ -68,37 +67,37 @@ def get_meta_fields(form):
     import requests
     from dotenv import dotenv_values
 
-    config, origin, account = dev_settings()
+    config, origin, account = platform_settings()
     metadata = config["meta"]
     auth = metadata["auth"]
     if auth.get("type") != "access_token":
-        raise ValueError("当前 DEV OpenAPI 命令适用已验证的 access_token 配置")
-    file = PROJECT_ROOT / ".env"
-    local_values = dotenv_values(file) if file.is_file() else {}
+        raise ValueError("当前 OpenAPI 命令适用已验证的 access_token 配置")
+    file = environment.PROJECT_ROOT / ".env"
+    local_values = dotenv_values(file, interpolate=False) if file.is_file() else {}
 
     def configured_secret(key):
-        name = auth[key]
+        name = environment.secret_env_name(auth[key], key)
         value = os.environ.get(name) or local_values.get(name)
         if not value:
-            raise ValueError(f"未配置 DEV OpenAPI 环境变量 {name}")
+            raise ValueError(f"未配置 OpenAPI 环境变量 {name}")
         return value
 
     with requests.Session() as client:
         def call(url, body, label, headers=None, *, allow_expired_token=False):
             parsed = urlsplit(url)
-            if f"{parsed.scheme}://{parsed.netloc}" != origin or not parsed.path.startswith("/ierp/"):
-                raise ValueError("OpenAPI 请求地址与已核实的 DEV 配置不一致")
+            if site_origin(url) != origin or not parsed.path.startswith("/ierp/"):
+                raise ValueError("OpenAPI 请求地址与所选环境的配置不一致")
             try:
                 response = client.post(url, json=body, headers=headers, timeout=15, allow_redirects=False)
                 if allow_expired_token and response.status_code == 401:
-                    raise AccessTokenExpired("DEV OpenAPI 访问令牌已失效")
+                    raise AccessTokenExpired("OpenAPI 访问令牌已失效")
                 payload = response.json()
             except AccessTokenExpired:
                 raise
             except (requests.RequestException, ValueError):
-                raise ValueError(f"{label} 未返回可验证的 DEV JSON 响应") from None
+                raise ValueError(f"{label} 未返回可验证的 平台 JSON 响应") from None
             if not isinstance(payload, dict):
-                raise ValueError(f"{label} 返回了非预期的 DEV JSON 结构")
+                raise ValueError(f"{label} 返回了非预期的 平台 JSON 结构")
             code = payload.get("errorCode", payload.get("code"))
             if not response.ok or payload.get("status") is not True:
                 safe_code = code if str(code).isalnum() else None
@@ -112,14 +111,14 @@ def get_meta_fields(form):
             standard = {"accountId": account, "tenantid": auth["tenantid"], "language": "zh_CN"}
             app_token = call(auth["appTokenUrl"], {
                 **standard, "appId": auth["appId"], "appSecuret": configured_secret("appSecretEnv"),
-            }, "获取 DEV 应用令牌").get("app_token")
+            }, "获取 应用令牌").get("app_token")
             if not app_token:
-                raise ValueError("DEV 未返回应用令牌")
+                raise ValueError("平台未返回应用令牌")
             access = call(auth["loginUrl"], {
                 **standard, "apptoken": app_token, "user": configured_secret("usernameEnv"), "usertype": auth["usertype"],
-            }, "获取 DEV 访问令牌").get("access_token")
+            }, "获取 访问令牌").get("access_token")
             if not access:
-                raise ValueError("DEV 未返回访问令牌")
+                raise ValueError("平台未返回访问令牌")
             return access
 
         def read_fields(access, *, allow_expired_token=False):
@@ -127,7 +126,7 @@ def get_meta_fields(form):
                 "data": {"formId": form, "entityNumber": form},
             }, "获取业务对象字段", {"access_token": access}, allow_expired_token=allow_expired_token)
 
-        existing = os.environ.get(auth.get("accessTokenEnv") or "KINGDEE_DEV_OPENAPI_ACCESS_TOKEN")
+        existing = os.environ.get(environment.secret_env_name(auth.get("accessTokenEnv") or None, "OPENAPI_ACCESS_TOKEN"))
         if existing:
             try:
                 fields = read_fields(existing, allow_expired_token=True)

@@ -10,12 +10,12 @@ async function createWebApiCategory() {
         const applied = await action(id, "parent", "setItemByIdFromClient", [[context.parent.id, 0]], [{}, []]);
         const parent = findObject(applied, item => item.k === "parent" && Array.isArray(item.v))?.v;
         if (!parent || (!parent.includes(context.parent.code) && !parent.includes(context.parent.id))) {
-            throw new Error("DEV 分类编辑器未回显指定上级");
+            throw new Error("平台分类编辑器未回显指定上级");
         }
     }
     const saved = await action(id, "buttonap1", "click", [], [{}, []]);
     if (findObject(saved, item => item.a === "showFormValidMsg" || item.a === "showConfirm")) {
-        throw new Error("DEV 分类尚未通过原生保存校验");
+        throw new Error("平台分类尚未通过原生保存校验");
     }
 }
 
@@ -24,7 +24,7 @@ async function assignWebApiCategory() {
     const list = await openList(entity);
     const opened = await action(list, "", "loadData");
     if (!findObject(opened, item => item.dataindex?.[entity + "_id"] != null)) {
-        throw new Error("DEV 未回显 API 登记列表");
+        throw new Error("平台未回显 API 登记列表");
     }
     const indexes = context.records.map((_, index) => index);
     const selected = { billlistap: { row: indexes.at(-1), fieldKey: "0", selRows: indexes,
@@ -39,7 +39,7 @@ async function assignWebApiCategory() {
     await action(picker, "billlistap", "entryRowClick", [row[0]], [choice, []]);
     const result = await action(picker, "btnok", "click", [], [choice, []]);
     if (findObject(result, item => item.a === "showFormValidMsg" || item.a === "showConfirm")) {
-        throw new Error("DEV 批量分类尚未通过原生提交校验");
+        throw new Error("平台批量分类尚未通过原生提交校验");
     }
 }
 
@@ -55,5 +55,5 @@ async function findWebApiCategory(picker, category) {
         if (matches.length > 1) break;
         if (index < pages) reply = await action(picker, "billlistap", "setPageIndex", [index + 1], [{}, []]);
     }
-    throw new Error("DEV 批量分类选择器中没有唯一匹配的目标分类");
+    throw new Error("平台批量分类选择器中没有唯一匹配的目标分类");
 }

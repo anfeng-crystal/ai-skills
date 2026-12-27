@@ -16,6 +16,8 @@
 
 ## 项目类型检查
 
+需要排查 `long` 与标识误用时，加 `--check-host-long`，按真实来源和位置复核。详见[宿主长整型检查](../host-long.md)。
+
 同名事件先看接收者。例如所核 7.0 配套声明中，单据插件沿 `IFormPlugin` 的 `afterBindData` 接收 `EventObject`，`AfterBindDataListener` 的同名回调接收 `AfterBindDataEvent`。两者结构兼容时互换也能通过严格检查，仍要核对目标声明、实际挂载和触发。
 
 从目标模块的脚本和 TypeScript 配置确认检查命令、包含范围及声明来源。已有检查能证明本次脚本和目标声明都参与了类型检查时直接复用。项目有历史报错时，用同一配置、编译器与依赖对照改动前后的诊断，保留原有改动。不要用 `@ts-ignore` 或 `as any` 消掉报错。

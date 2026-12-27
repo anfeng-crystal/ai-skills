@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""查询苍穹应用菜单，或在 DEV 按方案挂载测试菜单。"""
+"""查询苍穹应用菜单，或在所选环境按方案挂载菜单。"""
 
 from __future__ import annotations
 
@@ -17,7 +17,7 @@ from xml.etree import ElementTree
 
 sys.path.insert(0, str(Path(__file__).resolve().with_name("kingdee_dev")))
 import environment
-from database import connect_database, database_errors, dev_settings, production_platform_settings
+from database import connect_database, database_errors, platform_settings
 from runner import browser_executable
 from platform_auth import BROWSER_SESSION_SCRIPT, browser_session_cache, known_browser_user
 from operation_routes import read_entity_bindings
@@ -30,6 +30,7 @@ PAGE_MODES = {
     "BaseFormModel": ("列表", "ListShowParameter"),
     "ReportFormModel": ("报表", "ReportShowParameter"),
     "DynamicFormModel": ("动态表单", "FormShowParameter"),
+    "MobileFormModel": ("移动表单", "MobileFormShowParameter"),
 }
 
 FORM_SQL = """
@@ -247,12 +248,7 @@ def read_plan(conn, args):
 
 
 def run_browser(plan, mode, menu=None, *, task_space=None):
-    if environment.selected == "prod":
-        if mode != "open":
-            raise ValueError("生产菜单只允许定位和打开")
-        _, origin, account = production_platform_settings()
-    else:
-        _, origin, account = dev_settings()
+    _, origin, account = platform_settings()
     task_space = environment.task_space(task_space)
     executable = browser_executable()
     inputs = {"environment": environment.selected, "expectedUser": known_browser_user(origin, account),
@@ -338,6 +334,8 @@ def sql_mount(conn, args):
             locked = lock_app(cursor, args.app)
             plan = inspect(cursor, args)
             form, target = plan["form"], plan["target"]
+            if form["parameter_type"] == "MobileFormShowParameter":
+                raise ValueError("移动工作台须使用原生菜单编辑器挂载")
             if target["exact"] or not form["enabled"] or not form["published"] or not form["parameter_type"]:
                 raise ValueError("目标菜单须为空位，且表单已启用、有 PC 运行态和可用的打开页面类型")
             if plan["app"]["runtime_visible"] != "1":
@@ -483,6 +481,8 @@ def execute(conn, args, plan):
     if args.preview or args.mount:
         if target is None:
             raise ValueError("--preview 和 --mount 需要 --parent，应用根目录请传 --parent ''")
+        if plan["form"]["parameter_type"] == "MobileFormShowParameter" and plan["form"]["app"] != plan["app"]["code"]:
+            raise ValueError("移动工作台须属于目标应用")
         if not plan["form"]["enabled"] or not plan["form"]["published"]:
             raise ValueError("目标表单须已启用且有 PC 运行态")
         if not plan["app"]["runtime_id"] or plan["app"]["runtime_visible"] != "1":
@@ -524,9 +524,9 @@ def main():
     mode.add_argument("--preview", action="store_true", help="打开并填写开发平台新增菜单，保留待确认窗口")
     mode.add_argument("--mount", action="store_true", help="用开发平台保存，并回读设计态和运行态")
     mode.add_argument("--mount-sql", nargs=2, metavar=("MENU_ID", "LOCALE_ID"),
-                      help="写入 DEV 元数据库后刷新平台缓存，传入预分配的菜单和中文行 ID")
-    mode.add_argument("--remove-sql", metavar="MENU_ID", help="移除精确匹配的 DEV 叶菜单并刷新平台缓存")
-    mode.add_argument("--refresh", action="store_true", help="只向 DEV 开发平台请求应用元数据和菜单缓存刷新")
+                      help="按授权写入所选环境元数据库后刷新平台缓存，传入预分配的菜单和中文行 ID")
+    mode.add_argument("--remove-sql", metavar="MENU_ID", help="移除精确匹配的叶菜单并刷新平台缓存")
+    mode.add_argument("--refresh", action="store_true", help="只向所选环境的开发平台请求应用元数据和菜单缓存刷新")
     parser.add_argument("--caption", help="SQL 挂载时使用的页面标题")
     parser.add_argument("--description", help="SQL 挂载时使用的菜单描述")
     parser.add_argument("--permission", help="SQL 挂载时使用的已核实权限项 ID")
@@ -540,8 +540,6 @@ def main():
             args.preview, args.mount, args.open, args.refresh, args.mount_sql, args.remove_sql))):
         parser.error("--task-space 须为正整数，只能与需要浏览器的操作一起使用")
     environment.select(args.env)
-    if args.env == "prod" and any((args.preview, args.mount, args.mount_sql, args.remove_sql, args.refresh)):
-        parser.error("生产菜单只允许定位和打开，禁止预填、挂载、移除或刷新")
     if args.lookup and (args.name is not None or not args.form.strip()):
         parser.error("--lookup 需要非空菜单名，不与 --name 组合")
     if args.preview and args.open:
@@ -572,6 +570,7 @@ def main():
     elif args.caption or args.description or args.permission or args.hidden or args.entry_params != "{}":
         parser.error("页面标题、描述、权限项、入口参数与隐藏选项用于 --mount-sql")
     try:
+        environment.require_project_config()
         with database_errors(), closing(connect_database()) as conn:
             if args.lookup:
                 return lookup_menu(conn, args)

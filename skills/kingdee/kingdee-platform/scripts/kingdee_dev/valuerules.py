@@ -13,7 +13,7 @@ CREATE_TYPES = {"create-script": "script", "create-sql": "sql", "create-constant
 
 
 def add_value_rule_command(commands):
-    menu = commands.add_parser("value-rule", help="新增、回读或测试 DEV 值转换规则")
+    menu = commands.add_parser("value-rule", help="新增、回读或测试所选环境的值转换规则")
     modes = menu.add_subparsers(dest="mode", required=True)
     for mode in (*CREATE_TYPES, "show", "test", "export", "usages", "cache-show", "cache-delete", "mapping-sync",
                  "mapping-add", "mapping-auto"):
@@ -102,7 +102,7 @@ def source_ids(source, target):
                       (list({source, target}),))
         rows = query.fetchall()
     if len(rows) != len({source, target}) or {row["fnumber"] for row in rows} != {source, target}:
-        raise ValueError("源或目标的 DEV 系统配置编码没有唯一匹配")
+        raise ValueError("源或目标的所选环境的系统配置编码没有唯一匹配")
     return {row["fnumber"]: row["id"] for row in rows}
 
 
@@ -115,7 +115,7 @@ def run_rule(args):
             raise ValueError("该规则已存在，请先查看实际配置")
         return create_rule(args)
     if not row:
-        raise ValueError("没有找到该 DEV 值转换规则")
+        raise ValueError("没有找到该所选环境的值转换规则")
     if args.mode == "export":
         return export_integration_resource(args.output, args.timeout, "isc_value_conver_rule", row["id"], args.code)
     if args.mode == "usages":
@@ -188,7 +188,7 @@ def operate_manual_mapping(args, rule):
     invoke("value-mapping-add", args.timeout, context={**context, "sourceData": source, "targetData": target})
     after = read_mapping_pair(rule["id"], args.source_oid, args.target_oid)
     if len(after) != 1 or after[0]["target_reference"] != target["id"]:
-        raise ValueError("DEV 未回读到唯一的人工映射及目标引用")
+        raise ValueError("平台未回读到唯一的人工映射及目标引用")
     print(json.dumps({"step": "value-mapping-pair-readback", "code": args.code, "passed": True}, ensure_ascii=False))
     return 0
 
@@ -234,7 +234,7 @@ def verify_mapping_fields(schema, requested):
         """, (schema,))
         models = [dict(row) for row in query]
     if len(models) != 1 or any(models[0][key] != value for key, value in requested.items() if value is not None):
-        raise ValueError("DEV 映射模型字段配置回读不一致")
+        raise ValueError("平台映射模型字段配置回读不一致")
 
 
 def read_mapping_pair(rule, source, target):

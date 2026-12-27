@@ -148,7 +148,7 @@ SEVERITY_ICONS = {
 def print_report(report: LintReport, show_fix_hint: bool = False):
     """终端友好格式输出"""
     if not report.issues:
-        print(f"\n{GREEN}{BOLD}✅ 检查通过！共扫描 {report.total_files} 个文件，未发现问题。{RESET}\n")
+        print(f"\n{GREEN}{BOLD}✅ 静态检查未命中规则，共扫描 {report.total_files} 个文件。可维护性需结合改动复核。{RESET}\n")
         return
 
     by_file: dict[str, List[LintIssue]] = {}
@@ -185,7 +185,7 @@ def print_report(report: LintReport, show_fix_hint: bool = False):
     elif report.warnings > 0:
         print(f"\n  {YELLOW}{BOLD}⚠️  发现 {report.warnings} 个警告，建议修复。{RESET}\n")
     else:
-        print(f"\n  {GREEN}{BOLD}✅ 仅有建议项，整体良好。{RESET}\n")
+        print(f"\n  {GREEN}{BOLD}✅ 静态检查仅有提示，可维护性需结合改动复核。{RESET}\n")
 
 
 def print_json_report(report: LintReport):

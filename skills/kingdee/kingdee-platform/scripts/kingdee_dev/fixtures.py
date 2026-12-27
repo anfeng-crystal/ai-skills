@@ -7,6 +7,7 @@ import re
 from bills import bill_context, bill_rows
 from packages import file_sha256
 from database import cursor, route_database
+import environment
 from environment import profile
 from runner import invoke
 
@@ -16,7 +17,7 @@ BILL = "isc_unittest_demo_bill"
 
 
 def add_fixture_command(commands):
-    parser = commands.add_parser("test-fixture", help="在 DEV 单元测试对象中新建和核对一组关联记录")
+    parser = commands.add_parser("test-fixture", help="在所选环境的单元测试对象中新建和核对一组关联记录")
     parser.add_argument("mode", choices=("create", "show", "create-panel", "verify-panel"))
     parser.add_argument("code", help="DEVCLI- 开头的测试批次编码")
     parser.add_argument("--base-name", help="新建基础资料的名称，缺省使用该记录的编码")
@@ -29,7 +30,7 @@ def fixture_state(code):
     base_key, bill_key = f"{code}-BASE", f"{code}-BILL"
     base = bill_rows(bill_context(BASE), [base_key])
     if len(base) > 1:
-        raise ValueError("DEV 测试基础资料编码存在多条记录")
+        raise ValueError("平台测试基础资料编码存在多条记录")
     with cursor(route_database("eip")) as query:
         query.execute("""
             SELECT fid, fbillno AS number, ftestbase AS base_id
@@ -37,7 +38,7 @@ def fixture_state(code):
         """, (bill_key,))
         bills = [dict(row) for row in query.fetchall()]
     if len(bills) > 1:
-        raise ValueError("DEV 测试单据编码存在多条记录")
+        raise ValueError("平台测试单据编码存在多条记录")
     return base, bills
 
 
@@ -60,7 +61,7 @@ def run_fixture(args):
     base, bills = fixture_state(code)
     if args.mode == "create":
         if base or bills:
-            raise ValueError("该 DEV 批次已有记录，请用 test-fixture show 核对")
+            raise ValueError("该所选环境的批次已有记录，请用 test-fixture show 核对")
         invoke("test-fixture-create-base", args.timeout, context={"code": f"{code}-BASE", "form": BASE,
                "name": args.base_name if args.base_name is not None else f"{code}-BASE"})
         base, bills = fixture_state(code)
@@ -89,7 +90,7 @@ def verify_fixture_attachment(bill_id, name, size):
         """, (bill_id, name))
         rows = [dict(row) for row in query]
     if len(rows) != 1 or rows[0]["bytes"] != size:
-        raise ValueError("DEV 测试单据未回读到名称和长度相符的唯一分录附件")
+        raise ValueError("平台测试单据未回读到名称和长度相符的唯一分录附件")
     print(json.dumps({"step": "test-fixture-attachment-readback", **rows[0]}, ensure_ascii=False))
 
 
@@ -98,7 +99,7 @@ def panel_fixture(code, attachment, timeout, *, create):
         raise ValueError("附件面板命令需要 --attachment")
     form = profile().get("attachmentPanelForm")
     if not isinstance(form, str) or not form.strip():
-        raise ValueError("请在项目 config/kingdee-cli.dev.json 指定测试用 attachmentPanelForm")
+        raise ValueError(f"请在项目 config/kingdee-cli.{environment.selected}.json 指定测试用 attachmentPanelForm")
     entity = bill_context(form)
     bills = bill_rows(entity, [code])
     if create:
@@ -108,7 +109,7 @@ def panel_fixture(code, attachment, timeout, *, create):
                "app": entity["app"], "attachment": attachment})
         bills = bill_rows(entity, [code])
     if len(bills) != 1:
-        raise ValueError("DEV 附件测试单据编码未匹配到唯一记录")
+        raise ValueError("平台附件测试单据编码未匹配到唯一记录")
     with cursor(route_database("sys")) as query:
         query.execute("""
             SELECT fid::text AS id, fattachmentname AS name, trim(fattachmentsize) AS bytes
@@ -117,7 +118,7 @@ def panel_fixture(code, attachment, timeout, *, create):
         """, (str(bills[0]["fid"]), form, attachment["name"]))
         rows = [dict(row) for row in query]
     if len(rows) != 1 or rows[0]["bytes"] != str(attachment["bytes"]):
-        raise ValueError("DEV 附件测试单据未回读到名称和长度相符的唯一面板附件")
+        raise ValueError("平台附件测试单据未回读到名称和长度相符的唯一面板附件")
     print(json.dumps({"step": "test-fixture-panel-readback", "code": code, **rows[0]}, ensure_ascii=False))
     if not create:
         invoke("test-fixture-verify-panel", timeout, context={"code": code, "form": form,

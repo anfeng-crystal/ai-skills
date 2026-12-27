@@ -6,7 +6,7 @@ from runner import invoke
 
 
 def add_integration_tools_command(commands):
-    command = commands.add_parser("integration-tool", help="使用 DEV 集成工具")
+    command = commands.add_parser("integration-tool", help="使用所选环境的集成工具")
     tools = command.add_subparsers(dest="mode", required=True)
     converter = tools.add_parser("convert-code", help="使用原生代码转换工具转换 Curl 和集成云脚本")
     converter.add_argument("--from", dest="source_type", choices=("curl", "isc"), default="curl")

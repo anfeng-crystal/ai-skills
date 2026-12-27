@@ -43,7 +43,7 @@ def entry_schema():
 
 
 def add_webapi_command(commands):
-    menu = commands.add_parser("webapi", help="配置、加载和运行 DEV WebAPI 登记")
+    menu = commands.add_parser("webapi", help="配置、加载和运行所选环境的WebAPI 登记")
     modes = menu.add_subparsers(dest="mode", required=True)
     add_webapi_ai_command(modes, run_webapi)
     add_webapi_category_commands(modes)
@@ -53,7 +53,7 @@ def add_webapi_command(commands):
                  "export", "export-zip", "import-dts", "import-results", "import-curl", "import-swagger"):
         parser = modes.add_parser(mode)
         parser.add_argument("code")
-        parser.add_argument("--timeout", type=int, default=65, help="等待 DEV 界面接口的秒数")
+        parser.add_argument("--timeout", type=int, default=65, help="等待所选环境的界面接口的秒数")
         parser.set_defaults(verify_timeout=0, handler=run_webapi)
     for creator in ("create", "create-native"):
         modes.choices[creator].add_argument("config", type=Path, help="登记配置 JSON")
@@ -65,7 +65,7 @@ def add_webapi_command(commands):
     for mode in ("import-curl", "import-swagger"):
         importer = modes.choices[mode]
         importer.add_argument("file", type=Path, help="cURL 文本或 OpenAPI 定义文件")
-        importer.add_argument("--source", required=True, help="DEV WebAPI 数据源编码")
+        importer.add_argument("--source", required=True, help="平台WebAPI 数据源编码")
         importer.add_argument("--name", required=True, help="新登记的名称")
         importer.add_argument("--input-mode", choices=("text", "file"), default="text",
                               help="粘贴文件文本或通过原生附件上传")
@@ -112,7 +112,7 @@ def setup_webapi(code, config, config_timeout, *, native=False):
     result = webapi_record(code)
     actual_url = (result["url_prefix"] or "") + (result["url_path"] or "") if result else None
     if not result or actual_url != url or result["name"] != name or result["method"] != method or result["source"] != source["code"]:
-        raise ValueError("DEV 回读的名称、URL 或请求方式与登记输入不一致")
+        raise ValueError("平台回读的名称、URL 或请求方式与登记输入不一致")
     verify_webapi_options(result, fields)
     actual_entries = read_webapi_entries(result["id"], schema)
     for key in schema.keys() & config.keys():
@@ -121,7 +121,7 @@ def setup_webapi(code, config, config_timeout, *, native=False):
             any(actual[field] != value for field, value in expected.items())
             for expected, actual in zip(config[key], rows, strict=True)
         ):
-            raise ValueError(f"DEV WebAPI 分录回读与请求不一致 {key}")
+            raise ValueError(f"平台WebAPI 分录回读与请求不一致 {key}")
     return result
 
 
@@ -155,19 +155,19 @@ def import_webapi_definition(args):
     invoke("webapi-" + args.mode, args.timeout, context=context)
     result = webapi_record(args.code)
     if not result or result["name"] != args.name or result["source"] != source["code"]:
-        raise ValueError("DEV 未回读到原生导入登记的名称和数据源")
+        raise ValueError("平台未回读到原生导入登记的名称和数据源")
     verify_webapi_options(result, context["fields"])
     if context.get("contentType"):
         headers = read_webapi_entries(result["id"], entry_schema())["headers"]
         actual = [row["default"] for row in headers if row["name"].casefold() == "content-type"]
         if actual != [context["contentType"]]:
-            raise ValueError("DEV 未回读到指定的 Content-Type 请求头")
+            raise ValueError("平台未回读到指定的 Content-Type 请求头")
     return result
 
 
 def validate_name_and_method(name, method):
     if not isinstance(name, str) or not name.strip() or not isinstance(method, str) or method not in METHODS:
-        raise ValueError("请填写名称和 DEV 界面支持的请求方式")
+        raise ValueError("请填写名称和所选环境的界面支持的请求方式")
 
 
 def parse_webapi_url(url):
@@ -183,12 +183,12 @@ def parse_webapi_url(url):
 
 def resolve_webapi_source(source):
     if not isinstance(source, str) or not source.strip():
-        raise ValueError("请填写 DEV WebAPI 数据源编码")
+        raise ValueError("请填写所选环境的WebAPI 数据源编码")
     with cursor(route_database("eip")) as query:
         query.execute("SELECT fid::text AS id FROM public.t_isc_datasource WHERE fnumber = %s LIMIT 2", (source,))
         sources = query.fetchall()
     if len(sources) != 1:
-        raise ValueError("DEV 数据源没有唯一匹配")
+        raise ValueError("平台数据源没有唯一匹配")
     return {"id": sources[0]["id"], "code": source}
 
 
@@ -203,7 +203,7 @@ def verify_source_prefix(source, endpoint):
     default_port = 443 if endpoint.scheme == "https" else 80
     if (not connection or endpoint.scheme != connection["scheme"] or endpoint.hostname != (connection["host"] or "").lower() or
             str(endpoint.port or default_port) != (connection["port"] or str(default_port))):
-        raise ValueError("DEV URL 前缀由数据源确定，所填地址前缀与所选数据源不一致")
+        raise ValueError("平台URL 前缀由数据源确定，所填地址前缀与所选数据源不一致")
 
 
 def webapi_options(config):
@@ -218,12 +218,12 @@ def webapi_options(config):
 
 def verify_webapi_options(result, fields):
     if any(result[key] != value for key, value in fields.items()):
-        raise ValueError("DEV 回读的 WebAPI 选项与登记输入不一致")
+        raise ValueError("平台回读的 WebAPI 选项与登记输入不一致")
 
 
 def update_webapi(record, config, timeout):
     if record["enabled"] != "0":
-        raise ValueError("请先停用该 DEV WebAPI 再修改")
+        raise ValueError("请先停用该所选环境的WebAPI 再修改")
     schema = entry_schema()
     supported = TEXT | SWITCHES | schema.keys() | {"name", "method", "url", "url_prefix", "url_path", "timeout", "source"}
     if not config or set(config) - supported:
@@ -249,7 +249,7 @@ def update_webapi(record, config, timeout):
         if changed_source:
             verify_source_prefix(changed_source["code"], parse_webapi_url(fields["url_prefix"]))
         elif fields["url_prefix"] != record["url_prefix"]:
-            raise ValueError("DEV URL 前缀由数据源确定，请填写原数据源的前缀或指定匹配的数据源")
+            raise ValueError("平台URL 前缀由数据源确定，请填写原数据源的前缀或指定匹配的数据源")
     before = read_webapi_entries(record["id"], schema)
     edits, expected_entries = prepare_webapi_entry_updates(schema, config, before)
     validate_webapi_content_type(config.get("method", record["method"]), expected_entries["headers"])
@@ -259,9 +259,9 @@ def update_webapi(record, config, timeout):
                                                "fields": fields, "source": changed_source, "entryUpdates": edits})
     result = webapi_record(record["code"])
     if not result or result["id"] != record["id"] or result["enabled"] != "0":
-        raise ValueError("DEV 修改后未回读到原 WebAPI 登记及停用状态")
+        raise ValueError("平台修改后未回读到原 WebAPI 登记及停用状态")
     if source and result["source"] != source["code"]:
-        raise ValueError("DEV WebAPI 数据源修改回读不一致")
+        raise ValueError("平台WebAPI 数据源修改回读不一致")
     verify_webapi_options(result, fields)
     after = read_webapi_entries(result["id"], schema)
     for section, rows in expected_entries.items():
@@ -269,7 +269,7 @@ def update_webapi(record, config, timeout):
             any(actual[key] != value for key, value in wanted.items())
             for wanted, actual in zip(rows, after[section], strict=True)
         ):
-            raise ValueError(f"DEV WebAPI 修改后分录回读不一致 {section}")
+            raise ValueError(f"平台WebAPI 修改后分录回读不一致 {section}")
     return result
 
 
@@ -291,7 +291,7 @@ def prepare_webapi_entry_updates(schema, config, current):
             seen.add(key)
             matches = [index for index, row in enumerate(rows) if compare(row["name"]) == key]
             if len(matches) > 1:
-                raise ValueError(f"DEV WebAPI 分录名称不唯一 {section}")
+                raise ValueError(f"平台WebAPI 分录名称不唯一 {section}")
             if matches:
                 index = matches[0]
                 previous = rows[index]["name"]
@@ -385,7 +385,7 @@ def run_webapi(args):
         record = (setup_webapi(args.code, load_json(args.config), args.timeout, native=args.mode == "create-native")
                   if args.mode in {"create", "create-native"} else import_webapi_definition(args))
     if not record:
-        raise ValueError("DEV 没有该 WebAPI 登记")
+        raise ValueError("平台没有该 WebAPI 登记")
     if args.mode.startswith("history"):
         return {"history": webapi_history, "history-compare": compare_webapi_history,
                 "history-restore": restore_webapi_history}[args.mode](args, record)
@@ -403,10 +403,10 @@ def run_webapi(args):
             invoke("webapi-status", args.timeout, context={"code": args.code, "id": record["id"], "action": args.mode})
             record = webapi_record(args.code)
             if not record or record["enabled"] != desired:
-                raise ValueError("DEV WebAPI 使用状态未确认")
+                raise ValueError("平台WebAPI 使用状态未确认")
     if args.mode == "test":
         if record["enabled"] != "1":
-            raise ValueError("请先启用该 DEV WebAPI")
+            raise ValueError("请先启用该所选环境的WebAPI")
         supplied = load_json(args.input) if args.input else {}
         if set(supplied) - {"query", "headers", "body"} or any(not isinstance(v, dict) for v in supplied.values()):
             raise ValueError("WebAPI 请求文件支持 query、headers 和 body 三个对象")
@@ -462,16 +462,16 @@ def prepare_source(args):
             query.execute("SELECT fid::text AS id FROM public.t_iscb_connection_type WHERE fnumber = 'WebAPI' LIMIT 2")
             types = query.fetchall()
         if len(types) != 1:
-            raise ValueError("DEV 通用 WebAPI 连接类型没有唯一匹配")
+            raise ValueError("平台通用 WebAPI 连接类型没有唯一匹配")
         invoke("webapi-create-link", args.timeout, context={"code": args.code, "name": args.name,
                "host": endpoint.hostname, "port": port, "scheme": endpoint.scheme, "typeId": types[0]["id"]})
         connection, source = connection_records(args.code)
     if not connection or any(connection[key] != value for key, value in expected.items()):
-        raise ValueError("DEV WebAPI 连接的类型或地址回读不一致")
+        raise ValueError("平台WebAPI 连接的类型或地址回读不一致")
     if not source:
         invoke("webapi-create-source", args.timeout, context=connection)
         _, source = connection_records(args.code)
     if not source or source["link"] != connection["id"]:
-        raise ValueError("DEV WebAPI 数据源与连接关联回读不一致")
+        raise ValueError("平台WebAPI 数据源与连接关联回读不一致")
     print(json.dumps({"step": "webapi-source-readback", "code": args.code, "passed": True}, ensure_ascii=False))
     return 0

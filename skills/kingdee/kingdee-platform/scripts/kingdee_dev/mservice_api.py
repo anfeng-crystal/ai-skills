@@ -1,6 +1,8 @@
 """Manage native DEV microservice API registrations."""
 import json
 import os
+
+import environment
 from pathlib import Path
 import re
 
@@ -21,7 +23,7 @@ OPTIONAL = {"remark": 200, "in_digest": 100, "out_digest": 100, "namespace": 255
 
 
 def add_mservice_api_command(commands):
-    menu = commands.add_parser("mservice-api", help="配置、测试和验收 DEV 苍穹微服务登记")
+    menu = commands.add_parser("mservice-api", help="配置、测试和验收所选环境的苍穹微服务登记")
     modes = menu.add_subparsers(dest="mode", required=True)
     for mode in ("create", "show", "enable", "disable", "test", "document", "export", "export-zip", "import-dts",
                  "import-results", "logs"):
@@ -39,7 +41,7 @@ def add_mservice_api_command(commands):
     add_api_history_commands(modes, run_mservice_api)
     tester = modes.choices["test"]
     tester.add_argument("--input", type=Path, required=True, help="原生测试请求 JSON")
-    tester.add_argument("--password-env", default="KINGDEE_DEV_ISCB_TEST_PASSWORD", help="DEV 集成测试密码的环境变量名")
+    tester.add_argument("--password-env", help="集成测试密码变量，默认取所选环境的 ISCB_TEST_PASSWORD")
     expectation = tester.add_mutually_exclusive_group(required=True)
     expectation.add_argument("--expect-json", type=Path, help="响应应包含的 JSON 字段和值")
     expectation.add_argument("--expect-error", help="原生错误应包含的文本")
@@ -95,7 +97,7 @@ def definition(path):
         fields[key] = config[key]
     category = config.get("category")
     if "category" in config and (not isinstance(category, str) or not category.strip()):
-        raise ValueError("category 需要提供已启用的 DEV 分类编码")
+        raise ValueError("category 需要提供已启用的所选环境的分类编码")
     entries = {grid: entry_rows(config, grid) for grid in ("inputs", "outputs")}
     return fields, entries, enabled_category(category) if category else None
 
@@ -149,19 +151,19 @@ def run_mservice_api(args):
     record = read_mservice_api(args.code)
     if args.mode == "create":
         if record:
-            raise ValueError("DEV 已有同编码的微服务登记")
+            raise ValueError("平台已有同编码的微服务登记")
         fields, entries, category = definition(args.config)
         invoke("mservice-api-create", args.timeout, context={"entity": ENTITY, "code": args.code, "fields": fields,
                                                            "entries": entries, "category": category})
         record = read_mservice_api(args.code)
         if not record:
-            raise ValueError("DEV 未回读到已保存的微服务登记")
+            raise ValueError("平台未回读到已保存的微服务登记")
         expected = {**fields, **entries, "category": category["code"] if category else None}
         mismatch = [key for key, value in expected.items() if record.get(key) != value]
         if mismatch:
             raise ValueError("微服务登记回读与配置不一致：" + "、".join(mismatch))
     if not record:
-        raise ValueError("DEV 未找到指定的微服务登记")
+        raise ValueError("平台未找到指定的微服务登记")
     info = {"entity": ENTITY, "code": args.code, "id": record["id"]}
     if args.mode == "history":
         return webapi_history(args, record, entity=ENTITY, prefix="mservice-api")
@@ -184,9 +186,10 @@ def run_mservice_api(args):
         invoke("mservice-api-document", args.timeout, context=info, output=str(output) if output else None)
         return 0
     if args.mode == "test":
-        password = os.environ.get(args.password_env)
+        password_key = environment.secret_env_name(getattr(args, "password_env", None), "ISCB_TEST_PASSWORD")
+        password = os.environ.get(password_key)
         if args.expect_json and not password:
-            raise ValueError(f"原生测试需要通过环境变量 {args.password_env} 提供集成测试密码")
+            raise ValueError(f"原生测试需要通过环境变量 {password_key} 提供集成测试密码")
         if args.expect_error is not None and not args.expect_error.strip():
             raise ValueError("--expect-error 需要提供预期错误文本")
         test_input = json.loads(args.input.read_text(encoding="utf-8-sig"))

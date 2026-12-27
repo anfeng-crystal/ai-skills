@@ -17,10 +17,10 @@ def trigger_tracking_options(args, plan):
     if field is None:
         return options
     if not re.fullmatch(r"[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*", field) or len(field) > 200:
-        raise ValueError("时间戳属性须填写 DEV 源对象字段路径")
+        raise ValueError("时间戳属性须填写所选环境的源对象字段路径")
     source = integration_entity(plan["source_system"], plan["source_entity"])
     if not source:
-        raise ValueError("DEV 启动方案没有可验证的源对象")
+        raise ValueError("平台启动方案没有可验证的源对象")
     verify_timestamp_path(source["id"], field)
     return {**options, "timestamp_field": field}
 
@@ -41,7 +41,7 @@ def verify_timestamp_path(source_id, field):
         """, (source_id, names, names, len(names)))
         fields = {row["field_type"] for row in query}
     if len(fields) != 1 or fields & {"ENTRIES", "REF"}:
-        raise ValueError("时间戳属性未匹配到 DEV 源对象上的单值字段")
+        raise ValueError("时间戳属性未匹配到所选环境的源对象上的单值字段")
 
 
 def timestamp_logs(query, args, start, end):

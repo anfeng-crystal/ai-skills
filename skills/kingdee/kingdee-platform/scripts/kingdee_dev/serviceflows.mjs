@@ -36,9 +36,9 @@ async function saveAndCloseServiceFlow(id, owner) {
         try {
             const detail = await action(form(result, "isc_biz_message"), "", "loadData");
             if (JSON.stringify(detail).includes("流程重复引入了相同资源")) {
-                throw new Error("DEV 拒绝保存，流程重复引入了相同资源");
+                throw new Error("平台拒绝保存，流程重复引入了相同资源");
             }
-            throw new Error("DEV 返回业务提示，未确认保存服务流程");
+            throw new Error("平台返回业务提示，未确认保存服务流程");
         } finally {
             await action(business.pageId, "", "close");
         }
@@ -62,7 +62,7 @@ async function copyServiceFlow() {
     try {
         const loaded = await action(id, "", "loadData");
         const number = findObject(loaded, item => item.k === "number" && Object.hasOwn(item, "v"))?.v;
-        if (number !== "") throw new Error("DEV 未返回新的原生复制草稿");
+        if (number !== "") throw new Error("平台未返回新的原生复制草稿");
         const name = { zh_CN: context.targetName, zh_TW: context.targetName };
         await action(id, "", "updateValue", [], [{}, [
             { k: "number", v: context.targetCode, r: -1 }, { k: "name", v: name, r: -1 },
@@ -91,7 +91,7 @@ async function editServiceFlowResources() {
         const grid = findObject(loaded, item => item.k === "resources" && Array.isArray(item.data?.rows));
         const aliasColumn = grid?.data.dataindex?.res_alias;
         if (aliasColumn == null || JSON.stringify(grid.data.rows.map(row => row[aliasColumn])) !== JSON.stringify(context.existing)) {
-            throw new Error("DEV 服务流程资源表格与写入前回读不一致");
+            throw new Error("平台服务流程资源表格与写入前回读不一致");
         }
         const expected = { owner, view: "form" };
         if (context.operation === "resource-delete") {
@@ -226,12 +226,12 @@ async function submitServiceFlowParameters(started) {
             try {
                 const detail = await action(form(result, "isc_biz_message"), "", "loadData");
                 const mismatched = JSON.stringify(detail).includes("参数类型不匹配");
-                throw new Error(mismatched ? "DEV 拒绝执行，参数类型不匹配" : "DEV 返回业务提示，未确认服务流程执行");
+                throw new Error(mismatched ? "平台拒绝执行，参数类型不匹配" : "平台返回业务提示，未确认服务流程执行");
             } finally {
                 await action(message.pageId, "", "close");
             }
         }
-        if (!closed) throw new Error("DEV 未确认提交服务流程入参");
+        if (!closed) throw new Error("平台未确认提交服务流程入参");
         step("service-flow-parameters-submitted", { code: context.code, supplied: edits.length });
     } finally {
         if (!closed) await closeWebApiEditor(id, true);

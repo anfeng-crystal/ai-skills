@@ -10,7 +10,7 @@ async function createIntegrationEntity() {
     const selected = findObject(bound, item => item.k === "group");
     const shown = selected?.v;
     if (!shown || (String(shown[0]) !== context.system.id && shown[0] !== context.system.code)) {
-        throw new Error("集成对象未回显指定 DEV 系统连接");
+        throw new Error("集成对象未回显指定所选环境的系统连接");
     }
     const fields = { number: context.entity, full_name: context.entity, name: { zh_CN: context.name } };
     await action(id, "", "updateValue", [], [{}, Object.entries(fields).map(([k, v]) => ({ k, v, r: -1 }))]);
@@ -23,7 +23,7 @@ async function bindIntegrationObject(id, field, object) {
     const result = await action(id, field, "setItemByIdFromClient", [[object.id, 0]], [{}, []]);
     const item = findObject(result, value => value.k === field && Array.isArray(value.v));
     if (String(item?.v[0]) !== object.id && item?.v[0] !== object.code) {
-        throw new Error("DEV 未回显指定集成对象：" + field);
+        throw new Error("平台未回显指定集成对象：" + field);
     }
 }
 
