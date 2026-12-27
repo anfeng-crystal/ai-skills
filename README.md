@@ -4,7 +4,7 @@
 
 This repo is the shared skill source for supported agents on Windows, macOS and Linux. A parent workspace may pin it as a Git submodule; host install directories are not the source of truth.
 
-[金蝶开发与测试](skills/kingdee/README.md)按交付结果选入口。平台操作和业务验收已拆分。[独立插件 0.6.4](https://github.com/anfeng-crystal/ai-skills/releases/tag/kingdee-dev-v0.6.4) 合并元数据分析与变更，支持本地 ZIP 样式对照和复用 DEV 浏览器会话。同一宿主只需启用一套。
+[金蝶开发与测试](skills/kingdee/README.md)按交付结果选入口。平台操作和业务验收已拆分。[独立插件 0.6.4](https://github.com/anfeng-crystal/ai-skills/releases/tag/kingdee-dev-v0.6.4) 合并元数据分析与变更，支持本地 ZIP 样式对照和复用 DEV 浏览器会话。[npm 使用说明](https://www.npmjs.com/package/kingdee-dev)提供完整安装、按需安装和使用示例。同一宿主只需启用一套。
 
 | 界面任务 | 从哪里开始 |
 | --- | --- |
@@ -26,7 +26,9 @@ This repo is the shared skill source for supported agents on Windows, macOS and 
 
 ## 金蝶开发包发行
 
-正式发布 `kingdee-dev-vX.Y.Z` 时，在同一个 GitHub Release 中附上已验收的 `kingdee-dev-X.Y.Z.tgz` 和单行 `SHA256SUMS`。先上传两份文件，再发布正式版。[发布工作流](.github/workflows/publish-kingdee-dev.yml)核对版本与校验值，通过 npm 受信任发布上传原包，再匿名下载逐字节核对。草稿、预发布和其他组件的发行不触发上传。需要重试时从 main 手动运行同一工作流并填写正式标签，已有版本只核对内容。
+在同一个 GitHub Release 中上传已验收的 `kingdee-dev-X.Y.Z.tgz` 和单行 `SHA256SUMS`，再以 `kingdee-dev-vX.Y.Z` 标签发布正式版。在 [GitHub Actions](https://github.com/anfeng-crystal/ai-skills/actions/workflows/publish-kingdee-dev.yml) 确认该标签已触发发布即可。草稿、预发布和其他组件的发行不会上传到 npm。
+
+[发布工作流](.github/workflows/publish-kingdee-dev.yml)从 Release 取得原包，核对 SHA-256、包名和版本，通过 npm 受信任发布上传原包。工作流只读取 npm 版本元数据，核对包名、版本以及 `dist.integrity` 与原包 SHA-512 摘要是否一致。需要重试时，从 `main` 手动运行同一工作流并填写正式标签。若该版本已存在，工作流只做核对。
 
 ## Codex 中切换金蝶入口
 

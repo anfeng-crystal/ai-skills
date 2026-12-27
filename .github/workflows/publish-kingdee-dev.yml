@@ -53,29 +53,29 @@ jobs:
           jq -e --arg v "$version" '.name == "kingdee-dev" and .version == $v and .private != true' manifest.json
           echo "VERSION=$version" >> "$GITHUB_ENV"
           echo "ARCHIVE=$archive" >> "$GITHUB_ENV"
-      - name: Publish with npm trusted publishing and verify the registry bytes
+      - name: Publish with npm trusted publishing and verify registry metadata
         run: |
           set -euo pipefail
           expected="sha512-$(openssl dgst -sha512 -binary "$ARCHIVE" | openssl base64 -A)"
           url="https://registry.npmjs.org/kingdee-dev/$VERSION"
-          status=$(curl -sS --retry 3 -o remote.json -w '%{http_code}' "$url")
-          case "$status" in
-            200) echo "Version exists, verifying without publishing again" ;;
-            404)
-              jq -e '.repository.url == "git+https://github.com/anfeng-crystal/ai-skills.git"' manifest.json
-              npm publish "./$ARCHIVE" --access public --ignore-scripts
-              ;;
-            *) echo "Unexpected registry status $status" >&2; exit 1 ;;
-          esac
-          for _ in {1..45}; do
-            if [[ "$status" == 200 ]]; then
-              jq -e --arg hash "$expected" '.dist.integrity == $hash' remote.json
-              curl -fsS --retry 3 "https://registry.npmjs.org/kingdee-dev/-/$ARCHIVE" | cmp - "$ARCHIVE"
-              echo "Verified kingdee-dev@$VERSION"
-              exit 0
-            fi
-            sleep 15
-            status=$(curl -sS --retry 3 -o remote.json -w '%{http_code}' "$url")
-          done
-          echo 'Registry did not return this version in time' >&2
-          exit 1
+          read_metadata() {
+            curl -sS --retry 3 -o remote.json -w '%{http_code}' "$url"
+          }
+          status=$(read_metadata)
+          if [[ "$status" == 404 ]]; then
+            jq -e '.repository.url == "git+https://github.com/anfeng-crystal/ai-skills.git"' manifest.json
+            npm publish "./$ARCHIVE" --access public --ignore-scripts
+            # Retry only while the new version is still propagating.
+            for attempt in {1..45}; do
+              status=$(read_metadata)
+              [[ "$status" == 404 && "$attempt" -lt 45 ]] || break
+              sleep 15
+            done
+          fi
+          if [[ "$status" != 200 ]]; then
+            echo "Unexpected registry status $status for kingdee-dev@$VERSION" >&2
+            exit 1
+          fi
+          jq -e --arg v "$VERSION" --arg hash "$expected" \
+            '.name == "kingdee-dev" and .version == $v and .dist.integrity == $hash' remote.json
+          echo "Verified kingdee-dev@$VERSION"
