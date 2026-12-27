@@ -9,13 +9,13 @@ const base=fileURLToPath(new URL('../scripts/',import.meta.url));
 const menu=readFileSync(join(base,'kingdee-menu.mjs'),'utf8');
 const native=readFileSync(join(base,'kingdee_dev/native.mjs'),'utf8');
 const AsyncFunction=Object.getPrototypeOf(async()=>{}).constructor;
-const nav=menu.slice(menu.indexOf('const task = await'),menu.indexOf('    if (mode === "refresh")'));
+const nav=menu.slice(menu.indexOf('const task = input.taskSpaceId'),menu.indexOf('    if (mode === "refresh")'));
 const startup=native.slice(native.indexOf('const apiAdmin ='),native.indexOf('const deadline ='));
 const action=native.slice(native.indexOf('try {\n    if (!isolated) page'),native.indexOf('    const portalId = flowHomeOperation'));
 const cleanup=native.slice(native.lastIndexOf('} finally {'));
-const runMenu=new AsyncFunction('createTaskSpace','input','form',nav+' return page; } catch(e){throw e}');
+const runMenu=new AsyncFunction('createTaskSpace','useTaskSpace','input','form',nav+' return {page,complete}; } catch(e){throw e}');
 const menuError=menu.slice(menu.lastIndexOf('} catch (error) {'));
-const menuFail=new AsyncFunction('createTaskSpace','input','form','BrowserSessionRequired','console','process',nav+menuError);
+const menuFail=new AsyncFunction('createTaskSpace','useTaskSpace','input','form','BrowserSessionRequired','console','process',nav+menuError);
 const runNative=new AsyncFunction('createTaskSpace','useTaskSpace','input','isolated','mode','step',startup+action+'\n return page;\n'+cleanup);
 function context(reject=false) {
  const calls=[];const page={label:'p2',close:async()=>calls.push('close-page')};
@@ -31,15 +31,33 @@ function context(reject=false) {
 const input={environment:'dev'};
 test('menu always opens a blank tab, no protected p1',async()=>{
  const {create,calls,page}=context();
- assert.equal(await runMenu(create,input,{code:'fixture'}),page);
+ assert.equal((await runMenu(create,null,input,{code:'fixture'})).page,page);
  assert.deepEqual(calls,['create','new-blank']);
 });
 test('failed menu tab allocation releases only its own space',async()=>{
  const {create,calls}=context(true);
  const proc={};
- await menuFail(create,input,{code:'fixture'},class extends Error {},{error(){}},proc);
+ await menuFail(create,null,input,{code:'fixture'},class extends Error {},{error(){}},proc);
  assert.equal(proc.exitCode,1);
  assert.deepEqual(calls,['create','new-blank','finish-owned']);
+});
+test('shared menu closes its own tab for refresh and keeps the destination for open',async()=>{
+ const {create,use,calls,page}=context();
+ const shared={...input,taskSpaceId:15};
+ const first=await runMenu(create,use,shared,{code:'fixture'});
+ assert.equal(first.page,page);
+ await first.complete();
+ assert.deepEqual(calls,['use','new-blank','close-page']);
+ const second=await runMenu(create,use,shared,{code:'fixture'});
+ await second.complete(second.page);
+ assert.deepEqual(calls,['use','new-blank','close-page','use','new-blank']);
+});
+test('shared menu allocation failure leaves the caller space intact',async()=>{
+ const {create,use,calls}=context(true);
+ const proc={};
+ await menuFail(create,use,{...input,taskSpaceId:15},{code:'fixture'},class extends Error {},{error(){}},proc);
+ assert.equal(proc.exitCode,1);
+ assert.deepEqual(calls,['use','new-blank']);
 });
 test('fresh CLI closes only the space it created',async()=>{
  const {create,use,calls,page}=context();
@@ -50,6 +68,13 @@ test('shared space closes only its own page',async()=>{
  const {create,use,calls,page}=context();
  assert.equal(await runNative(create,use,{...input,taskSpaceId:15},null,'api-app'),page);
  assert.deepEqual(calls,['use','new-blank','close-page']);
+});
+test('other native commands reuse the delegated tab scope without taking ownership',async()=>{
+ for (const mode of ['bill-session','metadata-export','service-flow-check']) {
+  const {create,use,calls,page}=context();
+  assert.equal(await runNative(create,use,{...input,taskSpaceId:15},null,mode),page);
+  assert.deepEqual(calls,['use','new-blank','close-page']);
+ }
 });
 test('shared allocation failure never cleans other tabs or masks the failure',async()=>{
  const {create,use,calls}=context(true);

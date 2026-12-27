@@ -13,7 +13,7 @@ from time import monotonic, sleep
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().with_name("kingdee_dev")))
 from database import metadata_state, portal_context
-from environment import check_operation, profile
+from environment import check_operation, profile, task_space
 from bills import bill_context, bill_rows, check_bill_numbers, workbook_keys
 from packages import canonical
 from runner import invoke, monitor_logs, verify_page
@@ -53,8 +53,14 @@ def check_schedule_program(args):
 
 def metadata(args):
     space = getattr(args, "task_space", None)
-    if space is not None and (args.transport != "browser" or space <= 0):
-        raise ValueError("--task-space 仅用于 --transport browser，编号须为正整数")
+    if args.mode != "inspect":
+        transport = getattr(args, "transport", None)
+        if transport == "cli" and space is not None:
+            raise ValueError("--transport cli 不使用浏览器，请去掉 --task-space 或省略 --transport")
+        if transport != "cli":
+            space = task_space(space)
+            args.task_space = space
+            args.transport = transport or ("browser" if space is not None else "cli")
     if args.mode == "export":
         return export_metadata(args)
     package = args.zip.resolve()
@@ -366,8 +372,8 @@ def main():
             command.add_argument("--verify-timeout", type=int, default=20)
             command.add_argument("zip", type=Path)
         if mode != "inspect":
-            command.add_argument("--transport", choices=("cli", "browser"), default="cli",
-                                 help="默认纯 CLI，显式选择 browser 时复用浏览器登录态")
+            command.add_argument("--transport", choices=("cli", "browser"),
+                                 help="默认纯 CLI，提供任务空间时自动复用该浏览器会话。显式 cli 只用本地会话")
             command.add_argument("--task-space", type=int, help="在当前代理控制的 ego-browser 任务空间另开临时页")
     bills = commands.add_parser("bill", help="使用业务单据原生模板导入并校验")
     operations = bills.add_subparsers(dest="mode", required=True)

@@ -112,7 +112,9 @@ python scripts/kingdee-platform.py --env prod metadata export 页面编码 --out
 
 ### 浏览器兜底
 
-普通元数据传输默认走纯 CLI。已获准复用登录会话时，给 `export`、`session` 或 `import` 显式追加 `--transport browser --task-space 1`，用本次任务正在控制的实际空间编号替换 1。传输结束只关本次临时页。修改 XML 和导入前样式对照均在本地进行。
+普通元数据传输默认走纯 CLI，修改 XML 和样式对照均在本地进行。当前任务已在浏览器登录时，给 `export`、`session` 或 `import` 追加 `--task-space 1`，把 1 换成本任务的实际编号。命令自动选择浏览器传输，核对站点、数据中心和已知用户，结束只关临时页。指定空间不可用或未登录时停止，不挤下其他设备，不重复提交。
+
+同一 DEV 任务多次调用时，可仅在子进程环境设置 `KINGDEE_DEV_TASK_SPACE`，供元数据、菜单和原生页面命令复用。显式空间参数优先。勿写入长期配置，任务交接时由当时控制空间的一方操作。显式 `--transport cli` 忽略该环境变量，不能同时传 `--task-space`。生产不读取 DEV 空间变量。
 
 `kingdee-menu.py` 的浏览器动作也支持 `--task-space`。预填和打开菜单会保留目标页，完成验收后由本次任务统一收尾。省略空间参数时沿用原调用方式。
 

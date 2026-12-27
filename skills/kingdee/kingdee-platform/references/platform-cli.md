@@ -111,7 +111,7 @@
 | `api-app` | 按编码 `show`、不保存的 `preview`、缺失时才创建的 `ensure`，见[增强型 Token 测试应用](platform-cli-manual.md#增强型-token-测试应用) |
 | `api-catalog` | `verify` 可按需临时导入指定的 `queryOpenApi` 定义、添加单项授权并在验证后恢复。见[清单接口验证](platform-cli-manual.md#清单接口验证)。仅查询已授权登记用 [catalog-check](../../kingdee-openapi-client/references/query-and-probe.md#核对-queryopenapi-清单) |
 | `api-inspect` | 按完整路径核对 HTTP 动词、登记方法名、自定义分类与分组，见[参数与断言](platform-cli-manual.md#openapi-登记核对) |
-| `metadata` | `inspect`、`session`、`import`、`export`。`export`、`session` 和 `import` 默认纯 CLI，支持普通页面及独立 PC 布局 ZIP。纯 CLI 确实未覆盖时才用[浏览器兜底](platform-cli-manual.md#浏览器兜底)。`session` 只核对导入窗口。`import` 核对文件汇总、设计态及运行主记录，实际入口按验收要求复核。 |
+| `metadata` | `inspect`、`session`、`import`、`export`。`export`、`session` 和 `import` 默认纯 CLI，支持普通页面及独立 PC 布局 ZIP。已登录本任务空间时可直接指定 `--task-space` 复用会话，见[浏览器兜底](platform-cli-manual.md#浏览器兜底)。`session` 只核对导入窗口。`import` 核对文件汇总、设计态及运行主记录，实际入口按验收要求复核。 |
 | `bill`、`template` | 单据 `check`、`import`、`export`、`preview`。`check --expect present` 或 `--expect absent` 为每个编码断言一条或零条，返回 `counts`、`passed` 与相应退出码。模板 `list`、`show`、`configure`、`download`、`copy-print`、`export-print` |
 | `integration-menu`、`platform-menu disp` | 原生菜单路径、表单标识、设计参数及页面加载 |
 | `resource`、`test-fixture` | 只读取样，或创建与回读隔离单据和附件 |

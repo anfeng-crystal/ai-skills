@@ -4,7 +4,7 @@
 
 This repo is the shared skill source for supported agents on Windows, macOS and Linux. A parent workspace may pin it as a Git submodule; host install directories are not the source of truth.
 
-[金蝶开发与测试](skills/kingdee/README.md)按交付结果选入口。平台操作和业务验收已拆分。[独立插件 0.6.3](https://github.com/anfeng-crystal/ai-skills/releases/tag/kingdee-dev-v0.6.3) 合并元数据分析与变更，支持本地 ZIP 样式对照。同一宿主只需启用一套。
+[金蝶开发与测试](skills/kingdee/README.md)按交付结果选入口。平台操作和业务验收已拆分。[独立插件 0.6.4](https://github.com/anfeng-crystal/ai-skills/releases/tag/kingdee-dev-v0.6.4) 合并元数据分析与变更，支持本地 ZIP 样式对照和复用 DEV 浏览器会话。同一宿主只需启用一套。
 
 | 界面任务 | 从哪里开始 |
 | --- | --- |
@@ -30,7 +30,7 @@ This repo is the shared skill source for supported agents on Windows, macOS and 
 
 ## Codex 中切换金蝶入口
 
-只装一套时直接使用。若既要跟随本地源码迭代，又要随时切回发行版，先在当前用户下安装[完整插件](https://github.com/anfeng-crystal/ai-skills/releases/tag/kingdee-dev-v0.6.3)并将本仓金蝶目录链接到 `~/.codex/skills` 和 `~/.agents/skills`。在本仓根目录用 Python 3.11 或更高版本运行下列命令。切换命令省略 `--apply` 时只预览。
+只装一套时直接使用。若既要跟随本地源码迭代，又要随时切回发行版，先在当前用户下安装[完整插件](https://github.com/anfeng-crystal/ai-skills/releases/tag/kingdee-dev-v0.6.4)并将本仓金蝶目录链接到 `~/.codex/skills` 和 `~/.agents/skills`。在本仓根目录用 Python 3.11 或更高版本运行下列命令。切换命令省略 `--apply` 时只预览。
 
 ```sh
 python3 scripts/select-kingdee.py status

@@ -45,6 +45,10 @@ def browser_executable():
 
 def invoke(mode, timeout, **data):
     isolated = data.get("isolatedBrowser", False)
+    if not isolated:
+        space = environment.task_space(data.get("taskSpaceId"))
+        if space is not None:
+            data["taskSpaceId"] = space
     if isolated and (mode != "service-flow-check" or data.get("context", {}).get("operation") != "show"):
         raise ValueError("隔离浏览器仅支持服务流程详情核对")
     if environment.selected == "prod":
@@ -76,6 +80,8 @@ def invoke(mode, timeout, **data):
     native_script = "\n".join(part.read_text(encoding="utf-8") for part in NATIVE_PARTS)
     status, events = run_native_process(executable, payload, native_script)
     if status and [event.get("step") for event in events] == ["platform-session-required"]:
+        if payload.get("taskSpaceId"):
+            raise ValueError("指定任务空间未通过登录校验，未重登或接管其他会话。请核对当前空间和登录状态")
         if isolated:
             with isolated_browser_session(origin, account, payload["expectedUser"]) as private:
                 payload["browserSession"] = private
@@ -87,6 +93,8 @@ def invoke(mode, timeout, **data):
         raise ValueError("当前沙箱无法启动桌面 Chrome，未登录或执行平台动作。请在支持隔离浏览器的环境复核。")
     if status and isolated and any(event.get("step") == "isolated-browser-unavailable" for event in events):
         raise ValueError("隔离浏览器启动失败，请检查 Playwright 依赖和 Chromium 无头组件")
+    if status and payload.get("taskSpaceId") and not events:
+        raise ValueError("未收到任务空间回执，请核对空间归属、是否正在执行及页面状态。未另开空间或重放操作")
     if status:
         raise ValueError(f"{environment.selected.upper()} 平台动作未确认完成。请按已输出的步骤和 TraceId 核对状态，再决定是否重试")
     if not events:

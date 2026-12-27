@@ -170,6 +170,7 @@ def run_browser(plan, mode, menu=None, *, task_space=None):
         _, origin, account = production_platform_settings()
     else:
         _, origin, account = dev_settings()
+    task_space = environment.task_space(task_space)
     executable = browser_executable()
     inputs = {"environment": environment.selected, "expectedUser": known_browser_user(origin, account),
                "mode": mode, "plan": plan, "menu": menu, "base": f"{origin}/ierp/", "account": account}
@@ -196,6 +197,8 @@ def run_browser(plan, mode, menu=None, *, task_space=None):
 
     status, missing = run()
     if status and missing:
+        if task_space is not None:
+            raise ValueError("指定任务空间未通过登录校验，未重登或接管其他会话。请核对当前空间和登录状态")
         inputs["browserSession"] = browser_session_cache(origin, account)
         status, _ = run()
     return status
@@ -372,6 +375,8 @@ def refresh_platform(plan, task_space=None):
 
 def execute(conn, args, plan):
     space = getattr(args, "task_space", None)
+    if args.refresh or args.preview or args.mount or args.mount_sql or args.remove_sql or args.open:
+        space = environment.task_space(space)
     if args.refresh:
         refresh_platform(plan, space)
         return 0

@@ -65,7 +65,7 @@ def known_browser_user(origin, account):
         return None
     module = session_module()
     path = module.cache_path(module.session_target(origin), account, credentials[0])
-    cached = module.load_session(path)
+    cached = module.load_session(module.existing_path(path) if hasattr(module, "existing_path") else path)
     if cached is None:
         return None
     session, user_id = cached

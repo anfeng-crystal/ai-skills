@@ -49,7 +49,9 @@
 
 ## 安装
 
-个人库提供 18 个入口。独立插件合并元数据分析与变更，共 17 个入口。[下载 GitHub 完整包](https://github.com/anfeng-crystal/ai-skills/releases/download/kingdee-dev-v0.6.3/kingdee-dev-0.6.3.tgz)后，在下载目录运行 `npx --offline --yes --package=./kingdee-dev-0.6.3.tgz kingdee-dev install --all --target codex`。待 [npm](https://www.npmjs.com/package/kingdee-dev) 同步该版本后，也可用 `npx --yes kingdee-dev@0.6.3 install --all --target codex`。
+DEV 命令可复用当前浏览器任务空间。新建单据先核原生编号和保存操作，验收记录正式单号，整数输入分开核对键入和粘贴。
+
+个人库提供 18 个入口。独立插件合并元数据分析与变更，共 17 个入口。[下载 GitHub 完整包](https://github.com/anfeng-crystal/ai-skills/releases/download/kingdee-dev-v0.6.4/kingdee-dev-0.6.4.tgz)后，在下载目录运行 `npx --offline --yes --package=./kingdee-dev-0.6.4.tgz kingdee-dev install --all --target codex`。也可通过 [npm](https://www.npmjs.com/package/kingdee-dev) 安装，执行 `npx --yes kingdee-dev@0.6.4 install --all --target codex`。
 
 不要在同一宿主同时启用两份金蝶入口。两套都已安装时，按[Codex 切换说明](../../README.md#codex-中切换金蝶入口)选择来源。切换保留本地链接与插件，下一次会话核对生效项。
 

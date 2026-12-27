@@ -19,7 +19,7 @@ metadata:
 
 ## 命令选择流程
 
-先查[命令范围](references/platform-cli.md#运行与取证)，再读本次动作的[参数与结果](references/platform-cli-manual.md)。安装不登录。仅在会话确需建立或恢复时查 `kingdee-cosmic-login`，用户指定已有浏览器会话时只复用该实例和身份。
+先查[命令范围](references/platform-cli.md#运行与取证)，再读本次动作的[参数与结果](references/platform-cli-manual.md)。安装不登录。仅在会话确需建立或恢复时查 `kingdee-cosmic-login`，用户指定已有浏览器会话时只复用该实例和身份。DEV 已登录当前任务空间时，按[浏览器复用说明](references/platform-cli-manual.md#浏览器兜底)把编号传给命令或本次子进程。先核对空间归属，串行交接，不重复登录或接管。
 
 | 要执行的动作 | 取证与边界 |
 | --- | --- |

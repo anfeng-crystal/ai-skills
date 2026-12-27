@@ -38,10 +38,19 @@ def session_target(url):
 
 def cache_path(origin, account, username):
     key = hashlib.sha256((origin + "\0" + str(account) + "\0" + username).encode()).hexdigest()
-    repo_root = SKILL_ROOT.parent.parent.parent
-    default = repo_root / ".kingdee-cli-sessions" if (repo_root / ".git").exists() else Path.home() / ".cache" / "kingdee-cli-sessions"
+    cache = os.environ.get("LOCALAPPDATA") if os.name == "nt" else os.environ.get("XDG_CACHE_HOME")
+    default = (Path(cache) if cache else Path.home() / ".cache") / "kingdee-dev" / "sessions"
     directory = Path(os.environ["KINGDEE_CLI_SESSION_DIR"]).expanduser() if os.environ.get("KINGDEE_CLI_SESSION_DIR") else default
     return directory / (key + ".json")
+
+
+def existing_path(path):
+    """Only the local Skill knows its previous store. Explicit directories stay isolated."""
+    if os.environ.get("KINGDEE_CLI_SESSION_DIR") or os.path.lexists(path):
+        return path
+    repo = SKILL_ROOT.parent.parent.parent
+    old = repo / ".kingdee-cli-sessions" if (repo / ".git").exists() else Path.home() / ".cache" / "kingdee-cli-sessions"
+    return old / path.name
 
 
 def _cookies(session):
@@ -315,14 +324,24 @@ def acquire(origin, account, username, password_provider, *, allow_kick=False, p
 
 def reuse(origin, account, username):
     path = cache_path(session_target(origin), account, username)
-    cached = load_session(path)
+    source = existing_path(path)
+    cached = load_session(source)
     if cached is not None:
         session, expected_user_id = cached
         current = FormSession(session, origin, account, expected_user_id=expected_user_id)
         try:
             previous = _cookies(session)
             current.open({"formId": "pc_main_console"})
-            if _cookies(session) != previous:
+            if source != path:
+                # Publish only an independently verified owner. Never replace a concurrent login.
+                path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+                _check_directory(path.parent)
+                with _cache_lock(path):
+                    if os.path.lexists(path) or _read_entry(source) != {
+                            "version": 1, "scope": path.stem, "user_id": expected_user_id, "cookies": previous}:
+                        raise ValueError("CLI 会话在验证期间发生变化，请重新核对")
+                    _write_entry(path, _cookies(session), current.user_id)
+            elif _cookies(session) != previous:
                 save_session(path, session, current.user_id, previous_cookies=previous)
             return current
         except SessionExpired:

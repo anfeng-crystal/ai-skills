@@ -27,6 +27,20 @@ def select(label):
     selected = label
 
 
+def task_space(explicit=None):
+    """Bind only to a space supplied by the caller for this environment and task."""
+    if explicit is None and selected == "dev":
+        value = os.environ.get("KINGDEE_DEV_TASK_SPACE", "").strip()
+        if not value:
+            return None
+        if not value.isascii() or not value.isdecimal():
+            raise ValueError("KINGDEE_DEV_TASK_SPACE 须为本次任务的正整数空间编号")
+        explicit = int(value)
+    if explicit is not None and (type(explicit) is not int or not 0 < explicit <= 2**53 - 1):
+        raise ValueError("--task-space 须为可精确表示的正整数")
+    return explicit
+
+
 def config_path(label):
     return PROJECT_ROOT / f"ok-cosmic.{label}.json"
 

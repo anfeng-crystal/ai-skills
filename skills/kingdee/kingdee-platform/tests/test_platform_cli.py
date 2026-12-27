@@ -30,6 +30,33 @@ class PlatformCliTests(unittest.TestCase):
         reexport["mapping_entries"][0].update(disable_key=True, op="test")
         self.assertNotEqual(import_design(original, entity), import_design(reexport, entity))
 
+    def test_metadata_selects_transport_before_opening_any_session(self):
+        import environment
+        cases = (
+            ("dev", "", [], "cli", None),
+            ("dev", "17", [], "browser", 17),
+            ("dev", "17", ["--task-space", "21"], "browser", 21),
+            ("dev", "17", ["--transport", "cli"], "cli", None),
+            ("dev", "", ["--task-space", "21"], "browser", 21),
+            ("prod", "17", [], "cli", None),
+            ("prod", "", ["--transport", "browser"], "browser", None),
+        )
+        for env, value, flags, transport, space in cases:
+            with self.subTest(flags=flags, env=env, value=value), patch.object(environment, "selected", "dev"), \
+                    patch.dict(os.environ, KINGDEE_DEV_TASK_SPACE=value), \
+                    patch.object(cli, "export_metadata", return_value=0) as export, \
+                    patch.object(sys, "argv", [str(ENTRY), "--env", env, "metadata", "export",
+                                               "example", "--discard", *flags]):
+                self.assertEqual(cli.main(), 0)
+                args = export.call_args.args[0]
+                self.assertEqual((args.transport, args.task_space), (transport, space))
+        for space in ("0", "-1", "wrong", str(2**53)):
+            with self.subTest(space=space), patch.dict(os.environ, KINGDEE_DEV_TASK_SPACE=space), \
+                    patch.object(environment, "selected", "dev"), patch.object(cli, "export_metadata") as export:
+                with self.assertRaises(ValueError):
+                    cli.metadata(argparse.Namespace(mode="export", transport=None))
+                export.assert_not_called()
+
     def test_ego_recovers_only_from_session_preflight(self):
         import runner
         from contextlib import ExitStack
@@ -47,6 +74,13 @@ class PlatformCliTests(unittest.TestCase):
             self.assertEqual(worker.call_count, 2)
             cache.assert_called_once_with("https://dev.example.test", "123")
             cache.reset_mock()
+            for events in ([], [{"step": "platform-session-required"}]):
+                worker.reset_mock()
+                worker.side_effect = [(75, events)]
+                with self.assertRaisesRegex(ValueError, "任务空间"):
+                    runner.invoke("metadata-import", 10, taskSpaceId=8)
+                worker.assert_called_once()
+                cache.assert_not_called()
             worker.side_effect = [(1, [{"step": "platform-action-response-missing"}])]
             with self.assertRaises(ValueError):
                 runner.invoke("form-check", 10)

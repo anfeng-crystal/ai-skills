@@ -103,6 +103,30 @@ class SharedSessionRegression(unittest.TestCase):
         self.provider.assert_not_called()
         self.login.assert_not_called()
 
+    def test_verified_previous_store_migrates_once_without_relogin(self):
+        home = Path(self.tmp.name)
+        repo = home / "repo"
+        (repo / ".git").mkdir(parents=True)
+        local = repo / "skills/kingdee/kingdee-cosmic-login"
+        with patch.object(ps, "SKILL_ROOT", local), patch.dict(os.environ, {
+                "KINGDEE_CLI_SESSION_DIR": "", "XDG_CACHE_HOME": str(home), "LOCALAPPDATA": str(home)}):
+            path = self.path()
+            self.assertEqual(path.parent, home / "kingdee-dev/sessions")
+            old = repo / ".kingdee-cli-sessions" / path.name
+            ps.save_session(old, self.client(), UID)
+            self.queue(body=form(userId="wrong"))
+            with self.assertRaisesRegex(ValueError, "身份"):
+                self.acquire()
+            self.assertFalse(path.exists())
+            with patch.dict(os.environ, KINGDEE_CLI_SESSION_DIR=str(home / "explicit")):
+                self.assertIsNone(ps.reuse(ORIGIN, DC, USER))
+            self.queue()
+            self.acquire().session.close()
+            self.assertTrue(old.is_file())
+            self.assertEqual(ps._read_entry(path)["user_id"], UID)
+            self.assertEqual(ps.existing_path(path), path)
+            self.no_login()
+
     def test_same_user_and_site_reuse(self):
         self.seed()
         self.queue(body=form(userId=int(UID)))

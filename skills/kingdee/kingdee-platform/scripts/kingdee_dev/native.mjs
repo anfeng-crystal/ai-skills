@@ -5,7 +5,7 @@ const crypto = await import("node:crypto");
 const flowHomeOperation = mode === "service-flow-operation" && context.operation === "release";
 const isolated = input.isolatedBrowser ? await (await import("./isolated_flow_browser.mjs")).openFlowBrowser(origin) : null;
 const apiAdmin = mode === "api-app" || mode === "api-catalog";
-const sharedSpace = (apiAdmin || mode.startsWith("metadata-")) && input.taskSpaceId;
+const sharedSpace = input.taskSpaceId;
 const task = isolated ? null : sharedSpace ? await useTaskSpace(sharedSpace)
     : await createTaskSpace("苍穹 " + input.environment.toUpperCase() + " CLI " + Date.now());
 // 新空间的 p1 可能是受保护的扩展页。共享空间也只操作本次打开的空白页。
