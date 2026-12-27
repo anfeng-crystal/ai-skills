@@ -94,18 +94,72 @@ export function pcForm(page, formId, timeout = 6000) {
         await page.waitForFunction(closed, option, {timeout});
         return names;
     }
-    return {
-        describe: () => page.evaluate(inspect, {formId}), read, options,
-        async type(key, value) {
-            if (typeof value !== "string" || !value.length) throw new Error("请输入非空文本");
-            await click(key, "input");
-            await page.keyboard.press("ControlOrMeta+A");
-            await page.keyboard.type(value);
-            const entered = (await read([key]))[key];
-            if (entered !== value) throw new Error("失焦前输入与目标不符 " + key);
-            await page.keyboard.press("Tab");
-            return entered;
+    async function type(key, value) {
+        if (typeof value !== "string" || !value.length) throw new Error("请输入非空文本");
+        await click(key, "input");
+        await page.keyboard.press("ControlOrMeta+A");
+        await page.keyboard.type(value);
+        const entered = (await read([key]))[key];
+        if (entered !== value) throw new Error("失焦前输入与目标不符 " + key);
+        await page.keyboard.press("Tab");
+        return entered;
+    }
+    // Wait for the platform to apply dependent changes before another click.
+    async function choose(key, label, after = {}) {
+        if (typeof label !== "string" || !label || !after || typeof after !== "object" ||
+                Array.isArray(after) || Object.hasOwn(after, key) ||
+                Object.entries(after).some(([k,v]) => !valid(k) || typeof v !== "string"))
+            throw new Error("需指定选项和关联字段的预期文本");
+        const expected = {...after, [key]: label};
+        const keys = Object.keys(expected);
+        await read(keys);
+        const names = await options(key, label);
+        const until = Date.now() + timeout;
+        do {
+            const values = await read(keys);
+            if (keys.every(k => values[k] === expected[k])) return {names, values};
+            await new Promise(resolve => setTimeout(resolve, 90));
+        } while (Date.now() < until);
+        throw new Error("选中后回读不符，停止后续操作 " + keys.join(","));
+    }
+    // Observe only matching, short messages in this page, including transient validation notices.
+    async function probeInput(key, value, expected, hints, windowMs = 1500) {
+        if (typeof expected !== "string" || !Array.isArray(hints) || !hints.length ||
+                hints.some(s => typeof s !== "string" || !s.trim()) ||
+                !Number.isFinite(windowMs) || windowMs <= 0 || windowMs > 30000)
+            throw new Error("请给出失焦后的期望字符串、提示关键词数组和观察时限");
+        await read([key]);
+        const id = "kd-test-" + crypto.randomUUID();
+        await page.evaluate(({id, hints, ttl}) => {
+            const lines = () => document.body.innerText.split("\n").map(s => s.trim())
+                .filter(s => s.length <= 160 && hints.some(hint => s.includes(hint)));
+            if (lines().length) throw new Error("操作前已出现相同提示，不能判断提示来源");
+            const found = new Set();
+            const scan = () => lines().forEach(s => found.add(s));
+            const observer = new MutationObserver(scan);
+            observer.observe(document.body, {subtree:true, childList:true, characterData:true});
+            const stop = () => {
+                observer.disconnect();
+                clearTimeout(timer);
+                delete window[id];
+                return [...found];
+            };
+            const timer = setTimeout(stop, ttl);
+            window[id] = stop;
+        }, {id, hints, ttl: timeout * 3 + windowMs});
+        let notices;
+        try {
+            await type(key, value);
+            await new Promise(resolve => setTimeout(resolve, windowMs));
+        } finally {
+            notices = await page.evaluate(id => window[id]?.(), id);
         }
+        if (!notices) throw new Error("提示监听已失效，需核对当前页面");
+        const actual = (await read([key]))[key];
+        return {entered: value, actual, matches: actual === expected, notices, windowMs};
+    }
+    return {
+        describe: () => page.evaluate(inspect, {formId}), read, options, type, choose, probeInput
     };
 }
 
@@ -137,4 +191,134 @@ export async function exportReport(page, formId, file, timeout = 30000) {
     } finally {
         await rm(tmp, {recursive: true, force: true});
     }
+}
+
+// A PC report is a virtual grid, not necessarily a single screen of rows.
+export async function readReport(page, formId, columns) {
+    if (!Array.isArray(columns) || !columns.length || new Set(columns).size !== columns.length ||
+            columns.some(k => typeof k !== "string" || !/^[\w.-]+$/.test(k)))
+        throw new Error("请指定不重复的数据列键");
+    await pcForm(page, formId).describe();
+    return page.evaluate(async ({formId, columns}) => {
+        const visible = (root, selector) => [...root.querySelectorAll(selector)]
+            .filter(n => n.getClientRects().length && !n.closest('[hidden],[aria-hidden="true"],[inert]'));
+        function one(root, selector) {
+            const nodes = visible(root, selector);
+            if (nodes.length !== 1) throw new Error("表单或报表滚动区不唯一 " + selector);
+            return nodes[0];
+        }
+        const form = one(document, '[data-form-id="' + formId + '"]');
+        const body = one(form, ".kd-table-body");
+        const horizontal = visible(body, ".kd-virtual");
+        if (horizontal.length > 1) throw new Error("多个横向滚动区");
+        const bar = horizontal[0] || body;
+        const count = () => {
+            const hits = [...form.innerText.matchAll(/共\s*([\d,]+)\s*条/g)];
+            if (hits.length !== 1) throw new Error("总行数不唯一");
+            return Number(hits[0][1].replaceAll(",", ""));
+        };
+        const overview = () => visible(form, ".kd-cq-field").map(n => [n.id, n.innerText.trim()]);
+        const total = count(), fields = overview();
+        if (!total || total > 500) throw new Error("仅支持非空单页小报表，请核对筛选或分页");
+        const keys = new Set(columns), headers = new Set();
+        const rows = Array.from({length: total}, () => Object.create(null));
+        const offsets = (extent, pageSize) => {
+            if (pageSize <= 0 || extent < pageSize) throw new Error("滚动区尚未就绪");
+            const last = extent - pageSize;
+            const step = Math.max(1, Math.floor(pageSize * 0.8));
+            return Array.from({length: Math.ceil(last / step) + 1}, (_, i) => Math.min(i * step, last));
+        };
+        const xs = offsets(bar.scrollWidth, bar.clientWidth);
+        const ys = offsets(body.scrollHeight, body.clientHeight);
+        if (xs.length * ys.length > 160) throw new Error("请分段核对长表");
+        async function move(x, y) {
+            bar.scrollLeft = x;
+            body.scrollTop = y;
+            for (let i = 0; i < 5; i++) await new Promise(requestAnimationFrame);
+        }
+        function capture() {
+            if (!form.isConnected || !body.isConnected || !bar.isConnected || count() !== total)
+                throw new Error("报表已更新，请重新核对");
+            for (const th of visible(form, "th")) if (th.innerText.trim()) headers.add(th.innerText.trim());
+            for (const tr of visible(body, "tr[data-rowindex]")) {
+                const index = Number(tr.dataset.rowindex);
+                if (!/^\d+$/.test(tr.dataset.rowindex) || !rows[index]) throw new Error("报表行号越界");
+                for (const td of tr.cells) {
+                    const key = td.dataset.code;
+                    if (!keys.has(key) || !td.getClientRects().length) continue;
+                    const value = td.innerText.trim();
+                    if (td.colSpan !== 1 || !td.rowSpan || index + td.rowSpan > total)
+                        throw new Error("无法确定合并单元格范围 " + key);
+                    for (let i = index; i < index + td.rowSpan; i++) {
+                        if (Object.hasOwn(rows[i], key) && rows[i][key] !== value)
+                            throw new Error("重叠区域值变化 " + i + " " + key);
+                        rows[i][key] = value;
+                    }
+                }
+            }
+        }
+        const left = bar.scrollLeft, top = body.scrollTop;
+        try {
+            for (const x of xs) for (const y of ys) {
+                await move(x, y);
+                capture();
+            }
+        } finally {
+            await move(left, top);
+        }
+        capture();
+        if (bar.scrollLeft !== left || body.scrollTop !== top || JSON.stringify(fields) !== JSON.stringify(overview()))
+            throw new Error("滚动位置或总览发生变化");
+        for (const [i,row] of rows.entries()) for (const key of keys)
+            if (!Object.hasOwn(row, key)) throw new Error("采集缺少单元格 " + i + " " + key);
+        return {total, rows, headers: [...headers], fields};
+    }, {formId, columns});
+}
+
+// Use a dedicated OpenAPI page opened through the authorized application menu.
+// Never edit the registration, submit the request or return arbitrary form fields.
+export async function openApiTest(page, code, timeout = 10000) {
+    if (typeof code !== "string" || !/^[\w.-]+(?:\/[\w.-]+)*$/.test(code) ||
+            !Number.isFinite(timeout) || timeout <= 0) throw new Error("请提供准确的登记编码和有效时限");
+    const list = '[data-form-id="openapi_apilist_tmp"]';
+    const search = list + ' input[placeholder="搜索编码/名称/URL"]';
+    const detail = '[data-form-id="openapi_customapi"]';
+    const test = '[data-form-id="openapi_testapi_l"]';
+    const seen = async s => page.evaluate(sel => [...document.querySelectorAll(sel)]
+        .some(n => n.getClientRects().length), s);
+    async function click(s) {
+        await page.waitForSelector(s, {state: "visible", timeout});
+        await page.snapshot({scope: "full_page"});
+        await page.click(s);
+    }
+    if (await seen(detail + "," + test)) throw new Error("页面已打开登记或测试，请保留现有操作");
+    if (!await seen(search)) {
+        const item = '.kd-cq-treemenu-third-level-item span:text-is("API开发")';
+        if (!await page.evaluate(() => [...document.querySelectorAll(".kd-cq-treemenu-third-level-item span")]
+            .some(n => n.getClientRects().length && n.innerText.trim() === "API开发")))
+            await click('text="API管理"');
+        await click(item);
+    }
+    await page.waitForSelector(search, {state: "visible", timeout});
+    await page.snapshot();
+    if (!await page.evaluate(s => document.querySelector(s)?.value === "", search))
+        throw new Error("API 搜索栏不是空白，请核实页面");
+    await page.fill(search, code);
+    await page.press(search, "Enter");
+    const cells = list + ' td[data-code="number"]';
+    await page.waitForFunction(({cells, code}) => [...document.querySelectorAll(cells)]
+        .some(n => n.getClientRects().length && n.innerText.trim() === code), {cells, code}, {timeout});
+    const matched = await page.evaluate(({cells, code}) => [...document.querySelectorAll(cells)]
+        .filter(n => n.getClientRects().length && n.innerText.trim() === code).length, {cells,code});
+    if (matched !== 1) throw new Error("API 编码不唯一，请按应用核实");
+    await click(cells + ' span span:text-is("' + code + '")');
+    await click(detail + ' #testapi');
+    await page.waitForSelector(test + ' #url_text input', {state: "visible", timeout});
+    return page.evaluate(test => {
+        const root = document.querySelector(test);
+        const url = new URL(root.querySelector('#url_text input').value);
+        if (url.origin !== location.origin || url.search || url.hash || url.username || url.password)
+            throw new Error("请核实测试目标站点及参数");
+        return {path: url.pathname, method: root.innerText.split("\n").find(s => /^(GET|POST)$/.test(s.trim()))?.trim()};
+    }, test);
 }

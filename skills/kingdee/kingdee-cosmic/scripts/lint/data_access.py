@@ -6,6 +6,8 @@ from .base import LintIssue, Severity
 
 
 READS = {
+    "WorkflowServiceHelper": {"inProcess", "getProcessInstancePropertiesByBusinesskey",
+                              "getBizProcessStatus"},
     "QueryServiceHelper": {"query", "queryOne", "queryDataSet", "exists", "exist",
                            "queryByDate", "queryPrimaryKeys", "getAllBillNo",
                            "queryWithPermAndBdCtrl", "queryCountWithPermAndBdCtrl"},

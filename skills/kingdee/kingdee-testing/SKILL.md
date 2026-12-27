@@ -21,11 +21,14 @@ PC 验收前对照现行需求，排除已取消的对象。按完整菜单名�
 
 基础资料与业务表一起交给 `kingdee-metadata-analyzer` 的 `scripts/resolve-business-db.py --config ok-cosmic.dev.json --environment dev 实体甲 实体乙`，逐项核对路由、表与只读验证。用独立来源比较选项全集，不能只看数量。
 
-在独立的 ego-browser 任务空间核对页面快照、当前组织和表单后，按需从本 Skill 的 [pc-controls.mjs](scripts/pc-controls.mjs) 用绝对路径导入下列工具。批量操作在脚本内顺序执行，保留断言与差异摘要。
+在独立 ego-browser 空间核实站点、数据中心、组织和当前表单。PC 验收先按本次要求列出独立预期，用一个临时脚本串联能确定的步骤，每步验证后再继续。只向模型返回计数、错误与必要字段，不反复打印页面或源码。遇到意外弹窗、权限变化或不确定的写入立即停下核对。退出本次操作页并回读，最后关闭自建空间。
 
-- 常规单选下拉与输入框用 `const ui = pcForm(page, formId)`。用 `await ui.describe()` 查字段键，`await ui.read([键])` 取值，`await ui.options(键)` 读取渲染项并收起，传第二个参数完整标签则精确选一项。虚拟列表或 F7 弹窗另核全量。用 `await ui.type(键, 字符串)` 核实输入并按 Tab。等联动结束后复核提示、回填和清空。出现未知弹窗先停。用原生退出关闭本次操作页，再核对列表与库值，勿遗留编辑锁。
-- 报表获准导出时用 `await exportReport(page, formId, 新文件绝对路径)` 接收原生直接下载。超时先核对当前弹窗或下载任务，勿重复触发。按业务键核对全量行列、零值和合计，另按原顺序比对。页面只渲染部分行时按实际滚动范围采集。
-- 对账先核实实际登记的接口、环境和权限。只验证查询结果时，可用当前已授权的开发平台“API 测试”实调，核对返回和本次请求。只读验收不新增授权或更改登记。要求外部接入时须另用已授权应用验证令牌及请求，平台内结果只覆盖业务对账。
+从本 Skill 的 [pc-controls.mjs](scripts/pc-controls.mjs) 按绝对路径导入。下列例子中键和预期均取自当前业务。原值只在本次工作目录内处理。
+
+- **表单**　`const ui = pcForm(page, formId)`，`await ui.describe()` 列键，`await ui.read(keys)` 读值。常规单选用 `await ui.options(key)` 取全量渲染项。可在循环内 `const {names, values} = await ui.choose(key, label, {[linkedKey]: ""})` 精确选择并等待联动清空，返回候选全集和回读值。第三参可省。逐项对照独立来源，核对空值、重复和互斥；变更前先选中旧值。虚拟列表或 F7 另核。原 `ui.options(key,label)` 仍可用。
+- **输入**　`await ui.type(key,text)` 核实输入后按 Tab。`await ui.probeInput(key,text,expected,["提示关键词"],1500)` 观察失焦回填和短暂提示，返回 `{entered,actual,matches,notices,windowMs}`，入参与预期用字符串。按业务响应时间设置观察窗口，主动断言提示内容和是否符合预期。
+- **报表**　`const {total,rows,headers,fields} = await readReport(page,formId,columnKeys)` 在当前单页（1 至 500 行）跨视口采集，还原纵向合并，按原顺序返回字段键到显示文本的行对象及总览键值对。列键取自绑定，不传操作列。空结果、分页、图标或特殊渲染另核，不能把空白推断成零。获准时 `await exportReport(page,formId,newAbsolutePath)` 接收原生直接下载，超时先查下载任务，不重复触发。按业务键与行重数比对全部列、合计和原行序。
+- **只读业务对账**　确认登记、环境和已有权限后，从应用菜单打开 OpenAPI。在独立 OpenAPI 页执行 `await openApiTest(apiPage,code)`，按登记编码（非全路径）进入 API 管理 → API 开发 → API测试，返回站内路径和方法，不发送。核对当前数据中心、目标、请求体与只读授权后才能原生 Send 一次。测试页 `#url_text input` 和 `#jsoncode .CodeMirror`、`#jsonresult .CodeMirror` 可回读地址、请求和结果，编辑器值用节点的 `.CodeMirror.getValue()`。保留返回状态，脱敏后对账。只读验收不新增授权或更改登记。外部接入须另验应用令牌和请求。
 
 先确定本次要交付的结论，再选证据。
 
