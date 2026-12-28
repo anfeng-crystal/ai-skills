@@ -19,7 +19,7 @@ metadata:
 
 从真实业务入口核对。只知道菜单中文名时，用 `kingdee-platform` 的 `scripts/kingdee-menu.py --env dev --lookup "完整菜单名"`，确认有权导航时加 `--open --task-space 空间编号`。同应用的多项编码核对用 `kingdee-platform.py --env dev numbering inspect --app 应用编码 --names 名称甲 名称乙`。示例环境按任务替换。
 
-基础资料与业务表一起交给 `kingdee-metadata-analyzer` 的 `scripts/resolve-business-db.py --config ok-cosmic.dev.json --environment dev 实体甲 实体乙`，逐项核对路由、表与只读验证。用独立来源比较选项全集，不能只看数量。
+用 `kingdee-metadata-analyzer` 的 [resolve-business-db.py](../kingdee-metadata-analyzer/scripts/resolve-business-db.py) 一起核对基础资料与业务表。按该 Skill 中脚本的实际路径运行，示例参数为 `--config ok-cosmic.dev.json --environment dev 实体甲 实体乙`。逐项核对路由、表与只读验证。用独立来源比较选项全集，不能只看数量。
 
 在独立 ego-browser 空间核实站点、数据中心、组织和当前表单。PC 验收先按本次要求列出独立预期，用一个临时脚本串联能确定的步骤，每步验证后再继续。只向模型返回计数、错误与必要字段，不反复打印页面或源码。遇到意外弹窗、权限变化或不确定的写入立即停下核对。退出本次操作页并回读，最后关闭自建空间。
 

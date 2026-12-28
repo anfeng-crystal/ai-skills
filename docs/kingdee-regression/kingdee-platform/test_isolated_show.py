@@ -9,7 +9,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import Mock, patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts" / "kingdee_dev"))
+sys.path.insert(0, str((Path(__file__).resolve().parents[3] / "skills" / "kingdee" / "kingdee-platform") / "scripts" / "kingdee_dev"))
 import environment
 import platform_auth
 import runner
@@ -42,13 +42,12 @@ class IsolatedFlowTests(unittest.TestCase):
     def test_runner_rejects_isolation_for_everything_except_detail_reads(self):
         for env in ("dev", "prod"):
             with self.subTest(env=env), patch.object(environment, "selected", env), \
-                    patch.object(runner, "dev_settings") as dev, patch.object(runner, "production_platform_settings") as prod:
+                    patch.object(runner, "platform_settings") as settings:
                 for mode, operation in (("service-flow-operation", "show"), ("service-flow-check", "run"),
                                         ("service-flow-check", None), ("metadata-import", "show")):
                     with self.assertRaisesRegex(ValueError, "仅支持"):
                         runner.invoke(mode, 15, context={"operation": operation}, isolatedBrowser=True)
-                dev.assert_not_called()
-                prod.assert_not_called()
+                settings.assert_not_called()
 
     def test_isolated_show_binds_site_account_login_and_known_identity_to_selected_environment(self):
         parser = argparse.ArgumentParser()
@@ -109,7 +108,7 @@ class IsolatedFlowTests(unittest.TestCase):
 
     def test_missing_browser_is_reported_without_replaying_or_logging_in(self):
         with patch.object(environment, "selected", "dev"), \
-                patch.object(runner, "dev_settings", return_value=({}, "https://dev.example.test", "1")), \
+                patch.object(runner, "platform_settings", return_value=({}, "https://dev.example.test", "1")), \
                 patch.object(runner, "read_operation_routes", return_value={}), \
                 patch.object(runner, "known_browser_user", return_value=None), \
                 patch.object(runner.shutil, "which", return_value="node"), \

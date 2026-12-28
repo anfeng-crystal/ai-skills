@@ -3,7 +3,7 @@ import sys
 import unittest
 from pathlib import Path
 
-SKILL_ROOT = Path(__file__).resolve().parents[1]
+SKILL_ROOT = (Path(__file__).resolve().parents[3] / "skills" / "kingdee" / "kingdee-cosmic")
 sys.path.insert(0, str(SKILL_ROOT / "scripts"))
 from lint.base import parse_java
 from lint.scene_check import check
@@ -98,6 +98,24 @@ class MissingSuperScopeTest(unittest.TestCase):
     def test_conditional_call_is_presence_not_all_paths_proof(self):
         # Intentional boundary: no control-flow or interprocedural verification.
         self.assertEqual([], self.findings("if (ready) super.initialize();"))
+
+
+class TransactionBoundaryTest(unittest.TestCase):
+    def findings(self, body, parent="AbstractOperationServicePlugIn", imports="import kd.bos.dlock.DLock;"):
+        source = f"{imports}\nclass Sample extends {parent} {{ public void beginOperationTransaction(Args e) {{\n{body}\n}} }}"
+        items = check("Sample.java", source.splitlines())
+        return [(issue.rule_id, issue.line) for issue in items if issue.rule_id in {"SCENE-017", "SCENE-018"}]
+
+    def test_action_scope_and_nullable_context(self):
+        body = "String id = getOperationContext().getEntityTypeId();\nDLock lock = Store.acquire();"
+        self.assertEqual([("SCENE-017", 3), ("SCENE-018", 4)], sorted(self.findings(body)))
+        self.assertEqual([], self.findings(body, parent="PlainWorker", imports=""))
+        self.assertEqual([], self.findings("Context c = getOperationContext(); if (c != null) c.getEntityTypeId();"))
+        self.assertEqual([], self.findings('String example = "DLock l = Store.acquire();"; // getOperationContext().read()'))
+        self.assertEqual([], self.findings("DLock d = Store.acquire();", imports="import sample.DLock;"))
+
+    def test_typed_lock_in_action_branch_still_requires_lifecycle_review(self):
+        self.assertEqual([("SCENE-018", 3)], self.findings("if (posting(e)) { DLock lock = DLock.create(key, desc); }"))
 
 
 if __name__ == "__main__":

@@ -25,6 +25,8 @@ This repo is the shared skill source for supported agents on Windows, macOS and 
 
 已有本地复现工程时，按工程入口重现问题并核对修复后的业务结果。平台验收按实际环境和授权范围取证，分别核对配置、运行版本和页面行为。
 
+仓库维护时，在[金蝶回归测试目录](docs/kingdee-regression/README.md)运行本批回归用例。
+
 ## 金蝶开发包发行
 
 在同一个 GitHub Release 中上传已验收的 `kingdee-dev-X.Y.Z.tgz` 和单行 `SHA256SUMS`，再以 `kingdee-dev-vX.Y.Z` 标签发布正式版。在 [GitHub Actions](https://github.com/anfeng-crystal/ai-skills/actions/workflows/publish-kingdee-dev.yml) 确认该标签已触发发布即可。草稿、预发布和其他组件的发行不会上传到 npm。
@@ -126,9 +128,9 @@ Copy `.env.example` to a local `.env`, or export the variables in your shell pro
 2. 运行 `node install.mjs` 安装全部技能并检查依赖。
 3. 以后更新时，运行 `node scripts/sync-and-install.mjs`。
 
-If another machine's AI is doing the setup, give it [the target-machine setup plan](docs/TARGET_MACHINE_AI_PLAN.md) and require it to follow that plan. The plan also migrates Codex, Claude Code, and Antigravity global rules from `docs/global-rules/`.
+If another machine's AI is doing the setup, give it [the target-machine setup plan](docs/TARGET_MACHINE_AI_PLAN.md) and require it to follow that plan.
 
-如果由其它机器上的 AI 执行安装，请把 `docs/TARGET_MACHINE_AI_PLAN.md` 交给它，并要求它严格按计划执行。该计划也会从 `docs/global-rules/` 迁移 Codex、Claude Code 和 Antigravity 的全局规则。
+如果由其它机器上的 AI 执行安装，请把 `docs/TARGET_MACHINE_AI_PLAN.md` 交给它，并要求它严格按计划执行。
 
 `scripts/sync-and-install.mjs` is the routine update entrypoint for other machines. It runs `git pull --ff-only`, installs the active skills into the target host home, and then runs `scripts/doctor.mjs`.
 

@@ -9,7 +9,7 @@ from unittest.mock import patch, call
 from tempfile import TemporaryDirectory
 import os
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts" / "kingdee_dev"))
+sys.path.insert(0, str((Path(__file__).resolve().parents[3] / "skills" / "kingdee" / "kingdee-platform") / "scripts" / "kingdee_dev"))
 import database
 import environment
 import serviceflow_transfer as transfer
@@ -30,8 +30,7 @@ class ServiceFlowTransferTest(unittest.TestCase):
         import dts_transport as transport
         with patch.object(environment, "selected", "prod"), \
              patch.object(transport, "menu_parameters", return_value={}), \
-             patch.object(transport, "dev_settings") as dev, \
-             patch.object(transport, "production_platform_settings", return_value=({}, "https://prod.example.test", "22")), \
+             patch.object(transport, "platform_settings", return_value=({}, "https://prod.example.test", "22")), \
              patch.object(transport, "acquire_platform") as acquire, \
              patch.object(transport.DtsTransport, "act") as act:
             act.side_effect = [{"formId": "isc_dts_imp", "pageId": "wizard"}, {"k": "billno", "v": "BATCH1"}]
@@ -40,7 +39,6 @@ class ServiceFlowTransferTest(unittest.TestCase):
                 environment.select("dev")
                 with self.assertRaisesRegex(ValueError, "会话不一致"):
                     client.open_import("list")
-            dev.assert_not_called()
             acquire.assert_called_once_with("https://prod.example.test", "22")
             self.assertEqual(act.call_args_list, [
                 call("list", "toolbarap", "itemClick", ["import_flow", "import_flow"], [{}, []]),

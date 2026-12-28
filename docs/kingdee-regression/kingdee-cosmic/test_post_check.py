@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 
 
-SKILL_ROOT = Path(__file__).resolve().parents[1]
+SKILL_ROOT = (Path(__file__).resolve().parents[3] / "skills" / "kingdee" / "kingdee-cosmic")
 POST_CHECK = SKILL_ROOT / "scripts" / "cosmic-post-check.py"
 ASSETS = SKILL_ROOT / "assets"
 
@@ -26,6 +26,22 @@ class PostCheckSubprocessTest(unittest.TestCase):
             text=True,
             env=process_env,
         )
+
+    def test_require_gradle_disallows_unnoticed_fallback(self):
+        with tempfile.TemporaryDirectory() as temp:
+            lone = Path(temp) / "Standalone.java"
+            lone.write_text("class Standalone {}", encoding="utf-8")
+            missing = self.run_post_check(lone, "--json", "--require-gradle")
+            self.assertNotEqual(missing.returncode, 0)
+            self.assertEqual(json.loads(missing.stdout)["post_check"]["stage"], "gradle_project")
+            target = Path(temp) / "app" / "Test.java"
+            target.parent.mkdir()
+            target.write_text("class Test {}", encoding="utf-8")
+            (target.parent / "build.gradle").touch()
+            (target.parent / "settings.gradle").touch()
+            invalid = self.run_post_check(target, "--json", "--require-gradle", env={"JAVA_HOME": str(Path(temp) / "no-jdk")})
+            self.assertNotEqual(invalid.returncode, 0)
+            self.assertEqual(json.loads(invalid.stdout)["post_check"]["stage"], "gradle_jdk")
 
     def make_gradle_project(self, base: Path, source: str, gradle_exit: int = 0):
         project = base / "fake gradle project"
@@ -55,6 +71,25 @@ class PostCheckSubprocessTest(unittest.TestCase):
             'JAVA_VERSION="1.8.0_402"\n', encoding="utf-8"
         )
         return project, target, gradlew, java_home
+
+    @unittest.skipIf(sys.platform == "win32", "POSIX wrapper fixture")
+    def test_explicit_gradle_request_verifies_selected_task(self):
+        with tempfile.TemporaryDirectory() as temp:
+            project, target, wrapper, home = self.make_gradle_project(Path(temp), "public class Demo {}")
+            props = project / "gradle" / "wrapper" / "gradle-wrapper.properties"
+            props.parent.mkdir(parents=True, exist_ok=True)
+            props.write_text("distributionUrl=gradle-7.6.3-bin.zip\n", encoding="utf-8")
+            (project / "gradle.properties").write_text("", encoding="utf-8")
+            cases = [(":app:compileJava", True), (":app:compileJava UP-TO-DATE", True),
+                     (":app:compileJava FROM-CACHE", True), (":app:compileJava NO-SOURCE", False),
+                     (":app:compileJava SKIPPED", False), (":other:compileJava", False)]
+            for message, expected in cases:
+                with self.subTest(message=message):
+                    wrapper.write_text("#!/bin/sh\necho '> Task " + message + "'\n", encoding="utf-8")
+                    result = self.run_post_check(target, "--require-gradle", "--json", env={"JAVA_HOME": str(home)})
+                    self.assertEqual(result.returncode == 0, expected, result.stderr)
+                    if not expected:
+                        self.assertEqual(json.loads(result.stdout)["post_check"]["stage"], "gradle_task")
 
     def test_json_stdout_is_standalone_without_gradle(self):
         with tempfile.TemporaryDirectory(prefix="cosmic post check ") as temp_name:

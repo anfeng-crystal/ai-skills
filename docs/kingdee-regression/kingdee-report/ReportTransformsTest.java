@@ -69,6 +69,40 @@ public class ReportTransformsTest {
         }
     }
 
+    private static void details(boolean empty) {
+        long first = 9007199254740992L, second = first + 1;
+        Object[][] input = {{first, 1L, second, "A"}, {second, 1L, first, "A"}, {first, 2L, second, "A"}};
+        DataType[] measures = {KEY, KEY, DECIMAL};
+        try (DataSet lines = data("lines", new String[]{"docid", "lineid", "userid", "displayname"},
+                    new DataType[]{KEY, KEY, KEY, TEXT}, empty ? new Object[0][] : input);
+             DataSet events = data("events", new String[]{"docid", "lineid", "amount"}, measures,
+                    new Object[]{first, 1L, BigDecimal.ONE}, new Object[]{first, 1L, BigDecimal.TEN},
+                    new Object[]{second, 1L, BigDecimal.ZERO}, new Object[]{second, 2L, BigDecimal.TEN});
+             DataSet changes = data("changes", new String[]{"docid", "lineid", "adjustment"}, measures,
+                    new Object[]{first, 1L, BigDecimal.ONE}, new Object[]{first, 1L, BigDecimal.ONE.negate()});
+             DataSet result = ReportTransforms.lineDetails(lines, events, changes)) {
+            columns(result, "docid", "lineid", "userid", "displayname", "amount", "adjustment");
+            java.util.Set<String> seen = new java.util.HashSet<>();
+            for (Row row : result) {
+                long doc = row.getLong("docid"), line = row.getLong("lineid");
+                check(seen.add(doc + "/" + line), "multiplied detail");
+                check("A".equals(row.getString("displayname")), "display changed");
+                check(row.getLong("userid") == (doc == first ? second : first), "user conflated");
+                if (doc == first && line == 1) {
+                    decimal(row, "amount", "11");
+                    decimal(row, "adjustment", "0");
+                } else if (doc == second && line == 1) {
+                    decimal(row, "amount", "0");
+                    check(row.get("adjustment") == null, "missing adjustment changed");
+                } else {
+                    check(doc == first && line == 2, "unexpected source");
+                    check(row.get("amount") == null && row.get("adjustment") == null, "wrong source");
+                }
+            }
+            check(seen.size() == (empty ? 0 : 3), "missing or extra sources");
+        }
+    }
+
     private static void quantities(boolean lazy) {
         try (DataSet source = data("items",
                   new String[]{"dim1", "dim2", "baseqty", "conversionfactor", "amount", "unitprice"},
@@ -137,12 +171,13 @@ public class ReportTransformsTest {
         lifecycle.start();
         try {
             for (String id : Arrays.asList("singleActual", "multipleActuals", "emptyPlans",
-                    "quantityConversion", "mappedQuantities", "emptyPreview", "firstRow")) {
+                    "quantityConversion", "mappedQuantities", "emptyPreview", "firstRow", "detailKeys", "emptyScope")) {
                 try (AlgoContext context = Algo.newContext()) {
                     if ("quantityConversion".equals(id)) quantities(false);
                     else if ("mappedQuantities".equals(id)) quantities(true);
                     else if ("emptyPreview".equals(id)) preview(0);
                     else if ("firstRow".equals(id)) preview(10000);
+                    else if ("detailKeys".equals(id) || "emptyScope".equals(id)) details("emptyScope".equals(id));
                     else balances(id);
                     System.out.println(id + " PASS");
                 } catch (RuntimeException | AssertionError error) {

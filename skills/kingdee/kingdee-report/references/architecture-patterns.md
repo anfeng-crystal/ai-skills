@@ -46,4 +46,4 @@ DataSetX dsX = session.fromInput(
 
 ## 本地复核
 
-[Java 测试](../tests/ReportTransformsTest.java)在独立 JVM 中使用 7.0 SDK 的受管线程生命周期、本地日志和内存数据，覆盖重复键、空集、两种换算的行序和空值，以及仅取首行时的输入读取数与关闭。用项目提供的 SDK 与依赖类路径编译 `assets/ReportTransforms.java` 和 `tests/ReportTransformsTest.java`，运行 `ReportTransformsTest`。保留项目的 JVM 选项。测试中的日志工厂和进程退出只用于独立测试，不能放进业务插件。
+在独立 JVM 中验证重复键、空集、换算行序和空值，并核对惰性读取数与关闭行为。

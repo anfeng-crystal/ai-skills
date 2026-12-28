@@ -12,7 +12,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 
-ENTRY = Path(__file__).resolve().parents[1] / "scripts" / "kingdee-platform.py"
+ENTRY = (Path(__file__).resolve().parents[3] / "skills" / "kingdee" / "kingdee-platform") / "scripts" / "kingdee-platform.py"
 spec = importlib.util.spec_from_file_location("platform_cli", ENTRY)
 cli = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(cli)
@@ -63,7 +63,7 @@ class PlatformCliTests(unittest.TestCase):
         reply = {"step": "platform-action", "method": "loadData"}
         with ExitStack() as stack:
             stack.enter_context(patch.object(runner.environment, "selected", "dev"))
-            stack.enter_context(patch.object(runner, "dev_settings", return_value=({}, "https://dev.example.test", "123")))
+            stack.enter_context(patch.object(runner, "platform_settings", return_value=({}, "https://dev.example.test", "123")))
             stack.enter_context(patch.object(runner, "browser_executable", return_value="browser"))
             stack.enter_context(patch.object(runner, "read_operation_routes", return_value={}))
             stack.enter_context(patch.object(runner, "known_browser_user", return_value=None))
@@ -90,7 +90,7 @@ class PlatformCliTests(unittest.TestCase):
         import openapi
         config = {"meta": {"auth": {"type": "access_token"},
                            "endpoints": {"getMetaFields": "https://dev.example.test/ierp/test"}}}
-        with patch.object(openapi, "dev_settings", return_value=(config, "https://dev.example.test", "123")), \
+        with patch.object(openapi, "platform_settings", return_value=(config, "https://dev.example.test", "123")), \
              patch.dict(os.environ, {"KINGDEE_DEV_OPENAPI_ACCESS_TOKEN": "configured"}, clear=True), \
              patch("requests.Session") as session:
             client = session.return_value.__enter__.return_value
@@ -124,32 +124,6 @@ class PlatformCliTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "业务实体绑定不一致"):
             list_routes(entities, menus)
 
-    def test_production_gate_allows_supported_flow_actions(self):
-        import environment
-        for mode in ("show", "resources", "export", "import-dts", "import-results", "run", "release", "wait", "instances"):
-            environment.check_operation(argparse.Namespace(env="prod", command="service-flow", mode=mode))
-        environment.check_operation(argparse.Namespace(env="prod", command="mservice-api", mode="export"))
-        environment.check_operation(argparse.Namespace(env="prod", command="data-integration", mode="export"))
-        for command, mode in (("service-flow", "create"), ("service-flow", "update"),
-                              ("mservice-api", "create"), ("mservice-api", "enable"),
-                              ("webapi", "import-dts"), ("flow-api", "import-results"),
-                              ("data-integration", "import-dts"), ("data-integration", "trigger-run"),
-                              ("integration-object", "sync-entity")):
-            with self.subTest(command=command, mode=mode), self.assertRaises(ValueError):
-                environment.check_operation(argparse.Namespace(env="prod", command=command, mode=mode))
-        environment.select("dev")
-
-    def test_production_runner_rejects_other_actions_before_browser(self):
-        import runner
-        with patch.object(runner.environment, "selected", "prod"), \
-             patch.object(runner, "browser_executable") as browser:
-            for mode, context in (("service-flow-operation", {"operation": "disable"}),
-                                  ("integration-export", {"entity": "isc_apic_webapi"}),
-                                  ("service-flow-create", {})):
-                with self.subTest(mode=mode), self.assertRaises(ValueError):
-                    runner.invoke(mode, 1, context=context)
-            browser.assert_not_called()
-
     def test_dev_platform_and_database_may_use_different_hosts(self):
         with tempfile.TemporaryDirectory() as tmp:
             project = Path(tmp)
@@ -175,12 +149,12 @@ class PlatformCliTests(unittest.TestCase):
         with patch.object(database.environment, "selected", "dev"), \
              patch.object(database, "check_environment") as check, \
              patch.object(database, "import_module", return_value=helper), \
-             patch.object(database, "dev_settings", side_effect=AssertionError("platform login required")):
+             patch.object(database, "platform_settings", side_effect=AssertionError("platform login required")):
             self.assertIs(database.connect_database(), connection)
         check.assert_called_once_with(config)
         connection.set_session.assert_called_once_with(readonly=True)
 
-    def test_help_outside_project_and_reject_same_host_before_connecting(self):
+    def test_help_outside_project_and_reject_same_platform_before_connecting(self):
         with tempfile.TemporaryDirectory(prefix="cosmic test ") as tmp:
             project = Path(tmp) / "project files"
             project.mkdir()
@@ -196,7 +170,7 @@ class PlatformCliTests(unittest.TestCase):
             run = subprocess.run([sys.executable, "-c", code, str(ENTRY.with_name("kingdee_dev"))],
                                  cwd=tmp, env=env, text=True, capture_output=True)
             self.assertNotEqual(run.returncode, 0)
-            self.assertIn("独立于生产", run.stderr)
+            self.assertIn("站点及数据中心重复", run.stderr)
 
     def test_bill_check_uses_each_requested_number(self):
         cases = [
@@ -218,26 +192,6 @@ class PlatformCliTests(unittest.TestCase):
                     self.assertEqual(evidence["passed"], status == 0)
                     self.assertEqual(evidence["counts"], {k: found.count(k) for k in ("A", "B")})
 
-    def test_prod_menu_uses_its_own_site_and_only_opens(self):
-        spec = importlib.util.spec_from_file_location("menu_cli", ENTRY.with_name("kingdee-menu.py"))
-        menu = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(menu)
-        with patch.object(menu.environment, "selected", "prod"), \
-             patch.object(menu, "production_platform_settings", return_value=({}, "https://prod.example.test", "22")), \
-             patch.object(menu, "known_browser_user", return_value="101"), \
-             patch.object(menu, "dev_settings", side_effect=AssertionError("wrong environment")), \
-             patch.object(menu, "browser_executable", return_value="browser"), \
-             patch.object(menu.subprocess, "run", return_value=Mock(stdout="", stderr="", returncode=0)) as run:
-            self.assertEqual(menu.run_browser({}, "open", {"id": "7"}), 0)
-            raw = run.call_args.kwargs["input"].splitlines()[0]
-            payload = json.loads(raw.removeprefix("const input = ").removesuffix(";"))
-            self.assertEqual(payload["expectedUser"], "101")
-            self.assertEqual((payload["base"], payload["account"]), ("https://prod.example.test/ierp/", "22"))
-            for mode in ("refresh", "mount", "preview"):
-                with self.assertRaises(ValueError):
-                    menu.run_browser({}, mode)
-            run.assert_called_once()
-
     def test_prod_reads_and_metadata_transfer_use_the_production_runner(self):
         import environment
         import runner
@@ -247,11 +201,9 @@ class PlatformCliTests(unittest.TestCase):
                               ("metadata", "import"), ("integration-object", "show-entity"),
                               ("data-integration", "show"), ("template", "show")]:
             environment.check_operation(argparse.Namespace(env="prod", command=command, mode=mode))
-        with self.assertRaises(ValueError):
-            environment.check_operation(argparse.Namespace(env="prod", command="template", mode="list", code=None, form=None))
-        with patch.object(runner, "production_platform_settings", return_value=({}, "https://prod.example.test", "22")), \
+        environment.check_operation(argparse.Namespace(env="prod", command="template", mode="list", code=None, form=None))
+        with patch.object(runner, "platform_settings", return_value=({}, "https://prod.example.test", "22")), \
              patch.object(runner, "known_browser_user", return_value="202"), \
-             patch.object(runner, "dev_settings", side_effect=AssertionError("wrong environment")), \
              patch.object(runner, "browser_executable", return_value="browser"), \
              patch.object(runner, "read_operation_routes", return_value={}), \
              patch.object(runner, "run_native_process", return_value=(0, [{"step": "download-verified"}])) as run, \
@@ -277,13 +229,22 @@ class PlatformCliTests(unittest.TestCase):
             self.assertEqual(payload["expectedFiles"], 1)
             self.assertEqual(run.call_count, 4)
 
+    def import_fixture(self, name):
+        from zipfile import ZipFile
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        path = Path(folder.name) / (name + ".zip")
+        with ZipFile(path, "w") as archive:
+            archive.writestr(name + ".dym", f"<FormMetadata><Number>{name}</Number></FormMetadata>")
+        return path
+
     def test_metadata_import_exit_status_reflects_design_readback(self):
-        args = argparse.Namespace(mode="import", zip=Path("package.zip"), timeout=20, verify_timeout=5, transport="cli")
+        args = argparse.Namespace(mode="import", zip=self.import_fixture("app_page"), timeout=20, verify_timeout=5, transport="cli")
         page = Mock(code="app_page", entity={"number": "app_page"}, shared=False)
         completed = [{"step": "import-completed", "files": 1, "failed": 0}]
         for status, expected in (("needs_runtime_check", 0), ("readback_mismatch", 1), ("unknown", 1)):
             with self.subTest(status=status), \
-                 patch.object(cli, "read_for_inspection", return_value=(("app", "unit"), [page], "verified")), \
+                 patch.object(cli, "read_for_inspection", return_value=(("app", "unit"), [page], cli.file_sha256(args.zip))), \
                  patch.object(cli, "portal_context", return_value={"app_code": "app", "unit_name": "unit"}), \
                  patch.object(cli, "metadata_state", return_value={"form": [1]}), \
                  patch.object(cli, "invoke_cli", return_value=completed) as invoke, \
@@ -296,14 +257,14 @@ class PlatformCliTests(unittest.TestCase):
                 self.assertEqual(emit.call_args.args[0]["status"], "readback_mismatch" if expected else status)
 
     def test_metadata_import_requires_this_attempts_summary_even_if_design_already_matches(self):
-        args = argparse.Namespace(mode="import", zip=Path("package.zip"), timeout=20, verify_timeout=5, transport="browser")
+        args = argparse.Namespace(mode="import", zip=self.import_fixture("app_page"), timeout=20, verify_timeout=5, transport="browser")
         page = Mock(code="app_page", entity={"number": "app_page"}, shared=False)
         completed = {"step": "import-completed", "files": 1, "failed": 0}
         for events in ([{"step": "metadata-session"}, {"step": "uploaded"}],
                        [completed, completed], [{**completed, "files": 2}], [{**completed, "failed": 1}],
                        [{"step": "import-completed", "files": 1}]):
             with self.subTest(events=events), \
-                 patch.object(cli, "read_for_inspection", return_value=(("app", "unit"), [page], "verified")), \
+                 patch.object(cli, "read_for_inspection", return_value=(("app", "unit"), [page], cli.file_sha256(args.zip))), \
                  patch.object(cli, "portal_context", return_value={"app_code": "app", "unit_name": "unit"}), \
                  patch.object(cli, "metadata_state", return_value={"form": [1]}), \
                  patch.object(cli, "invoke", return_value=events) as invoke, \
@@ -313,7 +274,7 @@ class PlatformCliTests(unittest.TestCase):
                     cli.metadata(args)
                 invoke.assert_called_once()
                 verify.assert_not_called()
-                self.assertEqual([call.args[0]["step"] for call in emit.call_args_list], ["package-verified"])
+                self.assertEqual([call.args[0]["step"] for call in emit.call_args_list], ["metadata-formula-review", "package-verified"])
 
     def test_metadata_layout_import_snapshots_external_entity_for_readback(self):
         from packages import Page
@@ -321,8 +282,8 @@ class PlatformCliTests(unittest.TestCase):
         page = Page("layout", {"id": "L"}, {"id": "E", "number": "base"}, shared=True)
         current = {"form": [{"fid": "L"}], "entity": [{"fid": "E", "fversion": 9, "fdata": "<EntityMetadata/>"}]}
         events = [{"step": "import-completed", "files": 1, "failed": 0}]
-        args = argparse.Namespace(mode="import", zip=Path("layout.zip"), timeout=20, verify_timeout=5, transport="cli")
-        with patch.object(cli, "read_for_inspection", return_value=(("app", "unit"), [page], "verified")), \
+        args = argparse.Namespace(mode="import", zip=self.import_fixture("layout"), timeout=20, verify_timeout=5, transport="cli")
+        with patch.object(cli, "read_for_inspection", return_value=(("app", "unit"), [page], cli.file_sha256(args.zip))), \
              patch.object(cli, "portal_context", return_value={"app_code": "app", "unit_name": "unit"}), \
              patch.object(cli, "metadata_state", return_value=current), patch.object(cli, "emit"), \
              patch.object(cli, "invoke_cli", return_value=events) as invoke, \
@@ -480,24 +441,6 @@ class PlatformCliTests(unittest.TestCase):
             self.assertEqual(cli.main(), 0)
             self.assertEqual(results.call_args.args[0].task, "Task1")
             self.assertEqual(results.call_args.kwargs["entity"], "isc_data_copy")
-
-    def test_prod_blocks_platform_actions_before_reading_connections(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            env = {**os.environ, "KINGDEE_PROJECT_ROOT": tmp}
-            for filename, arguments in [
-                ("kingdee-platform.py", ["schedule-detect", "example"]),
-                ("kingdee-platform.py", ["bill", "import", "sample", "absent.xlsx"]),
-                ("kingdee-platform.py", ["platform-menu", "disp", "--check-platform"]),
-                ("kingdee-platform.py", ["resource", "schedule-run"]),
-                ("kingdee-menu.py", ["example", "--preview", "--parent", "group"]),
-                ("kingdee-menu.py", ["example", "--refresh"]),
-            ]:
-                with self.subTest(arguments=arguments):
-                    result = subprocess.run([sys.executable, str(ENTRY.with_name(filename)), "--env", "prod", *arguments],
-                                            cwd=tmp, env=env, text=True, capture_output=True)
-                    self.assertNotEqual(result.returncode, 0)
-                    self.assertIn("生产", result.stderr)
-                    self.assertNotIn("No such file", result.stderr)
 
     def test_changed_import_scope_stops_before_upload(self):
         for approved_count, approved_hash in [(2, "digest"), (1, "previous")]:

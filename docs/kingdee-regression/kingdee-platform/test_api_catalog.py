@@ -9,7 +9,7 @@ import tempfile
 import unittest
 from unittest.mock import Mock, call, patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts" / "kingdee_dev"))
+sys.path.insert(0, str((Path(__file__).resolve().parents[3] / "skills" / "kingdee" / "kingdee-platform") / "scripts" / "kingdee_dev"))
 import api_catalog as catalog
 import environment
 import runner
@@ -138,8 +138,8 @@ class CatalogTests(unittest.TestCase):
         self.emit.assert_called_with("cleanup", created=True, granted=True, registered=None, authorized=None, restored=False)
 
     def test_profile_binding_and_client_only_insecure_flag(self):
-        self.mock(catalog, "dev_settings", return_value=(None, "https://first.invalid", "1"))
-        self.mock(catalog, "production_platform_settings", return_value=(None, "https://second.invalid", "2"))
+        profiles = {"dev": (None, "https://first.invalid", "1"), "prod": (None, "https://second.invalid", "2")}
+        self.mock(catalog, "platform_settings", side_effect=lambda: profiles[environment.selected])
         self.args.config.write_text(json.dumps({"base_url": "https://first.invalid/ierp", "accountId": "1",
                                                "client_id": "Demo"}), encoding="utf-8")
         self.args.config.chmod(0o600)
@@ -162,15 +162,16 @@ class CatalogTests(unittest.TestCase):
         self.mock(runner, "read_operation_routes", return_value={})
         self.mock(runner, "known_browser_user", return_value="8")
         native = self.mock(runner, "run_native_process", return_value=(0, [{"step": "done"}]))
-        for env, setting in (("dev", "dev_settings"), ("prod", "production_platform_settings")):
-            self.mock(runner, setting, return_value=(None, f"https://{env}.invalid", env))
-            environment.check_operation(argparse.Namespace(env=env, command="api-catalog", mode="verify"))
-            context = dict(entity="third_app", operation="grant", api=self.api)
-            runner.invoke("api-catalog", 10, context=context)
-            payload = native.call_args.args[1]
-            self.assertEqual((payload["environment"], payload["account"], payload["origin"]),
-                             (env, env, f"https://{env}.invalid"))
-        for override in ({"entity": "other"}, {"operation": "overwrite"}, {"api": {"code": "other"}}):
-            with self.assertRaises(ValueError):
-                runner.invoke("api-catalog", 10, context=dict(context, **override))
+        for env in ("dev", "prod"):
+            with self.subTest(env=env), patch.object(runner, "platform_settings",
+                                                    return_value=(None, f"https://{env}.invalid", env)):
+                environment.check_operation(argparse.Namespace(env=env, command="api-catalog", mode="verify"))
+                context = dict(entity="third_app", operation="grant", api=self.api)
+                runner.invoke("api-catalog", 10, context=context)
+                payload = native.call_args.args[1]
+                self.assertEqual((payload["environment"], payload["account"], payload["origin"]),
+                                 (env, env, f"https://{env}.invalid"))
+                for override in ({"entity": "other"}, {"operation": "overwrite"}, {"api": {"code": "other"}}):
+                    with self.assertRaises(ValueError):
+                        runner.invoke("api-catalog", 10, context=dict(context, **override))
         self.assertEqual(native.call_count, 2)
