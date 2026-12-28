@@ -19,16 +19,16 @@
     }
     * { box-sizing: border-box; }
     html { scroll-behavior: smooth; }
-    body { margin: 0; background: var(--bg); color: var(--text); line-height: 1.55; }
+    body { margin: 0; background: var(--bg); color: var(--text); line-height: 1.65; }
     header, main { max-width: 1120px; margin: 0 auto; padding: 28px; }
     header { padding-top: 36px; }
     h1 { margin: 0 0 8px; font-size: 30px; line-height: 1.15; letter-spacing: 0; }
     h2 { margin: 0 0 14px; font-size: 18px; letter-spacing: 0; }
     .meta, .toolbar { display: flex; flex-wrap: wrap; gap: 10px; }
     .meta { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
-    .pill, .control, .input { border: 1px solid var(--line); border-radius: 6px; background: var(--panel); }
-    .pill { border-radius: 999px; padding: 4px 10px; }
-    .toolbar { position: sticky; top: 0; z-index: 2; margin-top: 18px; padding: 12px; background: color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter: blur(10px); border: 1px solid var(--line); border-radius: 8px; }
+    .control, .input { border: 1px solid var(--line); border-radius: 6px; background: var(--panel); }
+    .meta { gap: 4px 16px; }
+    .toolbar { position: sticky; top: 0; z-index: 2; margin-top: 18px; padding: 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
     .control, .input { min-height: 36px; padding: 0 11px; font: inherit; color: var(--text); }
     .input { flex: 1 1 280px; min-width: 0; }
     .control { cursor: pointer; transition: border-color 150ms ease, background-color 150ms ease, transform 150ms ease; }
@@ -38,14 +38,14 @@
     .status { color: var(--muted); font-size: 13px; align-self: center; }
     section { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 20px; margin-bottom: 16px; }
     .summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
-    .metric { border: 1px solid var(--line); border-radius: 8px; padding: 14px; }
+    .metric { padding: 4px 0; }
     .metric strong { display: block; font-size: 26px; line-height: 1.1; }
     .metric span { color: var(--muted); font-size: 13px; }
     table { width: 100%; border-collapse: collapse; font-size: 14px; }
     th, td { border-bottom: 1px solid var(--line); padding: 10px; text-align: left; vertical-align: top; }
     th { color: var(--muted); font-weight: 600; }
     [hidden] { display: none !important; }
-    details { border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; }
+    details { border-top: 1px solid var(--line); padding: 12px 0; }
     details + details { margin-top: 10px; }
     summary { cursor: pointer; font-weight: 600; }
     .matched { outline: 2px solid color-mix(in srgb, var(--accent) 24%, transparent); outline-offset: 2px; }
@@ -54,8 +54,10 @@
     .medium { color: var(--warn); }
     .ok { color: var(--accent); }
     @media (max-width: 640px) {
-      header, main { padding: 20px 14px; }
+      header, main { padding: 20px 16px; }
       h1 { font-size: 24px; }
+      .control, .input { min-height: 44px; }
+      summary { padding: 9px 0; }
       .toolbar { position: static; }
       .control { flex: 1 1 auto; }
       table { display: block; overflow-x: auto; white-space: nowrap; }

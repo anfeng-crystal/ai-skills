@@ -18,10 +18,10 @@
     * { box-sizing: border-box; }
     body { margin: 0; min-height: 100vh; background: var(--bg); color: var(--text); display: grid; place-items: center; padding: 24px; }
     main { width: min(920px, 100%); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: clamp(24px, 5vw, 48px); }
-    .eyebrow { color: var(--accent); font-weight: 700; letter-spacing: 0; overflow-wrap: anywhere; }
+    .eyebrow { color: var(--muted); font-size: 13px; letter-spacing: 0; overflow-wrap: anywhere; }
     h1 { margin: 10px 0 18px; font-size: clamp(28px, 5vw, 54px); line-height: 1.05; letter-spacing: 0; }
     .scores { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 28px 0; }
-    .score { border: 1px solid var(--line); border-radius: 8px; padding: 16px; }
+    .score { padding: 4px 0; }
     .score strong { display: block; font-size: clamp(26px, 5vw, 44px); line-height: 1; }
     .score span { color: var(--muted); font-size: 13px; }
     .delta strong { color: var(--accent2); }
@@ -40,7 +40,8 @@
     th, td { border-bottom: 1px solid var(--line); padding: 9px; text-align: left; }
     th { color: var(--muted); font-weight: 600; }
     @media (max-width: 640px) {
-      body { padding: 12px; place-items: start center; }
+      body { padding: 16px; place-items: start center; }
+      button { min-height: 44px; }
       .scores { grid-template-columns: 1fr; }
       button { flex: 1 1 auto; }
       table { display: block; overflow-x: auto; white-space: nowrap; }
@@ -52,9 +53,9 @@
     <div class="eyebrow">{{generatedAt}} · {{sourceLabel}}</div>
     <h1>{{title}}</h1>
     <section class="scores">
-      <div class="score"><strong>{{scoreBefore}}</strong><span>Before</span></div>
-      <div class="score"><strong>{{scoreAfter}}</strong><span>After</span></div>
-      <div class="score delta"><strong>{{scoreDelta}}</strong><span>Delta</span></div>
+      <div class="score"><strong>{{scoreBefore}}</strong><span>优化前</span></div>
+      <div class="score"><strong>{{scoreAfter}}</strong><span>优化后</span></div>
+      <div class="score delta"><strong>{{scoreDelta}}</strong><span>变化</span></div>
     </section>
     <nav class="actions" aria-label="成果卡片视图">
       <button type="button" data-tab="dimensions" aria-pressed="true">维度变化</button>
