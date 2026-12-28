@@ -4,7 +4,7 @@
 
 This repo is the shared skill source for supported agents on Windows, macOS and Linux. A parent workspace may pin it as a Git submodule; host install directories are not the source of truth.
 
-[金蝶开发与测试](skills/kingdee/README.md)按交付结果选入口。平台操作和业务验收已拆分。[独立插件 0.6.5](https://github.com/anfeng-crystal/ai-skills/releases/tag/kingdee-dev-v0.6.5) 合并元数据分析与变更，支持本地 ZIP 样式对照和复用 DEV 浏览器会话。[npm 使用说明](https://www.npmjs.com/package/kingdee-dev)提供完整安装、按需安装和使用示例。同一宿主只需启用一套。
+[金蝶开发与测试](skills/kingdee/README.md)按交付结果选入口。从原生规则设计到实际首页和菜单验收，各阶段有独立入口。[独立插件](https://github.com/anfeng-crystal/kingdee-dev/releases) 合并元数据分析与变更，提供 DEV 与生产共用的原生 CLI 和本地 ZIP 样式对照。[npm 使用说明](https://www.npmjs.com/package/kingdee-dev)提供完整安装、按需安装和使用示例。同一宿主只需启用一套。
 
 | 界面任务 | 从哪里开始 |
 | --- | --- |
@@ -21,21 +21,27 @@ This repo is the shared skill source for supported agents on Windows, macOS and 
 | 核对服务流程分支、画出完整预览或核实只有坐标和标注发生变化 | [ISCB 画布](skills/kingdee/kingdee-iscb-script/references/flow-canvas.md) |
 | 排查报表查询、过滤、导出及数据集生命周期 | [kingdee-report](skills/kingdee/kingdee-report/SKILL.md) |
 | 只查菜单、取包回导、查调度或实例、管理接口登记并回读 | [kingdee-platform](skills/kingdee/kingdee-platform/SKILL.md) · [命令索引](skills/kingdee/kingdee-platform/references/platform-cli.md) |
-| 验证预览与保存、跨端同步、依赖、回退、超时恢复和报表性能 | [kingdee-testing](skills/kingdee/kingdee-testing/SKILL.md) · [验收材料与命令](skills/kingdee/kingdee-testing/references/backend-checks.md) |
+| 按依赖选复测范围，核对新增与保存、跨端同步、回退、超时恢复和报表性能 | [kingdee-testing](skills/kingdee/kingdee-testing/SKILL.md) · [验收材料与命令](skills/kingdee/kingdee-testing/references/backend-checks.md) |
+
+用 [原生设计检查](skills/kingdee/kingdee-metadata-change/references/native-design.md) 比较同版模板与候选的受控字段、来源、列组、列表方案、移动卡片和数量精度。用 [脚本检查](skills/kingdee/kingdee-kingscript/references/host-long.md) 核宿主标识、操作上下文、动态依赖、事务监听、日期与查询重载。按环境和版本复用基线，批量检查差量，证据留本地并按缺口续办。
+
+批量改包用 `metadata_package_guard.py review-batch` 输出一次摘要。详细证据留在本轮报告，按逻辑名只改差量并检查受影响项。
+
+需要 Gradle 编译证据时，Java 检查使用 `cosmic-post-check.py --require-gradle`。KingScript 检查用 `check-project.mjs --fail-on-bridge-risk` 识别宿主调用风险。真实保存、回读和事务回调分别验收。
 
 已有本地复现工程时，按工程入口重现问题并核对修复后的业务结果。平台验收按实际环境和授权范围取证，分别核对配置、运行版本和页面行为。
+
+金蝶业务验收可按依赖复用有效回执，用 `regression` 定位待验项，`resume` 核实超时结果，`delta` 按主键检查单头、分录、库存和反写。元数据批次可核对语言包与运行字段。脚本批次先预览版本、制品和挂载，按授权逐项处理。现场结果按真实入口、身份和持久数据确认。
 
 仓库维护时，在[金蝶回归测试目录](docs/kingdee-regression/README.md)运行本批回归用例。
 
 ## 金蝶开发包发行
 
-在同一个 GitHub Release 中上传已验收的 `kingdee-dev-X.Y.Z.tgz` 和单行 `SHA256SUMS`，再以 `kingdee-dev-vX.Y.Z` 标签发布正式版。在 [GitHub Actions](https://github.com/anfeng-crystal/ai-skills/actions/workflows/publish-kingdee-dev.yml) 确认该标签已触发发布即可。草稿、预发布和其他组件的发行不会上传到 npm。
-
-[发布工作流](.github/workflows/publish-kingdee-dev.yml)从 Release 取得原包，核对 SHA-256、包名和版本，通过 npm 受信任发布上传原包。工作流只读取 npm 版本元数据，核对包名、版本以及 `dist.integrity` 与原包 SHA-512 摘要是否一致。需要重试时，从 `main` 手动运行同一工作流并填写正式标签。若该版本已存在，工作流只做核对。
+npm 软件包由独立的 `anfeng-crystal/kingdee-dev` 仓库发布。将新版本及验收通过的制品摘要提交到该仓库的 `main` 后，GitHub Actions 会重建并校验安装包，创建 GitHub Release，经 npm 可信发布上传同一个制品，再核对 npm 的 `dist.integrity`。 [发布工作流](https://github.com/anfeng-crystal/kingdee-dev/actions/workflows/publish-kingdee-dev.yml)
 
 ## Codex 中切换金蝶入口
 
-只装一套时直接使用。若既要跟随本地源码迭代，又要随时切回发行版，先在当前用户下安装[完整插件](https://github.com/anfeng-crystal/ai-skills/releases/tag/kingdee-dev-v0.6.5)并将本仓金蝶目录链接到 `~/.codex/skills` 和 `~/.agents/skills`。在本仓根目录用 Python 3.11 或更高版本运行下列命令。切换命令省略 `--apply` 时只预览。
+只装一套时直接使用。若既要跟随本地源码迭代，又要随时切回发行版，先在当前用户下安装[完整插件](https://github.com/anfeng-crystal/kingdee-dev/releases)并将本仓金蝶目录链接到 `~/.codex/skills` 和 `~/.agents/skills`。在本仓根目录用 Python 3.11 或更高版本运行下列命令。切换命令省略 `--apply` 时只预览。
 
 ```sh
 python3 scripts/select-kingdee.py status
