@@ -9,7 +9,7 @@ import sys
 from xml.etree import ElementTree
 
 from environment import PROJECT_ROOT
-from database import SKILL_ROOT, platform_settings, metadata_state
+from database import platform_settings, metadata_state
 import environment
 from operation_routes import METADATA_PORTAL_FORMS, read_operation_routes
 from platform_auth import BROWSER_SESSION_SCRIPT, browser_session_cache, isolated_browser_session, known_browser_user
@@ -133,7 +133,7 @@ def monitor_logs(args):
     approval = (args.approval_ref or "").strip()
     if not scope or not approval:
         raise ValueError("日志查询和监听须指定 --scope 和 --approval-ref")
-    skill = Path(os.environ.get("KINGDEE_OBSERVABILITY_SKILL") or SKILL_ROOT.parent / "kingdee-observability")
+    skill = Path(os.environ.get("KINGDEE_OBSERVABILITY_SKILL") or environment.companion("kingdee-observability"))
     tool = skill.expanduser().resolve() / "scripts" / "monitor-logs.py"
     if not tool.is_file():
         raise ValueError("请将 KINGDEE_OBSERVABILITY_SKILL 指向已安装的 kingdee-observability 目录")

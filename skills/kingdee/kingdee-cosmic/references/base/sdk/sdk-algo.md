@@ -2,7 +2,7 @@
 
 ## 入口与版本
 
-用于过滤、排序、聚合、关联和流式结果消费；报表完整取数合同与精确 API 路由到 [kingdee-report](../../../../kingdee-report/SKILL.md)，简单 ORM 取数见 [sdk-orm-access.md](sdk-orm-access.md)。Algo 是进程内计算引擎，不能代替所有 `DynamicObject` 业务操作，也不能保证任意数据规模都不会 OOM。
+用于过滤、排序、聚合、关联和流式结果消费；报表完整取数合同与精确 API 路由到 kingdee-report（`kingdee-report`），简单 ORM 取数见 [sdk-orm-access.md](sdk-orm-access.md)。Algo 是进程内计算引擎，不能代替所有 `DynamicObject` 业务操作，也不能保证任意数据规模都不会 OOM。
 
 以下方法以实际 `bos-algo-7.0.jar` 与官方 V7.0.1 Javadoc 互核。社区入门/接口正文提供用法合同，不据文章更新时间推 SDK 版本。类均位于 `kd.bos.algo`。
 

@@ -33,7 +33,7 @@ python3 scripts/kingdee-platform.py --env dev api-app show ExampleTokenTest --ou
 - `expiryStatus` 只表示停止时间在未来（`future`）、已过（`expired`）或无法确认（`unknown`）。后两种情况下 `ensure` 退出非零。`show` 成功表示已完成回读，仍需查看该状态与独立认证结果。
 - 新建时本地随机生成密钥，在保存应用前独占写入权限为 `0600` 的私有 JSON，路径须未占用。密钥不进入命令行或日志。保存响应异常时先按原编码回读，保留私有文件，不自动重放保存。切勿为了重试直接删除该文件。
 - 浏览器临时页退出前，CLI 显式关闭用户详情、认证策略和应用表单，新建保存后先关闭再按编码回读。若关闭未确认，检查该应用的编辑占用及原保存结果，不要重复保存或接管其他人的会话。
-- 第三方应用回读与认证分别验证。用 [kingdee-openapi-client](../../kingdee-openapi-client/SKILL.md) 的 `auth-check --config <私有 JSON>` 核对认证。令牌签发不证明业务 API 已授权。
+- 第三方应用回读与认证分别验证。用 kingdee-openapi-client（`kingdee-openapi-client`） 的 `auth-check --config <私有 JSON>` 核对认证。令牌签发不证明业务 API 已授权。
 
 ## OpenAPI 登记核对
 
@@ -48,7 +48,7 @@ python scripts/kingdee-platform.py --env prod api-inspect /v2/app/query --expect
 
 ## 清单接口验证
 
-仅当获准在目标环境临时登记、授予指定测试应用单项访问权并在验后恢复时，使用 `api-catalog verify`。已有登记和权限且只需调用时，直接用 [catalog-check](../../kingdee-openapi-client/references/query-and-probe.md#联机验证和恢复)。这里使用开放服务云 API 管理的 `openapi_apilist`，集成云 `webapi import-dts` 处理另一类登记。
+仅当获准在目标环境临时登记、授予指定测试应用单项访问权并在验后恢复时，使用 `api-catalog verify`。已有登记和权限且只需调用时，直接用 catalog-check（`kingdee-openapi-client/references/query-and-probe.md`）。这里使用开放服务云 API 管理的 `openapi_apilist`，集成云 `webapi import-dts` 处理另一类登记。
 
 从工程根目录运行，脚本路径指向本 Skill。选择 `--env dev` 或 `--env prod`，用同一环境[现有增强型 Token 测试应用](#增强型-token-测试应用)的私有 JSON，另选一条独立核实的查询登记，替换示例名称和路径。复用当前代理控制的 ego-browser 任务空间时可加 `--task-space <任务空间编号>`。
 
@@ -71,7 +71,7 @@ python3 scripts/kingdee-platform.py --env dev api-catalog verify \
 | `api-catalog-check` | `target=self` 和 `target=reference` 都须 `passed=true`。分别检查 `catalog` 中的匹配计数及分页范围 |
 | `api-catalog-cleanup` | `created` 和 `granted` 表示本次确认新增的登记和授权。将最终 `registered`、`authorized` 与初始值对照，确认 `restored=true`。无法回读时两个状态均为 `null` |
 
-即使清单查询失败，命令也会尝试撤回本次新增授权，并在确认归属和引用后清理本次新增的临时登记。遇到并发变更、响应丢失或恢复未确认，先核对原生任务、登记内码和应用授权，再决定如何恢复。缺少清理结果、`restored=false` 或状态未知时，不能假定已恢复。可参照[原生登记与单项授权步骤](../../kingdee-openapi-client/references/query-and-probe.md#核实登记和单项授权)逐项核对。
+即使清单查询失败，命令也会尝试撤回本次新增授权，并在确认归属和引用后清理本次新增的临时登记。遇到并发变更、响应丢失或恢复未确认，先核对原生任务、登记内码和应用授权，再决定如何恢复。缺少清理结果、`restored=false` 或状态未知时，不能假定已恢复。可参照原生登记与单项授权步骤（`kingdee-openapi-client/references/query-and-probe.md`）逐项核对。
 
 ## 元数据
 
@@ -92,9 +92,9 @@ python scripts/kingdee-platform.py --env prod metadata import 生产候选.zip
 python scripts/kingdee-platform.py --env prod metadata export 页面编码 --output 生产回导后.zip
 ```
 
-离线 `review-formulas` 接受多个候选，按需重复 `--template`。退出 2 时逐包核[表达式、编号与权限项](../../kingdee-metadata-change/references/native-design.md)。导入两种传输在上传前复查同一包，无法解析或函数注册未确认时停止。遇扩展函数，两步使用同一份 `--function-registry`。多语言与提前取号校验仅提示复核，确认目标语言和生成时点后再继续。
+离线 `review-formulas` 接受多个候选，按需重复 `--template`。退出 2 时逐包核表达式、编号与权限项（`kingdee-metadata-change/references/native-design.md`）。导入两种传输在上传前复查同一包，无法解析或函数注册未确认时停止。遇扩展函数，两步使用同一份 `--function-registry`。多语言与提前取号校验仅提示复核，确认目标语言和生成时点后再继续。
 
-使用原生普通页面 ZIP。单独导出的 PC 布局包可以导入，CLI 在目标环境核对其表单、应用、分组和共享实体，并在导入后核对布局变更与共享实体原设计。基础表单和 PC 布局分别导入。缺少基础对象时先补基础依赖。已有对象按 [review-group](../../kingdee-metadata-change/references/field-change-rules.md#实体与派生布局成组预检)检查新父配旧布局、旧父配新布局及最终组合。两种顺序均受阻时先处理依赖。
+使用原生普通页面 ZIP。单独导出的 PC 布局包可以导入，CLI 在目标环境核对其表单、应用、分组和共享实体，并在导入后核对布局变更与共享实体原设计。基础表单和 PC 布局分别导入。缺少基础对象时先补基础依赖。已有对象按 review-group（`kingdee-metadata-change/references/field-change-rules.md`）检查新父配旧布局、旧父配新布局及最终组合。两种顺序均受阻时先处理依赖。
 
 `export`、`session` 和 `import` 默认通过当前工程的登录配置及已验证会话使用纯 CLI。导出按编码定位页面，下载开发者平台原生 ZIP，核对应用、分组和页面身份后保存。PC 布局导出保留平台原生的单表单结构。`session` 用于按需核对导入入口。只有确认纯 CLI 未覆盖所需动作或环境时，才使用下面的浏览器兜底。
 
@@ -208,7 +208,7 @@ python scripts/kingdee-platform.py logs query 0123456789abcdef --scope 本次范
 python scripts/kingdee-platform.py logs watch 0123456789abcdef --scope 本次范围 --approval-ref 授权依据 --duration 30
 ```
 
-`resource` 读取验收样本及运行记录。`logs query/watch` 使用 Monitor，两个环境都须传入 `--scope` 和 `--approval-ref`。服务器直连见[容器日志](../../kingdee-observability/references/server-container-logs.md)。
+`resource` 读取验收样本及运行记录。`logs query/watch` 使用 Monitor，两个环境都须传入 `--scope` 和 `--approval-ref`。服务器直连见容器日志（`kingdee-observability/references/server-container-logs.md`）。
 
 `query-template` 调用平台原生 KSQL 查询分析器，以模板编码查一条系统库记录。
 
@@ -271,7 +271,7 @@ python scripts/kingdee-platform.py integration-tool convert-code --from curl --t
 
 `show` 默认使用 ego-browser。任务空间的默认标签若被扩展接管，在同一空间用 `task.newPage()` 取得空白页，保留原页和登录身份。macOS 受限进程无法启动桌面 Chrome 时停止该启动路径，不能自行改用其他身份或取消隔离。需要隔离只读详情时，加 `--isolated-browser`。按 `--env` 选择站点、数据中心和账号。DEV 使用 `KINGDEE_DEV_USERNAME` 和 `KINGDEE_DEV_PASSWORD`，生产使用 `KINGDEE_PROD_USERNAME` 和 `KINGDEE_PROD_PASSWORD`。临时登录必须与该账号已绑定的身份一致，不允许接管其他设备。退出时清理临时 Chromium 和专用会话文件。核对 `service-flow-loaded` 中的流程编码、`numberMatch=true`、正数 `items` 和最终的 `service-flow-readback`。此选项不执行流程。
 
-隔离模式需要 Node.js、Playwright 和无头 Chromium。完整仓库按[依赖检查和浏览器安装](../../../automation/playwright/references/cli.md)恢复组件。独立安装时在能被脚本解析的依赖目录安装 Playwright 并运行 `npx playwright install chromium --only-shell`。浏览器启动失败时不会切换到用户的浏览器。
+隔离模式需要 Node.js、Playwright 和无头 Chromium。先在执行脚本的目录检查 `node -p "require.resolve('playwright')"`。缺包时按工程的依赖管理方式安装 Playwright，缺浏览器时运行 `npx playwright install chromium --only-shell`。浏览器启动失败时不会切换到用户的浏览器。
 
 原生复制生成独立停用草稿。资源追加、在指定别名前插入、替换，以及按别名单条或批量删除均已实测。使用 `resources` 按顺序回读引用。对于准备发布的隔离流程，先核对图、入参和资源。已发布且启用的人工流程可用 `run --input` 传 JSON 标量或数组。原生表达式使用 `--expressions`，同一个变量只用其中一种。用 `--expect-values` 校验实际实例快照。已有实例选 `wait`。
 

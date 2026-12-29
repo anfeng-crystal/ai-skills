@@ -10,11 +10,11 @@ import sys
 
 import environment
 from api_catalog_dts import invalid_constant, read_definition, unique_object
-from database import SKILL_ROOT, cursor, platform_settings, route_database
+from database import cursor, platform_settings, route_database
 from runner import invoke
 
 
-CLIENT_SKILL = Path(os.environ.get("KINGDEE_OPENAPI_CLIENT_SKILL", SKILL_ROOT.parent / "kingdee-openapi-client"))
+CLIENT_SKILL = Path(os.environ.get("KINGDEE_OPENAPI_CLIENT_SKILL", environment.companion("kingdee-openapi-client")))
 CLIENT = CLIENT_SKILL.expanduser() / "scripts" / "kingdee_openapi.py"
 
 

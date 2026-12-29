@@ -9,7 +9,7 @@ DEV 与生产共用命令、参数、平台权限、预检与回读。按 `--env
 1. `kingdee-platform.py` 操作资源，`kingdee-menu.py` 定位菜单。原生表单命令由 CLI 复用目标数据中心的登录会话，调用方直接读取命令结果。
 2. 先按要完成的开发操作或验收点选择命令，从同环境回读唯一业务编码、表单、菜单或实例。普通应用用菜单脚本的位置参数 `表单标识`；有歧义时补充 `--app`、`--parent`、`--name`。集成、调度用下表的菜单命令。在线执行前核对任务许可、数据源指向、目标对象和原状态。
 3. 解析 stdout 的 JSON 和进程退出码。按编码、内码、发布版本、任务号或实例回读终态。指定预期时要检查断言字段；纯查询成功仍需比对业务预期。原生步骤的 `step` 和 `traceIds` 可用于关联查询。
-4. 状态未明时按[写入与超时恢复](#写入与超时恢复)续办。`logs query` 按 TraceId、带时区的时间段及行数查 Monitor。需按类名筛选或直连服务器时，按[日志来源](../../kingdee-observability/SKILL.md)选择入口，证据脱敏。
+4. 状态未明时按[写入与超时恢复](#写入与超时恢复)续办。`logs query` 按 TraceId、带时区的时间段及行数查 Monitor。需按类名筛选或直连服务器时，按日志来源（`kingdee-observability`）选择入口，证据脱敏。
 
 `junit` 和 `schedule-detect` 会执行作业，菜单 `--preview` 会填表，`--parse-only` 会上传并建立解析任务。`test-fixture` 只覆盖内置示例。复用已有授权，越出范围才停。
 
@@ -122,7 +122,7 @@ DEV 与生产共用命令、参数、平台权限、预检与回读。按 `--env
 | 命令族 | 操作与子命令 |
 | --- | --- |
 | `api-app` | 按编码 `show`、不保存的 `preview`、缺失时才创建的 `ensure`，见[增强型 Token 测试应用](platform-cli-manual.md#增强型-token-测试应用) |
-| `api-catalog` | `verify` 可按需临时导入指定的 `queryOpenApi` 定义、添加单项授权并在验证后恢复。见[清单接口验证](platform-cli-manual.md#清单接口验证)。仅查询已授权登记用 [catalog-check](../../kingdee-openapi-client/references/query-and-probe.md#核对-queryopenapi-清单) |
+| `api-catalog` | `verify` 可按需临时导入指定的 `queryOpenApi` 定义、添加单项授权并在验证后恢复。见[清单接口验证](platform-cli-manual.md#清单接口验证)。仅查询已授权登记用 catalog-check（`kingdee-openapi-client/references/query-and-probe.md`） |
 | `api-inspect` | 按完整路径核对 HTTP 动词、登记方法名、自定义分类与分组，见[参数与断言](platform-cli-manual.md#openapi-登记核对) |
 | `metadata` | `review-formulas` 离线批量核对表达式、编号与模板，再按授权使用 `inspect`、`session`、`import`、`export`。`export`、`session` 和 `import` 默认纯 CLI，支持普通页面及独立 PC 布局 ZIP。已登录本任务空间时可直接指定 `--task-space` 复用会话，见[浏览器兜底](platform-cli-manual.md#浏览器兜底)。`session` 只核对导入窗口。`import` 核对文件汇总、设计态及运行主记录，实际入口按验收要求复核。 |
 | `portal`、`menu`、`script` | [应用、分组、首页、菜单和脚本](native-portal.md) |

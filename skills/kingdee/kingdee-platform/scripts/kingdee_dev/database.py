@@ -132,7 +132,7 @@ def connect_database(dbname=None):
     if dbname is not None and dbname not in environment.profile().get("dbRoutes", {}).values():
         raise ValueError("只支持当前环境已映射的业务数据库")
     tools = Path(os.environ.get(
-        "KINGDEE_METADATA_SCRIPTS", SKILL_ROOT.parent / "kingdee-metadata-analyzer" / "scripts"
+        "KINGDEE_METADATA_SCRIPTS", environment.companion("kingdee-metadata-analyzer") / "scripts"
     )).expanduser().resolve()
     if not (tools / "cosmic-metadata-analyzer.py").is_file():
         raise ValueError("请将 KINGDEE_METADATA_SCRIPTS 指向已安装的 kingdee-metadata-analyzer 脚本目录")

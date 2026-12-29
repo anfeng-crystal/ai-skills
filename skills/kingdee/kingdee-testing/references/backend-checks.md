@@ -1,6 +1,6 @@
 # 后端流程与执行证据
 
-先按需求选下表的一行，用任务当前环境、对象和版本建立独立证据目录。把原件、预期、已授权操作范围和回退方法记在执行记录里。预期由业务规则和用户确认的基线确定。执行时沿用[平台命令的授权范围](../../kingdee-platform/references/platform-cli.md#写入与超时恢复)，通过[平台命令索引](../../kingdee-platform/references/platform-cli.md#命令索引)取得导出、回执及回读。每个动作保留原操作标识。不要为补证重复写入。
+先按需求选下表的一行，用任务当前环境、对象和版本建立独立证据目录。把原件、预期、已授权操作范围和回退方法记在执行记录里。预期由业务规则和用户确认的基线确定。执行时沿用[平台命令的授权范围](../runtime/kingdee-platform/references/platform-cli.md#写入与超时恢复)，通过[平台命令索引](../runtime/kingdee-platform/references/platform-cli.md#命令索引)取得导出、回执及回读。每个动作保留原操作标识。不要为补证重复写入。
 
 | 任务 | `--workflow` | 目录内必须有 | 重点 |
 | --- | --- | --- | --- |
@@ -50,7 +50,7 @@ python3 scripts/kingdee-accept.py "<单项清单.json>"
 
 ## 标准单据编号
 
-仅用于同类标准单据已核实配置了新增预览、保存和提交取号的场景。按[标准单据新增与首次保存](../../kingdee-platform/references/native-numbering.md#标准单据新增与首次保存)采集同版运行挂载和原始页面证据。`form` 是表单插件次数，其余键是对应操作的有效编码插件次数。清单示意如下。
+仅用于同类标准单据已核实配置了新增预览、保存和提交取号的场景。按[标准单据新增与首次保存](../runtime/kingdee-platform/references/native-numbering.md#标准单据新增与首次保存)采集同版运行挂载和原始页面证据。`form` 是表单插件次数，其余键是对应操作的有效编码插件次数。清单示意如下。
 
 ```json
 {"kind":"native-number",

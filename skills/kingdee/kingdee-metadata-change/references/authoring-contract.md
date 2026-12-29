@@ -38,9 +38,9 @@
 
 ```bash
 python3 scripts/metadata_author.py inspect original.zip
-python3 scripts/metadata_author.py plan knowledge/dev-current original.zip --contract change.json
-python3 scripts/metadata_author.py apply knowledge/dev-current original.zip --contract change.json --output candidate.zip
-python3 scripts/metadata_author.py validate knowledge/dev-current original.zip candidate.zip --contract change.json
+python3 scripts/metadata_author.py plan @dev original.zip --contract change.json
+python3 scripts/metadata_author.py apply @dev original.zip --contract change.json --output candidate.zip
+python3 scripts/metadata_author.py validate @dev original.zip candidate.zip --contract change.json
 ```
 
 原始 `FormMetadata` 或 `EntityMetadata` 单文件可将上面的输入和候选分别换成 `original.xml`、`candidate.xml`，合同绑定原件哈希。单文件省略 `document`。先按页面、父容器、节点类型和身份核对目标，仅给出设计 XML 未授权修改时只做检查。保留原件的声明、命名空间、签名和未涉及节点，无需为粘贴场景统一重排或剥除 BOM。

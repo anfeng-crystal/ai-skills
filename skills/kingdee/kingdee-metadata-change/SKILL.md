@@ -14,11 +14,13 @@ metadata:
 
 ## 变更路由与输入
 
+离线标准资料按[同环境知识库](references/knowledge-base.md#换机和独立安装)选择 `@dev`、`@prod` 或明确目录。缺少资料时先完成包内检查。
+
 只读查字段、挂载或包外引用用 `kingdee-metadata-analyzer`。Java、页面 JS/CSS、KDApi 控件分别交 `kingdee-cosmic`、`kingdee-frontend-script`、`kingdee-custom-control`。DDL、数据迁移和回填交 `kingdee-sql-and-data`。在线编辑、导入、发布和数据库写入各按授权执行。
 
 ## 导入范围与整包恢复
 
-按环境、对象和版本复用已核准原包，普通页面与独立 PC 布局分别取证。缺包或获准回导时走 [平台元数据操作](../kingdee-platform/SKILL.md#元数据操作)，优先纯 CLI。普通变更在本地副本编辑 XML，按原目录和成员打包。
+按环境、对象和版本复用已核准原包，普通页面与独立 PC 布局分别取证。缺包或获准回导时走 平台元数据操作（`kingdee-platform`），优先纯 CLI。普通变更在本地副本编辑 XML，按原目录和成员打包。
 
 先查目标节点、继承与引用。只改包时交候选、原件和差异。导入前逐对象对照整批原件与最终候选的规则和挂载，列明变更、保留项、风险、阻断依据、缺证和可继续步骤。技术检查与授权分列。挂载证据的 `source` 固定写 `kingdee-metadata-analyzer`，附可追溯的 `reference`。
 
@@ -39,15 +41,17 @@ metadata:
 
 苍穹删除元数据后，业务库可能仍保留对应表和列。删除应用、实体、分录或字段前，留存原包、实际表列映射、依赖和恢复材料。用 [review-storage 核对物理存储](references/field-change-rules.md#物理存储核对) 比对候选或明确撤销的原实体。只移除页面控件不能触发删列。
 
-变更后分别回读平台设计态、运行态及目标业务库。按授权通过平台 [storage-cleanup](../kingdee-platform/references/native-storage.md) 清理已授权且已确认独占的空表或无值列，再查数据库目录。其他数据迁移和 DDL 交 `kingdee-sql-and-data`。共享、复用和非落库项须有保留或豁免依据。残留、映射不全、未授权清理或尚未回读时，列明未完成项。恢复时还须核实物理结构及原数据。
+变更后分别回读平台设计态、运行态及目标业务库。按授权通过平台 storage-cleanup（`kingdee-platform/references/native-storage.md`） 清理已授权且已确认独占的空表或无值列，再查数据库目录。其他数据迁移和 DDL 交 `kingdee-sql-and-data`。共享、复用和非落库项须有保留或豁免依据。残留、映射不全、未授权清理或尚未回读时，列明未完成项。恢复时还须核实物理结构及原数据。
 
 ## 节点编辑流程
+
+联动规则须区分手工更正、改选和解除引用。只清理已经失效的关联值，保留用户在当前业务范围内的有效输入。
 
 按[原生设计顺序](references/native-design.md)先核字段类型、引用属性、F7、权限和界面与业务规则，再核操作校验、模板编号及转换反写。列出可复现的缺口再补代码。导入前对照同版模板运行 `review-formulas` 整批检查。
 
 新建或改造低代码单据先核同版本标准模板、项目规范和同类在用单据。列清继承的编号、必录、唯一性、引用、状态与保存操作。优先保留原生机制，逐项说明确需扩展的业务差异。样本标签不能填作系统单号。
 
-自动编号先核业务控制开关、规则作用对象、分段、启用状态、预览与手改策略，对照[同版标准单据](../kingdee-platform/references/native-numbering.md#标准单据新增与首次保存)，按继承结果核新增表单及各操作实际启用的编码插件。组合操作不能重复挂载。不用脚本或 Java 自行占号、保号或校验固定格式。若编码规则的业务对象选不到该单，先查当前版本 F7 过滤和运行态。苍穹 7.0 可对照实体的 `BusinessControl/BusinessControl/CodeNumber` 和 `t_meta_mainentityinfo.fcodenumber`。在本地 XML 改源配置，回导、重导核对后走标准编码规则菜单。不要直接改运行表、流水表或手工模拟取号。
+自动编号先核业务控制开关、规则作用对象、分段、启用状态、预览与手改策略，对照[同版标准单据](references/first-save.md)，按继承结果核新增表单及各操作实际启用的编码插件。组合操作不能重复挂载。不用脚本或 Java 自行占号、保号或校验固定格式。若编码规则的业务对象选不到该单，先查当前版本 F7 过滤和运行态。苍穹 7.0 可对照实体的 `BusinessControl/BusinessControl/CodeNumber` 和 `t_meta_mainentityinfo.fcodenumber`。在本地 XML 改源配置，回导、重导核对后走标准编码规则菜单。不要直接改运行表、流水表或手工模拟取号。
 
 已启用新增预览时，真实菜单新增未填即须见号。普通首次保存后按主键核对保存、列表、重开和库值。失败重试单列。分组复用、条件切换和并发逆序按业务要求另验。
 

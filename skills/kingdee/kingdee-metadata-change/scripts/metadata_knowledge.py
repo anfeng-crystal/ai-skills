@@ -2238,9 +2238,32 @@ def authoring_knowledge_errors(root: Path, manifest: dict[str, Any], payloads: d
     return errors
 
 
+def knowledge_path(value: str) -> Path:
+    """Resolve an explicit environment selector without searching other projects."""
+    if value not in ("@dev", "@prod"):
+        return Path(value).expanduser().resolve()
+    environment = value[1:]
+    configured = os.environ.get("KINGDEE_KNOWLEDGE_HOME")
+    bundled = Path(__file__).resolve().parents[1] / "knowledge"
+    roots = [Path(configured).expanduser()] if configured else [bundled, Path.home() / ".kingdee-dev" / "knowledge"]
+    for base in roots:
+        folder = base / (environment + "-current")
+        if not folder.exists() and not folder.is_symlink():
+            continue
+        try:
+            source = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))["source"]
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            raise ContractError(f"{environment} 知识库缺少有效的来源清单") from exc
+        if not isinstance(source, dict) or source.get("environment") != environment:
+            raise ContractError(f"知识库环境与 {environment} 不符")
+        return folder.resolve()
+    raise ContractError(f"未找到 {environment} 知识库。请用 copy-knowledge 迁移到 {environment}-current，"
+                        "设置 KINGDEE_KNOWLEDGE_HOME 指向父目录，或显式传入已核对的目录。")
+
+
 def copy_knowledge(args: argparse.Namespace) -> int:
     """Copy one verified private catalog without carrying project configuration or sessions."""
-    source = Path(args.knowledge).expanduser().resolve()
+    source = knowledge_path(args.knowledge)
     output = Path(args.output).expanduser().absolute()
     names = {
         "entity-types.json", "form-types.json", "control-types.json", "model-matrix.json",
@@ -2286,7 +2309,7 @@ def copy_knowledge(args: argparse.Namespace) -> int:
 
 
 def verify_knowledge(args: argparse.Namespace) -> int:
-    root = Path(args.knowledge).expanduser().resolve()
+    root = knowledge_path(args.knowledge)
     manifest, payloads = load_knowledge_bundle(root)
     errors = authoring_knowledge_errors(root, manifest, payloads)
     if errors:
@@ -2298,7 +2321,7 @@ def verify_knowledge(args: argparse.Namespace) -> int:
 
 
 def schema_show(args: argparse.Namespace) -> int:
-    root = Path(args.knowledge).expanduser().resolve()
+    root = knowledge_path(args.knowledge)
     manifest, payloads = load_knowledge_bundle(root)
     errors = validate_knowledge_bundle(manifest, payloads)
     if errors:
@@ -2364,7 +2387,7 @@ def schema_show(args: argparse.Namespace) -> int:
 
 
 def binding_show(args: argparse.Namespace) -> int:
-    root = Path(args.knowledge).expanduser().resolve()
+    root = knowledge_path(args.knowledge)
     manifest, payloads = load_knowledge_bundle(root)
     errors = validate_knowledge_bundle(manifest, payloads)
     if errors:
@@ -2382,7 +2405,7 @@ def binding_show(args: argparse.Namespace) -> int:
 
 
 def operation_show(args: argparse.Namespace) -> int:
-    root = Path(args.knowledge).expanduser().resolve()
+    root = knowledge_path(args.knowledge)
     manifest, payloads = load_knowledge_bundle(root)
     errors = validate_knowledge_bundle(manifest, payloads)
     if errors:
@@ -2418,7 +2441,7 @@ def operation_show(args: argparse.Namespace) -> int:
 
 
 def model_show(args: argparse.Namespace) -> int:
-    root = Path(args.knowledge).expanduser().resolve()
+    root = knowledge_path(args.knowledge)
     manifest, payloads = load_knowledge_bundle(root)
     errors = validate_knowledge_bundle(manifest, payloads)
     if errors:
@@ -2429,7 +2452,7 @@ def model_show(args: argparse.Namespace) -> int:
 
 
 def side_show(args: argparse.Namespace) -> int:
-    root = Path(args.knowledge).expanduser().resolve()
+    root = knowledge_path(args.knowledge)
     manifest, payloads = load_knowledge_bundle(root)
     errors = validate_knowledge_bundle(manifest, payloads)
     if errors:
@@ -2440,7 +2463,7 @@ def side_show(args: argparse.Namespace) -> int:
 
 
 def mainentity_show(args: argparse.Namespace) -> int:
-    root = Path(args.knowledge).expanduser().resolve()
+    root = knowledge_path(args.knowledge)
     manifest, payloads = load_knowledge_bundle(root)
     errors = validate_knowledge_bundle(manifest, payloads)
     if errors:

@@ -40,7 +40,7 @@ DEV 与生产共用原生命令、参数和安全校验，各用独立工程配�
 
 先用 `metadata review-formulas 候选甲.zip 候选乙.zip --template 标准模板.zip` 离线核对整批，按对象复核继承的标准字段、原生权限和实际规则。以登录用户和组织的真实授权为准，不自行附加人员建档或绑定条件。
 
-分析包或编辑候选分别用 `kingdee-metadata-analyzer` 和 `kingdee-metadata-change`。复用同环境、同对象、同版本的有效包。缺件时首选纯 CLI，普通页面和独立 PC 布局用 `metadata export` 分别取原生 ZIP，用 `metadata inspect` 检查，获准后直接用 `metadata import` 导入并回读。首次核对入口时可用 `metadata session` 验证窗口。新环境先具备基础表单。已有环境用 [review-group](../kingdee-metadata-change/references/field-change-rules.md#实体与派生布局成组预检)交叉核对当前包和候选，按可行顺序导入。
+分析包或编辑候选分别用 `kingdee-metadata-analyzer` 和 `kingdee-metadata-change`。复用同环境、同对象、同版本的有效包。缺件时首选纯 CLI，普通页面和独立 PC 布局用 `metadata export` 分别取原生 ZIP，用 `metadata inspect` 检查，获准后直接用 `metadata import` 导入并回读。首次核对入口时可用 `metadata session` 验证窗口。新环境先具备基础表单。已有环境用 review-group（`kingdee-metadata-change/references/field-change-rules.md`）交叉核对当前包和候选，按可行顺序导入。
 
 仅当纯 CLI 确实未覆盖目标环境、包类型或动作时，才按[元数据命令与浏览器兜底](references/platform-cli-manual.md#元数据)切换。浏览器直达开发者平台的目标应用及功能分组，按 DOM 定位控件。权限拒绝、包校验失败或提交结果未明时先排查原步骤。业务首页用于按要求验收实际业务入口。
 

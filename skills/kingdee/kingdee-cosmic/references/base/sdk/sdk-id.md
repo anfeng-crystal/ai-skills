@@ -18,7 +18,7 @@
 
 启用 `IDServiceConf2ZK.isEnableDifferentCluster()` 对应分支时，13 位区域由 worker 和集群号共用。worker 由目标环境的分配器协调。公式用于识别布局，仅凭时间、任取 worker 或查目标表未重号，均无法保证与正在发号的其他节点互斥。[金蝶 ID 服务配置说明](https://developer.kingdee.com/article/116229053962551552)
 
-在本地 `bos-dataentity-7.0.jar`、`bos-dbengine-7.0.jar` 和 `bos-id-7.0.jar` 中，`Uuid16.create()` 构造对象时调用 `DB.genStringId("")` → `ID.genStringId()` → `Base39Coder.toString(ID.genLongId())`。`Uuid16.toString()` 返回该值。Base39 字符表按数值从 0 到 38 排列为 `+/0123456789=ABCDEFGHIJKLMNOPQRSTUVWXYZ`，按 39 取余、逆序输出，无固定长度填充。数据库侧参数绑定和预取号操作见 SQL Skill 的[新增流程](../../../../kingdee-sql-and-data/references/insert-with-platform-id.md)。
+在本地 `bos-dataentity-7.0.jar`、`bos-dbengine-7.0.jar` 和 `bos-id-7.0.jar` 中，`Uuid16.create()` 构造对象时调用 `DB.genStringId("")` → `ID.genStringId()` → `Base39Coder.toString(ID.genLongId())`。`Uuid16.toString()` 返回该值。Base39 字符表按数值从 0 到 38 排列为 `+/0123456789=ABCDEFGHIJKLMNOPQRSTUVWXYZ`，按 39 取余、逆序输出，无固定长度填充。数据库侧参数绑定和预取号操作见 SQL Skill 的新增流程（`kingdee-sql-and-data/references/insert-with-platform-id.md`）。
 
 ## 核心 API
 

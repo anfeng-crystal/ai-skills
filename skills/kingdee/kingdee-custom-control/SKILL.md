@@ -1,6 +1,6 @@
 ---
 name: kingdee-custom-control
-description: "开发、修复或交付苍穹独立 KDApi 控件本体，核对方案 ID、生命周期、双端测试、构建和 ZIP。页面调用已有控件用 kingdee-frontend-script。"
+description: "开发、修复或交付苍穹独立 KDApi 控件，核对方案 ID、生命周期、构建和 ZIP。按约定端别测试，双端共用时两端都测。页面调用已有控件用 kingdee-frontend-script。"
 ---
 
 # Kingdee KDApi Controls

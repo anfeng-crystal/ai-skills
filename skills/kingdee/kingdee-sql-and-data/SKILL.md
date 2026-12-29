@@ -18,20 +18,20 @@ metadata:
 
 设计表结构时先明确一条记录代表什么、由谁维护、何时更新。已有引用能满足实时展示时直接取值，明确要求快照、人工修订或定期持久化时保存并验证。分别说明统计对象、汇总范围和可见范围。按已确认口径和数据权限取数，现有权限不足以核实总体时说明缺口。总量不拆成无需求的维度分录。同一业务字段对齐类型和长度。对端报文要编码和名称时可从引用展开，不强制本端再存一份。面向业务方的目标表说明只呈现采用的结构和字段含义。已排除的方案、技术字段取舍和内部验证过程不写进正文。
 
-已有离线库时按对应引擎只读打开，先查结构，无需连接平台。同步核值按[逐笔同步对账](references/db-query.md#逐笔同步对账)关联原实例与两端快照，区分原动作与补写。
+已有离线库时按对应引擎只读打开，先查结构，无需连接平台。同步核值按[逐笔同步对账](references/db-query.md#逐笔同步对账)关联原实例与两端快照，区分原动作与补写。已有脱敏清单可运行 `python3 scripts/reconcile_sync.py events.json` 检查漏回执、实例复用和字段差异。
 
-报表取数和性能用[苍穹报表](../kingdee-report/SKILL.md)，单据过滤、保存用[实体读写](../kingdee-cosmic/references/query-dataset.md)。脚本相对本 Skill。
+报表取数和性能用苍穹报表（`kingdee-report`），单据过滤、保存用实体读写（`kingdee-cosmic/references/query-dataset.md`）。脚本相对本 Skill。
 
 | 任务 | 入口与边界 |
 |---|---|
 | 联机查询、对账、索引 | 按[只读查询](references/db-query.md)核对环境和路由。PostgreSQL 用 `scripts/kingdee-readonly-query.py` |
-| 造数或取号 | 按[前置数据与临时键](references/test-fixtures.md)只补缺失条件，不预写被测结果。独立新建时只复用引用，保留原单。取号不启动苍穹、不建草稿。另有启动要求时仍需交接[就绪实例](../kingdee-testing/references/delivery-evidence.md#本地就绪与用户验收) |
+| 造数或取号 | 按[前置数据与临时键](references/test-fixtures.md)只补缺失条件，不预写被测结果。独立新建时只复用引用，保留原单。取号不启动苍穹、不建草稿。另有启动要求时仍需交接就绪实例（`kingdee-testing/references/delivery-evidence.md`） |
 | 增删改或迁移 | 核对[变更契约](references/approved-data-change.md)，新增主表或分录查[键来源](references/insert-with-platform-id.md) |
 | KSQL 校验 | `scripts/validate_ksql.py` 做[本地方言预检](references/ksql-spec.md)。ISCB 服务流程转 `kingdee-iscb-script` |
 | 预置数据与配置 | 按[配置定位和 Git 泄露检查](references/config-management.md)核对来源，用[生成器](references/preset-data-script.md)限范围读取，输出审阅稿 |
 | 元数据转 DDL | 按[物理列契约](references/metadata-ddl-contract.md)用 `scripts/metadata_to_ddl.py` 生成建表和索引。既有列变更核对来源、历史及语言列，导入后按实建差异处理 |
 | 删除应用、实体或存储字段 | 按[同步删除表与列](references/metadata-ddl-contract.md#同步删除表与列)核对原映射、实际库和依赖，授权内备份并清理，独立查库确认。仅删除模板或控件不删列 |
-| 导入模板 | 按[回填规则](references/import-workbook.md)保留模板结构并预检，按[平台命令范围](../kingdee-platform/references/platform-cli.md)下载、导入和回读 |
+| 导入模板 | 按[回填规则](references/import-workbook.md)保留模板结构并预检，按平台命令范围（`kingdee-platform/references/platform-cli.md`）下载、导入和回读 |
 
 ## 数据核对流程
 

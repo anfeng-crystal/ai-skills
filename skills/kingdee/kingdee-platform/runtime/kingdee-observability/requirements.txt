@@ -1,0 +1,2 @@
+# Only needed for a new Monitor sign-in. Offline tools use the standard library.
+cryptography

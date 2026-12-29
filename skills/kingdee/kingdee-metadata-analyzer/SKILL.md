@@ -32,7 +32,7 @@ metadata:
 
 改包和刷新基对象知识用 `kingdee-metadata-change`，签名用 `kingdee-sdk-helper`。Java、报表和 KingScript 用各自 Skill。
 
-整页评审按[页面验收](../kingdee-testing/references/ui-testing.md)分别核对 UI、交互、样式和逻辑。属性按模型、控件类型和实际下拉选项核实，保留未取得的运行证据。
+整页评审按页面验收（`kingdee-testing/references/ui-testing.md`）分别核对 UI、交互、样式和逻辑。属性按模型、控件类型和实际下拉选项核实，保留未取得的运行证据。
 
 ## 失败处理与输出
 

@@ -74,7 +74,7 @@ public abstract class UtilsDemo {
 
 实际 7.0 的普通 `toJsonString` / `fromJsonString` 路径使用 Jackson；另有 `toJSONStringForTS` 路径使用 FastJson，不能概括整类“基于 FastJson”。默认单参序列化路径配置了忽略 null 值，解析异常也可能抛出运行时异常；接口要求保留 null、精确金额或日期格式时，按目标重载和 DTO 合同核验真实样本。
 
-上述 `readJson` 是为调用方提供 `Class<T>` 类型参数的包装，不改变平台原方法的 `Class<?>` 签名。嵌套泛型集合、DynamicObject 元数据还原不应仅凭一个 `Class` 推定完整恢复。KingScript 的 JS 原生对象用其 JSON 能力；Java 对象与 JS 对象混用时转 [KingScript Skill](../../../../kingdee-kingscript/SKILL.md) 核对，不把 Java 工具当所有对象通用的序列化器。
+上述 `readJson` 是为调用方提供 `Class<T>` 类型参数的包装，不改变平台原方法的 `Class<?>` 签名。嵌套泛型集合、DynamicObject 元数据还原不应仅凭一个 `Class` 推定完整恢复。KingScript 的 JS 原生对象用其 JSON 能力；Java 对象与 JS 对象混用时转 KingScript Skill（`kingdee-kingscript`） 核对，不把 Java 工具当所有对象通用的序列化器。
 
 ## 依据
 

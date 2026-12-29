@@ -5,6 +5,13 @@ import os
 from pathlib import Path
 
 
+def companion(name):
+    """Resolve internal dependencies in a standalone install or the original sibling layout."""
+    root = Path(__file__).resolve().parents[2]
+    runtime = root / "runtime"
+    return (runtime if (runtime / name).is_dir() else root.parent) / name
+
+
 def project_root():
     configured = os.environ.get("KINGDEE_PROJECT_ROOT")
     if configured:

@@ -45,9 +45,12 @@ def cache_path(origin, account, username):
 
 
 def existing_path(path):
-    """Only the local Skill knows its previous store. Explicit directories stay isolated."""
+    """Consult one legacy location only when no explicit current store was requested."""
     if os.environ.get("KINGDEE_CLI_SESSION_DIR") or os.path.lexists(path):
         return path
+    configured = os.environ.get("KINGDEE_LEGACY_SESSION_DIR")
+    if configured:
+        return Path(configured).expanduser() / path.name
     repo = SKILL_ROOT.parent.parent.parent
     old = repo / ".kingdee-cli-sessions" if (repo / ".git").exists() else Path.home() / ".cache" / "kingdee-cli-sessions"
     return old / path.name
@@ -153,7 +156,8 @@ def captcha_candidate(content, project_root):
     interpreter = os.environ.get("KINGDEE_CAPTCHA_PYTHON") or str(project_root / "monitor-tools" / ".venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python"))
     # A separately installed plugin can live outside the login skill's parent.
     configured = os.environ.get("KINGDEE_OBSERVABILITY_SKILL")
-    observation = Path(configured).expanduser() if configured else SKILL_ROOT.parent / "kingdee-observability"
+    base = SKILL_ROOT / "runtime" if (SKILL_ROOT / "runtime/kingdee-observability").is_dir() else SKILL_ROOT.parent
+    observation = Path(configured).expanduser() if configured else base / "kingdee-observability"
     helper = observation / "scripts" / "monitor-captcha-ocr.py"
     if not helper.is_file():
         raise ValueError("当前验证步骤缺少 kingdee-observability 辅助文件，请安装该组件并用 KINGDEE_OBSERVABILITY_SKILL 指向其目录")

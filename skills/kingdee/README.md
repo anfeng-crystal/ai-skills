@@ -14,6 +14,14 @@ PC 业务验收支持按完整中文名定位运行菜单、核对常规字段�
 
 普通表单优先在原 ZIP 的副本中修改 XML。导入前用[本地设计器](kingdee-metadata-change/assets/designer/README.md)比较样式，导入后按需求从业务入口核验。
 
+## 单装与验证
+
+macOS、Linux 和 Windows 上可完整复制任一 `kingdee-*` 目录。测试、平台、登录、报表四个入口在 `runtime` 内带有所需脚本或解析器，宿主只需发现所选的 `SKILL.md`。按任务准备 Node.js 22+、Python 3.12、登录依赖 `requests` 和 `pycryptodome` 或 JDK。Windows 可将 `python3` 换成 `py -3`。
+
+换机时用 `KINGDEE_KNOWLEDGE_HOME` 指定知识库父目录，`@dev` 对应 `dev-current`，`@prod` 对应 `prod-current`。按[迁移步骤](kingdee-metadata-change/references/knowledge-base.md#换机和独立安装)校验来源和环境。旧会话须回读身份，KCS 可用 `KINGDEE_CA_FILE` 指定可信证书。账号、私有模板和工程配置由目标环境提供。
+
+维护脚本后，从仓库根目录运行 `python3 scripts/sync-kingdee-runtime.py --write` 更新副本，省略 `--write` 可检查一致性。用 `python3 docs/kingdee-regression/standalone.py` 逐个复制 18 个入口到隔离目录验证。
+
 ## 批次变更与验收
 
 在元数据变更入口用 `review-batch --control-key` 核对同键控件的原件和候选声明。暂存、发布或撤销后先检查当前页，再重开核实。PC 脚本用 `ui.assertState` 比对按钮、占位符、锁定和可见性，回归清单用 `requiredCases` 检查缺项。已有查询响应时可在 OpenAPI 客户端用 `query_check.py` 离线对账，不会重新调用接口。

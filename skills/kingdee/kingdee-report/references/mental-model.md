@@ -4,9 +4,9 @@
 
 | 需求 | 入口与返回值 |
 | --- | --- |
-| 表格取数、动态列 | [AbstractReportListDataPlugin](../../kingdee-cosmic/references/base/plugin/plugin-report-data.md) 的 `query(ReportQueryParam, Object)` 返回 `DataSet`，列定义另查 `getColumns` |
+| 表格取数、动态列 | AbstractReportListDataPlugin（`kingdee-cosmic/references/base/plugin/plugin-report-data.md`） 的 `query(ReportQueryParam, Object)` 返回 `DataSet`，列定义另查 `getColumns` |
 | 左树节点 | `AbstractReportTreeDataPlugin.query(ReportQueryParam, String)` 返回 `List<TreeNode>` |
-| 选择条件、表头、列事件、导出 | [AbstractReportFormPlugin](../../kingdee-cosmic/references/base/plugin/plugin-report-form.md) 的相应事件 |
+| 选择条件、表头、列事件、导出 | AbstractReportFormPlugin（`kingdee-cosmic/references/base/plugin/plugin-report-form.md`） 的相应事件 |
 
 表格与树的签名已核对本地 7.0 依赖。节点参数、右表选中对象、首查时机和挂载按目标版本确认。构建左树时保留既有右表，右表过滤问题从选中对象的传递查起。普通单据树形列表用 `kingdee-cosmic`。
 
@@ -22,7 +22,7 @@
 
 ## 2. 三层数据访问(报表只读)
 
-表格取数用 `QueryServiceHelper.queryDataSet`，小型辅助集合可用 `query`，按缓存合同选 `BusinessDataServiceHelper.loadSingleFromCache`。按[实体查询与平台例外](../../kingdee-cosmic/references/query-dataset.md)核对字段、范围及授权。报表链不执行保存、操作服务或底层写入。
+表格取数用 `QueryServiceHelper.queryDataSet`，小型辅助集合可用 `query`，按缓存合同选 `BusinessDataServiceHelper.loadSingleFromCache`。按实体查询与平台例外（`kingdee-cosmic/references/query-dataset.md`）核对字段、范围及授权。报表链不执行保存、操作服务或底层写入。
 
 ## 3. 无状态设计
 
@@ -38,6 +38,6 @@
 - 预览前先确定谁还需要完整结果。若要交给报表引擎，首次消费前 `copy()`，只读并关闭预览副本。读过首行再取迭代器或补复制可能抛错。复制即使只预览一行也可能读完整个源。
 - 所核 7.0 的 `count(field, distinct)` 计字段非空值，第二参数控制去重。用 `1、null、1、3` 验证，分别得 3 和 2，均非总行数。计数会消费并关闭该数据集。`cache` 也按消费处理。
 - 简单投影可复用同一 `Row`，推进游标前提取所需字段值。所核 `join` 直到 `finish()` 才建立输出依赖，构建中别提前关闭输入。共享源时一个分支结束不代表其他分支已完成。
-- 异常或提前退出时释放自己持有的输入、副本与派生结果。返回给引擎的 DataSet 及其依赖上下文保持可读，见[资源边界](../../kingdee-cosmic/references/base/sdk/sdk-algo.md#资源与使用边界)。
+- 异常或提前退出时释放自己持有的输入、副本与派生结果。返回给引擎的 DataSet 及其依赖上下文保持可读，见资源边界（`kingdee-cosmic/references/base/sdk/sdk-algo.md`）。
 
 行访问器和消费行为参考 [Algo简介](https://dev.kingdee.com/open/detail/sdk/2377816588901431296)（Cosmic V8.0.1，更新于 2026-06-16，2026-09-26 已读正文）。该页区分单 Java 进程 Algo 与分布式 AlgoX。目标重载和资源交接按实际依赖核验。

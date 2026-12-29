@@ -31,6 +31,7 @@ if str(SCRIPT_DIR) not in sys.path:
 from metadata_knowledge import (  # noqa: E402
     ContractError,
     authoring_knowledge_errors,
+    knowledge_path,
     direct_properties,
     element_action,
     element_oid,
@@ -1799,7 +1800,7 @@ def inspect_command(args: argparse.Namespace) -> int:
 
 def plan_command(args: argparse.Namespace) -> int:
     artifact = Artifact.load(Path(args.baseline))
-    knowledge = Knowledge(Path(args.knowledge))
+    knowledge = Knowledge(knowledge_path(args.knowledge))
     contract = read_change_spec(Path(args.contract))
     _, public = resolve_contract(knowledge, artifact, contract)
     status = "ready" if all(item["status"] == "ready" for item in public) else "blocked"
@@ -1823,7 +1824,7 @@ def plan_command(args: argparse.Namespace) -> int:
 
 def apply_command(args: argparse.Namespace) -> int:
     artifact = Artifact.load(Path(args.baseline))
-    knowledge = Knowledge(Path(args.knowledge))
+    knowledge = Knowledge(knowledge_path(args.knowledge))
     contract = read_change_spec(Path(args.contract))
     resolved, public = resolve_contract(knowledge, artifact, contract)
     if not all(item["status"] == "ready" for item in resolved):
@@ -1854,7 +1855,7 @@ def apply_command(args: argparse.Namespace) -> int:
 def validate_command(args: argparse.Namespace) -> int:
     baseline = Artifact.load(Path(args.baseline))
     candidate = Artifact.load(Path(args.candidate))
-    knowledge = Knowledge(Path(args.knowledge))
+    knowledge = Knowledge(knowledge_path(args.knowledge))
     contract = read_change_spec(Path(args.contract))
     resolved, public = resolve_contract(knowledge, baseline, contract)
     issues = []
@@ -1885,7 +1886,7 @@ def validate_command(args: argparse.Namespace) -> int:
 def verify_candidate_command(args: argparse.Namespace) -> int:
     baseline = Artifact.load(Path(args.baseline))
     candidate = Artifact.load(Path(args.candidate))
-    knowledge = Knowledge(Path(args.knowledge))
+    knowledge = Knowledge(knowledge_path(args.knowledge))
     contract = read_change_spec(Path(args.contract))
     platform_only = args.command == "verify-platform-candidate"
     resolved, issues = verify_candidate(knowledge, baseline, candidate, contract, platform_only=platform_only)

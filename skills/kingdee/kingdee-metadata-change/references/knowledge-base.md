@@ -4,6 +4,10 @@
 
 ## 换机和独立安装
 
+知识库参数可传目录、`@dev` 或 `@prod`。两种简写分别选择 `dev-current`、`prod-current`。设置 `KINGDEE_KNOWLEDGE_HOME` 时只查指定的父目录，未设置时依次查本入口的 `knowledge` 和用户目录的 `.kingdee-dev/knowledge`。找到的清单无效或环境不符就停止，不切换其他来源。不同项目分别指定目录。
+
+用 `python3 scripts/metadata_knowledge.py verify-knowledge @dev` 校验，生产改用 `@prod`。缺资料时仍可做包内检查。不要把其他环境的资料当成本环境证据。
+
 在本 Skill 根目录运行 `python3 scripts/metadata_knowledge.py copy-knowledge 原目录 --environment dev --output 新目录`。生产用 `--environment prod` 并另选目录。命令只复制指定环境的清单、结构和标准记录，在复制前后校验环境及内容，拒绝覆盖已有目录。无须登录或访问数据库。
 
 新机用 `python3 scripts/metadata_knowledge.py verify-knowledge 新目录` 复查。将该目录作为 `metadata_author.py` 所需的知识库参数。放在插件缓存和版本库外的私有位置，下次升级继续使用。校验通过只说明副本完整，变更前另核目标版本。公开安装包不含项目快照。

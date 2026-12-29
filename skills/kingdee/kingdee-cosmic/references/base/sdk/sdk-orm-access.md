@@ -6,7 +6,7 @@
 
 业务读写先按[实体查询、过滤与单据写入](../../query-dataset.md)选用平台服务。以下重载来自实际 7.0 的 `bos-ormengine`、`bos-dataentity`、`bos-algo`、`bos-dbengine`，公开 V7.0.1 文档辅助核对。
 
-精确 API 用 [SDK Helper](../../../../kingdee-sdk-helper/SKILL.md) 的查询脚本、目标项目依赖或官方版本文档核验，不依赖某个宿主独有工具名称。实体属性先按真实元数据确认；报表取数、DataSet 流水线另看 [查询与 DataSet](../../adv/query-dataset.md)。
+精确 API 用 SDK Helper（`kingdee-sdk-helper`） 的查询脚本、目标项目依赖或官方版本文档核验，不依赖某个宿主独有工具名称。实体属性先按真实元数据确认；报表取数、DataSet 流水线另看 [查询与 DataSet](../../adv/query-dataset.md)。
 
 ## ORM：保留真实重载，控制查询范围
 

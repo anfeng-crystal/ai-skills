@@ -21,12 +21,12 @@ metadata:
 
 ## SDK 输入与取证流程
 
-低代码单据先核[原生规则与操作](../kingdee-metadata-change/references/native-design.md)，仅为已确认的缺口补脚本。部署后核对设计态挂载、脚本版本及实际运行插件链，空关系记录不足以判定可删除。
+低代码单据先核原生规则与操作（`kingdee-metadata-change/references/native-design.md`），仅为已确认的缺口补脚本。部署后核对设计态挂载、脚本版本及实际运行插件链，空关系记录不足以判定可删除。
 
 1. 复用现有脚本、工具函数、SDK 封装及有效目标证据。局部修改就地完成。已有方法能满足调用就直接使用，避免为未出现的版本差异新增适配层。沿用已确认的产品与版本，`7.0` 不推定补丁，不因 `8.0` 示例改变目标。补丁未知但工程声明已能确认所需 API 时继续。依赖冲突时报告差异，只暂停依赖未确认签名的部分。
 2. 按目标项目依赖、同版 `.d.ts`、SDK、JAR 或 Javadoc 核实导入、对象类型与继承链、重载和事件签名。索引、示例和其他补丁只作线索。事件参数沿用声明，不能自行放宽为 `any`。例如表单插件与控件监听器的 `afterBindData` 可能同名异参。
 3. 提示与回调先核对当前视图声明。`showConfirm` 需回传结果时选带监听器的重载，`confirmCallBack` / `messageBoxClosed` 用 `MessageBoxClosedEvent`，先核回调标识和原业务对象。子页面关闭再查 `ClosedCallBackEvent` 或 `BillClosedCallBackEvent`。
-4. 单据脚本涉及列表过滤、查询或写入时，沿用[实体读写](../kingdee-cosmic/references/query-dataset.md)的筛选范围、批量取数与保存操作原则。方法和参数按目标脚本 SDK 的声明选用。
+4. 单据脚本涉及列表过滤、查询或写入时，沿用实体读写（`kingdee-cosmic/references/query-dataset.md`）的筛选范围、批量取数与保存操作原则。方法和参数按目标脚本 SDK 的声明选用。
 
 已有声明或具体卡片时直接读。位置不明时按问题查下表。
 
@@ -39,11 +39,11 @@ metadata:
 
 ## 现场报错与长整型
 
-先查[宿主长整型、标识类型及风险检查](references/host-long.md)。用目标工程和 SDK 运行 `check-project.mjs --check-host-long --review-native`，按输出位置核对实际宿主和[默认值、状态与授权](../kingdee-cosmic/references/query-dataset.md#默认值状态与授权)。同一逻辑复用到 PC、移动、列表和报表时全批检查。
+先查[宿主长整型、标识类型及风险检查](references/host-long.md)。用目标工程和 SDK 运行 `check-project.mjs --check-host-long --review-native`，按输出位置核对实际宿主和默认值、状态与授权（`kingdee-cosmic/references/query-dataset.md`）。同一逻辑复用到 PC、移动、列表和报表时全批检查。
 
 `status: pass` 只说明本次 TS 和声明检查通过。用目标工程原生编译器构建本次脚本，核对退出码与新产物。可用 `python3 scripts/ks-source-location.py 部署包.ks --source 送编译.ts --compile-log 单脚本编译日志` 比对包内源码和非空产物摘要。日志可省略，`verifiedMarkerMatched` 仅指日志有匹配的 Verified 标识，不能证明产物新鲜或已发布。若出现 `BABEL_TRANSFORM_ERROR`，先保留失败版本、日志和编译器版本，按最小差异定位转译不支持的语法，修改后重编受影响脚本。不要以旧包或 TS 通过替代。
 
-修改前先取原动作的 Trace、实例、运行模块版本和最早异常。用回读匹配实际发布版本，再按源映射定位。用 `kingdee-platform script show` 保存回读，或复用本次成功部署的 `script-import-readback`，用下列工具核对源码、编译产物和源映射摘要。命令只返回位置与摘要，行和列均从 1 开始。
+排查现场报错时，修改前先取原动作的 Trace、实例、运行模块版本和最早异常。用回读匹配实际发布版本，再按源映射定位。用 `kingdee-platform script show` 保存回读，或复用本次成功部署的 `script-import-readback`，用下列工具核对源码、编译产物和源映射摘要。命令只返回位置与摘要，行和列均从 1 开始。
 
 ```sh
 python3 scripts/ks-source-location.py 部署包.ks --published 发布回读.jsonl --line 生成行

@@ -15,7 +15,7 @@
 
 需要平台号时，复用本批预分配清单、已授权的目标集群发号接口或已有服务端入口，将实际返回值作为参数带入 SQL。只为取号不启动本地苍穹、调试节点或额外保存草稿。仅有 JAR 和 JDBC 连接时，不能把 Java 方法当 SQL 函数。没有可用来源时保留绑定参数，说明缺失的取号依据，继续其他准备。用户指定只用数据库时不擅自改走平台。
 
-本地 7.0 的 `IDGenner` 使用毫秒差、worker 和同毫秒序列。自行拼雪花号、`MAX(fid)+1`、随机 UUID 或 Base36 都无法替代该实体的平台主键约定。实现细节与字符顺序见[分布式 ID](../../kingdee-cosmic/references/base/sdk/sdk-id.md)。[金蝶 ID 使用说明](https://developer.kingdee.com/article/116221178603181568)
+本地 7.0 的 `IDGenner` 使用毫秒差、worker 和同毫秒序列。自行拼雪花号、`MAX(fid)+1`、随机 UUID 或 Base36 都无法替代该实体的平台主键约定。实现细节与字符顺序见分布式 ID（`kingdee-cosmic/references/base/sdk/sdk-id.md`）。[金蝶 ID 使用说明](https://developer.kingdee.com/article/116221178603181568)
 
 ## 从取号到回读
 

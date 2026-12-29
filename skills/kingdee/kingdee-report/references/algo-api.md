@@ -18,7 +18,7 @@ DataSetBuilder createDataSetBuilder(RowMeta rowMeta)
 interface AlgoContext extends java.io.Closeable, java.lang.AutoCloseable
 void close()
 ```
-`Algo.newContext()` 管理其作用域内创建的资源，适合在作用域内完成消费的情形。不能在 `query` 返回给报表引擎之前关闭结果所属的上下文。外部传入的 DataSet 另查[资源边界](../../kingdee-cosmic/references/base/sdk/sdk-algo.md#资源与使用边界)。
+`Algo.newContext()` 管理其作用域内创建的资源，适合在作用域内完成消费的情形。不能在 `query` 返回给报表引擎之前关闭结果所属的上下文。外部传入的 DataSet 另查资源边界（`kingdee-cosmic/references/base/sdk/sdk-algo.md`）。
 
 ## 查询 `kd.bos.servicehelper.QueryServiceHelper`
 ```java
@@ -29,7 +29,7 @@ static DataSet queryDataSet(String algoKey, String entityName,
 static DynamicObjectCollection query(String entityName,
         String selectFields, QFilter[] filters)
 ```
-本地 7.0 的五参 `queryDataSet` 标为弃用。[平台查询](../../kingdee-cosmic/references/query-dataset.md#平台查询入口)列出已核重载和版本差异。
+本地 7.0 的五参 `queryDataSet` 标为弃用。平台查询（`kingdee-cosmic/references/query-dataset.md`）列出已核重载和版本差异。
 
 `selectFields` 支持的形式包括`"field"`、`"field alias"`、`"material.number no"`(ORM 路径+别名)、`"'PCS' unit"`(字符串常量)、`"0.0 rate"`(数字常量)、`"CASE WHEN ... END x"`。
 

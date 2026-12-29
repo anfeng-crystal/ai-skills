@@ -7,14 +7,13 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 import environment
-from database import SKILL_ROOT
 
 BROWSER_SESSION_SCRIPT = Path(__file__).with_name("browser_session.mjs")
 
 
 @lru_cache(maxsize=1)
 def session_module():
-    package = Path(os.environ.get("KINGDEE_LOGIN_SKILL", SKILL_ROOT.parent / "kingdee-cosmic-login")).expanduser()
+    package = Path(os.environ.get("KINGDEE_LOGIN_SKILL", environment.companion("kingdee-cosmic-login"))).expanduser()
     source = package / "platform_session.py"
     if not source.is_file():
         raise ValueError("请安装包含 platform_session.py 的 kingdee-cosmic-login Skill")
@@ -64,7 +63,7 @@ def known_browser_user(origin, account):
         return None
     module = session_module()
     path = module.cache_path(module.session_target(origin), account, credentials[0])
-    cached = module.load_session(module.existing_path(path) if hasattr(module, "existing_path") else path)
+    cached = module.load_session(path)
     if cached is None:
         return None
     session, user_id = cached

@@ -64,4 +64,4 @@ python3 scripts/analyze_service_flow.py "原包.dts" --flow "流程编码" --for
 
 - 修改普通脚本保留无关改动。仅在要求本地交付或已有写入授权和路径时保存。只给目录用 `generated-script.iscb`，新文件避开同名目标。见[保存和校验边界](references/context-routing.md)。
 - `offline` 不外调，`validate` 按上表。线上只读 `run-readonly` 核对授权、环境、资源、对象、过滤和上限。写入 `run-approved` 还要核对范围、最大影响行数、预检和恢复方案。复用完整授权，缺项标记 `contract_incomplete`，只阻塞相关动作。日志、文件和答复隐去凭据、内部地址与连接串。
-- 在线操作查[平台命令索引](../kingdee-platform/references/platform-cli.md#命令索引)，按对象选导出和回导命令。超时先回读原任务或实例，避免重复执行。维护或分发本 Skill 才读[回归与 Java 基线](references/maintenance.md)。
+- 在线操作查平台命令索引（`kingdee-platform/references/platform-cli.md`），按对象选导出和回导命令。超时先回读原任务或实例，避免重复执行。维护或分发本 Skill 才读[回归与 Java 基线](references/maintenance.md)。

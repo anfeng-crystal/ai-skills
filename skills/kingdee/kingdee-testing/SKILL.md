@@ -31,7 +31,7 @@ metadata:
 
 设计与验收按同版在用样板核对[四种视图和字段语义](references/ui-testing.md#pc-与移动端入口)。受控输入核选项来源、稳定值、展示名、换选清空、带出和状态。按业务单位核头行、列表、移动、报表及导出的精度，区分失焦改写、清空单格、删末行与真实零。
 
-新业务按应用列出基础资料、单据、依赖和真实入口。按[录单前审查](../kingdee-platform/references/native-records.md#录单前审查样本)逐对象回读编号规则、样本、角色权限、组织、启用及可选状态和空白基线。样本不合规时先修正样本、引用与独立预期。自动编号样本省略单号和主键，标签只定位用例。保存后独立核对正式编号、主键、分录和上下游。手工编号从实际表单验输入范围与角色。
+新业务按应用列出基础资料、单据、依赖和真实入口。按[录单前审查](runtime/kingdee-platform/references/native-records.md#录单前审查样本)逐对象回读编号规则、样本、角色权限、组织、启用及可选状态和空白基线。样本不合规时先修正样本、引用与独立预期。自动编号样本省略单号和主键，标签只定位用例。保存后独立核对正式编号、主键、分录和上下游。手工编号从实际表单验输入范围与角色。
 
 - 只做盘点、审计或材料评审时，锁定各份材料相互对应的版本，逐流程独立核对预期、设计和实现证据，分列差异、冲突、未说明与缺少证据的项目。核查实施缺口只读目标环境现状，涉及存储时沿实体字段映射查数据库实际表列定义，到缺口清单为止。
 - 导入前或等待导入期间，只读核对目标环境当前原包与原行为。导入后比对候选、导入回执与目标端重导内容，确认生效版本，再从真实入口复验交互与联动。验收计划逐项对应本批问题及原包与最终包的差异，复用已有记录。新行为的预期取自已确认要求，原环境只读基线用于选样和对照应保持的结果。
@@ -54,7 +54,9 @@ metadata:
 
 ## 后端验收
 
-验收编码配置与预览保存、事件回写、元数据发布或回退、报表复测及超时续办时，按[后端流程](references/backend-checks.md)固定对象、版本和预期。复杂上下游按已确认的持久键独立复算，有前后快照时按[操作前后对账](references/backend-checks.md#操作前后对账)用 `delta` 查差异，脱敏证据可用 `--workflow delta --values 目录` 一并返回各表覆盖和差异实值，查修改、撤销、重复操作及部分失败，核对关联合计和业务值。报表可用[独立复算](../kingdee-platform/references/native-reconcile.md)。采用该证据格式时运行 `python3 scripts/kingdee-accept.py --workflow <流程名> <证据目录>`，只证明本次检查的断言。缺失或失败逐项处理，补写不能抵扣。发布前排除被拦截包，仍须验实际入口和运行状态。
+单装目录自带菜单、平台、路由和验收入口。运行 `python3 scripts/kingdee-platform.py --help` 或 `python3 scripts/kingdee-menu.py --help` 查看命令。按[前置数据流程](references/preparation.md)区分主键和单号。
+
+验收编码配置与预览保存、事件回写、元数据发布或回退、报表复测及超时续办时，按[后端流程](references/backend-checks.md)固定对象、版本和预期。复杂上下游按已确认的持久键独立复算，有前后快照时按[操作前后对账](references/backend-checks.md#操作前后对账)用 `delta` 查差异，脱敏证据可用 `--workflow delta --values 目录` 一并返回各表覆盖和差异实值，查修改、撤销、重复操作及部分失败，核对关联合计和业务值。报表可用[独立复算](runtime/kingdee-platform/references/native-reconcile.md)。采用该证据格式时运行 `python3 scripts/kingdee-accept.py --workflow <流程名> <证据目录>`，只证明本次检查的断言。缺失或失败逐项处理，补写不能抵扣。发布前排除被拦截包，仍须验实际入口和运行状态。
 
 ## 分场景测试流程
 
@@ -62,16 +64,17 @@ metadata:
 | --- | --- |
 | 插件、服务、集成 | [测试策略](references/test-strategy.md)按依赖选[单测与离线执行](references/unit-test-generation.md)、[隔离运行](references/cosmic-runtime-harness.md)或[回归](references/regression-playbook.md) |
 | Gradle | 用 `scripts/run_gradle_tests.py` 跑[目标模块](references/test-strategy.md#gradle-验证)。按本次报告核对用例，缓存命中和跳过不计执行 |
-| 验收中需要平台操作 | 用 [kingdee-platform](../kingdee-platform/SKILL.md) 取包、导入、查实例或临时登记并恢复。按原业务条件独立核对结果，已有同版本回执就复用 |
+| 验收中需要平台操作 | 用 kingdee-platform（`kingdee-platform`） 取包、导入、查实例或临时登记并恢复。按原业务条件独立核对结果，已有同版本回执就复用 |
 | 报表穿透、列表、F7、分录、保存或跨端回写 | 先按[页面类型与入口](references/ui-testing.md#选入口)确定可执行的路径，分查 UI、交互、样式和业务逻辑 |
 | 直接 HTTP 探测 | 依[请求范围](references/execution-contract.md)做[运行验证](references/dev-runtime-verification.md) |
 | 打包、部署、本地启动、交接或清理 | 核对[交付证据](references/delivery-evidence.md)。明确要求启动就启动或复用匹配实例并验证就绪。用户自测时交接地址、版本和样本，保留至约定时点 |
-| 仅造数或取号 | 按[前置数据流程](../kingdee-sql-and-data/references/test-fixtures.md)补齐条件并回读。取号无需启动或存草稿。仅验新建取号时，用独立会话和新样本核对本次申请与返回值 |
-| 服务器、容器、Monitor | 按[日志来源](../kingdee-observability/SKILL.md)取证 |
+| 仅准备数据库样本或取主键 | 按[前置数据流程](references/preparation.md)检查必填和引用并回读。取主键不启动苍穹或建草稿。 |
+| 仅验新建时的业务单号 | 用独立会话和新样本核对本次申请与返回值，不能以数据库主键代替业务单号。 |
+| 服务器、容器、Monitor | 按日志来源（`kingdee-observability`）取证 |
 
 ## 写入门禁与清理
 
-实际写入、发布或清理沿用[平台写入与超时恢复](../kingdee-platform/references/platform-cli.md#写入与超时恢复)。状态未明先回读原请求，版本冲突立即停写。验收要分别核实发布、页面和业务结果。
+实际写入、发布或清理沿用[平台写入与超时恢复](runtime/kingdee-platform/references/platform-cli.md#写入与超时恢复)。状态未明先回读原请求，版本冲突立即停写。验收要分别核实发布、页面和业务结果。
 
 验收应用、实体或存储字段删除时，按删除前映射逐项核对设计态、运行态和目标库实际表列。独立查库确认应删表列已不存在、保留结构和数据未受影响。仅删模板、布局或控件时应保留原字段和数据。空表、空值或页面消失均不能证明物理删除。残留或缺证项列为未完成，注明对象和原因。
 

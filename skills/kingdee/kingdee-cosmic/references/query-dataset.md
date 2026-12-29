@@ -4,7 +4,7 @@
 
 - 单条、集合与 DataSet 查询优先用 `QueryServiceHelper`、`QFilter` 和实体字段。分组、去重可用 Algo。需在取数阶段完成聚合时，可用目标 SDK 支持的实体 OQL，例如 `ORM.create().queryDataSet(algoKey, oql, params)`。OQL 使用实体属性路径，筛选值按重载绑定。基础资料按需使用 `BusinessDataServiceHelper.loadFromCache`。
 - 项目已有 `QueryUtils` / `AlgoUtils` 时优先复用。它们属于 `kd.cd.common` 项目封装，不是平台通用 API；方法与依赖先按目标工程核验。[封装参考](adv/query-dataset.md)保留查询、过滤、聚合、转换、数据集创建、行元数据及调试接口，不在此重复维护清单。
-- 报表取数、复杂 JOIN/UNION、分组聚合及 Algo API 精确签名交 [kingdee-report](../../kingdee-report/SKILL.md)。
+- 报表取数、复杂 JOIN/UNION、分组聚合及 Algo API 精确签名交 kingdee-report（`kingdee-report`）。
 
 查询定义可查[官方 Cosmic V7.0.1 QueryServiceHelper](https://dev.kingdee.com/sdk/Cosmic%20V7.0.1/javadoc/kd/bos/servicehelper/QueryServiceHelper.html)。本页原生签名以 7.0 依赖核验，不据文档版本推定该依赖的具体补丁号或其他版本兼容；生成目标代码仍按入口核对实际依赖。
 
@@ -102,7 +102,7 @@ public class QueryDemo {
 
 业务代码只在极复杂的环节考虑苍穹 `DB`。先指出尝试过的实体或操作服务写法，以及无法等价表达的逻辑或优化后仍达不到要求的实测瓶颈。使用 DB 时核对路由、物理映射、方言与数据权限，绑定参数。需要保存校验和插件联动的部分仍交给原操作。底层写入须限定目标键，核对影响行数、并发更新、事务和缓存一致性。环境读写沿用已有授权。签名见 [DB 与 DBRoute](base/sdk/sdk-orm-access.md)。
 
-独立的数据核对、执行计划和索引变更按[数据库任务](../../kingdee-sql-and-data/SKILL.md)办理。日常单据和报表开发可用 SDK、应用日志和业务入口完成。
+独立的数据核对、执行计划和索引变更按数据库任务（`kingdee-sql-and-data`）办理。日常单据和报表开发可用 SDK、应用日志和业务入口完成。
 
 ## 资源与性能
 

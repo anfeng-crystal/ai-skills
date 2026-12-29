@@ -73,7 +73,7 @@ def storage_evidence(path):
     mapping = load_json(documents['mapping'])
     if mapping.get('environment') != spec['env'] or mapping.get('database') != spec['database']:
         raise ValueError('原存储映射的环境或物理库与清理契约不符')
-    guard = Path(__file__).resolve().parents[3] / 'kingdee-metadata-change/scripts/metadata_package_guard.py'
+    guard = environment.companion('kingdee-metadata-change') / 'scripts/metadata_package_guard.py'
     action = ['--candidate', str(documents['candidate'])] if 'candidate' in spec else ['--retire', spec['retire']]
     out = subprocess.run([sys.executable,str(guard),'review-storage',str(documents['before']),*action,
                           '--mapping',str(documents['mapping']),'--readback',str(documents['readback'])],

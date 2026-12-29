@@ -3,3 +3,6 @@ skills/core/in-your-own-words/SKILL.md -text
 skills/core/in-your-own-words/LICENSE -text
 skills/core/sharpen/SKILL.md -text
 skills/core/sharpen/LICENSE -text
+
+# KDDT templates are distributed with vendor checksums.
+skills/kingdee/kingdee-kddt/assets/kddt/*/templates/java/*.template -text whitespace=cr-at-eol

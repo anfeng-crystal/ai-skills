@@ -13,7 +13,7 @@ from time import monotonic, sleep
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().with_name("kingdee_dev")))
 from database import metadata_state, portal_context
-from environment import check_operation, profile, task_space
+from environment import check_operation, companion, profile, task_space
 from bills import bill_context, bill_rows, check_bill_numbers, workbook_keys
 from bill_native import invoke_bill_cli
 from packages import canonical, file_sha256
@@ -62,7 +62,7 @@ def check_schedule_program(args):
 def review_formula_packages(packages, registry=None, templates=(), review_layout=False, runtime_entities=()):
     # Single-capability installs include the metadata guard as a platform dependency.
     from importlib.util import module_from_spec, spec_from_file_location
-    guard = Path(__file__).resolve().parents[2] / "kingdee-metadata-change/scripts/metadata_package_guard.py"
+    guard = companion("kingdee-metadata-change") / "scripts/metadata_package_guard.py"
     if not guard.is_file():
         raise ValueError("未找到元数据预检入口，请安装同版本的元数据变更工具")
     spec = spec_from_file_location("metadata_package_guard", guard)

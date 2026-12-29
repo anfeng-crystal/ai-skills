@@ -34,7 +34,11 @@ class NoRedirectHandler(HTTPRedirectHandler):
 
 
 def kcs_opener() -> OpenerDirector:
-    # KCS deployments use self-signed certificates. Keep this policy local to KCS.
+    # Preserve the existing local transport unless a trusted CA is supplied.
+    ca = os.environ.get("KINGDEE_CA_FILE") or os.environ.get("SSL_CERT_FILE")
+    if ca:
+        context = ssl.create_default_context(cafile=ca)
+        return build_opener(ProxyHandler({}), NoRedirectHandler(), HTTPSHandler(context=context))
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
     context.check_hostname = False
     context.verify_mode = ssl.CERT_NONE
