@@ -60,7 +60,7 @@ python3 scripts/kingdee-platform.py --env dev api-catalog verify \
 
 - `--dts` 指向用户提供的单一零代码 `queryOpenApi` 查询定义。命令从包内读取编码、内码、标题和实际路径，检查业务对象、查询操作、过滤及字段范围，按本次文件计算 SHA-256。Skill 不分发原包。
 - `--config` 对应当前站点和数据中心内已启用、未过期的增强型测试应用。须关闭“授权全部 API”，已有授权清单为空或只含 `queryOpenApi`。命令不新建应用、不续期、不重置密钥。默认使用同级安装的 `kingdee-openapi-client`，也可用 `KINGDEE_OPENAPI_CLIENT_SKILL` 指定该 Skill 目录。
-- `--db-route` 可指定项目中已配置的 `eip` 或 `sys` 库路由。默认先看项目是否配置 `eip`，未配置时使用 `sys`。按网关约定选择 `--token-header accesstoken`（默认）或 `--token-header access_token`。自签名证书优先配置受信任的证书。获准临时关闭校验时，`--insecure` 仅传给 OpenAPI 客户端，不改变原生表单的登录和证书设置。
+- `--db-route` 可指定项目中已配置的 `eip` 或 `sys` 库路由。默认先看项目是否配置 `eip`，未配置时使用 `sys`。按网关约定选择 `--token-header accesstoken`（默认）或 `--token-header access_token`。直连内网开发无需另配证书。设置 `KINGDEE_TLS_VERIFY=1` 或 `KINGDEE_CA_FILE` 可强制校验。`--insecure` 仅传给 OpenAPI 客户端，不改变原生表单的登录和证书设置。
 - 原生操作按编码、内码和路径核对登记，缺失时用“忽略已有”模式导入。仅当测试应用缺少该接口的授权时新增这一项。授权表单可能返回空的分录内码，命令会从登记库核对分录内码、应用与分录的事务版本及修改人。
 - 清单自查和按名称查询都要与独立登记比对路径、请求方式和版本原码、请求头及返回定义数量。逐项核对字段内容时另查登记明细。`--expected-path` 只用于比对返回的登记，命令不给被查接口授权，也不向其发送业务请求。
 

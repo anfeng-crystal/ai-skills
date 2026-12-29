@@ -19,6 +19,8 @@ metadata:
 
 ## 登录与检查流程
 
+控制台会话直连内网时默认跳过 HTTPS 证书校验，按实际连接地址判断。需校验时设置 `KINGDEE_TLS_VERIFY=1` 或用 `KINGDEE_CA_FILE` 指定可信 CA。
+
 从本 Skill 根目录运行 [cosmic_login.py](cosmic_login.py)，保留同目录的 [platform_session.py](platform_session.py)。优先用项目已有 Python。缺少 requests 或 RSA 后端时，按脚本声明用 `uv run --no-project --script cosmic_login.py` 加原参数隔离运行。无 uv 时按[依赖说明](README.md)在虚拟环境补齐后复跑。
 
 ```bash

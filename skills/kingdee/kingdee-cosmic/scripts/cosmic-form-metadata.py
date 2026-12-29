@@ -36,10 +36,11 @@ import argparse
 import time
 import sqlite3
 import re
-import ssl
 import urllib.error
 import urllib.request
 from typing import Any, Dict, List, Optional
+
+from kingdee_tls import BusinessHTTPS, flag
 
 from config_loader import load_project_config
 
@@ -113,7 +114,7 @@ class FormMetadata:
         self.cache = MetadataDbCache(self.db_path)
         self.api_url = str(meta_config.get("apiUrl", "")).strip()
         self.timeout = float(meta_config.get("timeoutSeconds", 15))
-        self.skip_ssl_verify = meta_config.get("skipSslVerify", True)
+        self.skip_ssl_verify = flag(meta_config.get("skipSslVerify"))
 
     def _log_debug(self, msg: str):
         if self.debug:
@@ -125,11 +126,8 @@ class FormMetadata:
         req_body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
         req = urllib.request.Request(self.api_url, data=req_body, headers={"Content-Type": "application/json"}, method="POST")
         try:
-            ssl_context = ssl.create_default_context()
-            if self.skip_ssl_verify:
-                ssl_context.check_hostname = False
-                ssl_context.verify_mode = ssl.CERT_NONE
-            with urllib.request.urlopen(req, timeout=self.timeout, context=ssl_context) as resp:
+            opener = urllib.request.build_opener(BusinessHTTPS(self.skip_ssl_verify))
+            with opener.open(req, timeout=self.timeout) as resp:
                 return json.loads(resp.read().decode("utf-8", errors="replace"))
         except Exception as e:
             raise RuntimeError(f"Network error: {e}")

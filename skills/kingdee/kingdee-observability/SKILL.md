@@ -17,6 +17,8 @@ description: "只读分析苍穹、星瀚与 ISCB 的文件、服务器或 Monit
 
 ## 在线查询流程与门禁
 
+Monitor 客户端直连内网时默认跳过 HTTPS 证书校验，按实际连接地址判断。需校验时设置 `KINGDEE_TLS_VERIFY=1` 或用 `KINGDEE_CA_FILE` 指定可信 CA。
+
 按环境、Trace、实例和时间窗复用已有日志。先以动作和运行版本匹配平台发布回读，再定位同一次请求最早的业务或运行异常。沿后续栈区分回滚、清理和重试，按实际时间线记录次序。因果链缺失或采集截断时只补对应筛选或时间窗。重复查询无法区分待证原因时结束该项，保留缺口。服务状态与获准操作交 `kingdee-kcs-ops`。
 
 按[查询合同](references/query-contract.md)限定环境、时间、筛选和总条数。`dev-query` 指明测试目标，`prod-readonly` 需生产只读授权。范围内连续查，凭据留在客户端。只读查询不含启用监听或业务复现。查库用 `kingdee-sql-and-data`，修改 Java 或 ISCB 映射用 `kingdee-cosmic` 或 `kingdee-iscb-script`，业务测试用 `kingdee-testing`。

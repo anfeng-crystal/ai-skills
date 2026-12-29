@@ -15,8 +15,9 @@ class KcsContractTests(unittest.TestCase):
         with mock.patch.object(kcs_ops, "HTTPSHandler", wraps=kcs_ops.HTTPSHandler) as factory:
             opener = kcs_ops.kcs_opener()
         context = factory.call_args.kwargs["context"]
-        self.assertFalse(context.check_hostname)
-        self.assertEqual(ssl.CERT_NONE, context.verify_mode)
+        # The connection decides after the direct peer is known. The shared context stays strict.
+        self.assertTrue(context.check_hostname)
+        self.assertEqual(ssl.CERT_REQUIRED, context.verify_mode)
         self.assertTrue(ssl.create_default_context().check_hostname)
         redirects = [h for h in opener.handlers if isinstance(h, HTTPRedirectHandler)]
         self.assertEqual([kcs_ops.NoRedirectHandler], [type(h) for h in redirects])

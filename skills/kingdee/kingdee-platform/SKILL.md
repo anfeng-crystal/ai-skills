@@ -19,6 +19,8 @@ metadata:
 
 ## 命令选择流程
 
+平台 Python 客户端直连内网时默认跳过 HTTPS 证书校验，按实际连接地址判断。需校验时设置 `KINGDEE_TLS_VERIFY=1` 或用 `KINGDEE_CA_FILE` 指定可信 CA。
+
 - 中文菜单名查入口用 `scripts/kingdee-menu.py --env dev --lookup "完整名称"`，唯一且允许操作时加 `--open --task-space 空间编号` 直接从首页打开。已知表单标识沿用原查询。
 - 同一应用多项编码规则用 `scripts/kingdee-platform.py --env dev numbering inspect --app 应用编码 --names 名称甲 名称乙`。按目标替换环境，缺失和重名都要单列。
 

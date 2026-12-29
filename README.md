@@ -47,7 +47,9 @@ node skills/meta/skill-installer/bin/skill-installer.mjs --source-root skills/ki
 node skills/meta/skill-installer/bin/skill-installer.mjs --source-root skills/kingdee --tool codex --tool agents --dry-run --json
 ```
 
-单独使用本地版时，完整复制 `skills/kingdee/<名称>` 即可，保留其中的 `runtime`。18 个入口均可脱离同级目录使用。[单装与验证](skills/kingdee/README.md#单装与验证)列出依赖和检查命令。插件版有 17 个入口，元数据分析和变更合并在 `kingdee-metadata`，可用 `npx --yes kingdee-dev@0.9.1 install kingdee-testing --target skills --standalone --out portable` 导出单个入口。目标环境的模板按[知识库迁移](skills/kingdee/kingdee-metadata-change/references/knowledge-base.md#换机和独立安装)分别复制并校验。宿主、项目授权和运行依赖在新机单独核实。
+单独使用本地版时，完整复制 `skills/kingdee/<名称>` 即可，保留其中的 `runtime`。18 个入口均可脱离同级目录使用。[单装与验证](skills/kingdee/README.md#单装与验证)列出依赖和检查命令。插件版有 17 个入口，元数据分析和变更合并在 `kingdee-metadata`，可用 `npx --yes kingdee-dev@0.10.0 install kingdee-testing --target skills --standalone --out portable` 导出单个入口。目标环境的模板按[知识库迁移](skills/kingdee/kingdee-metadata-change/references/knowledge-base.md#换机和独立安装)分别复制并校验。宿主、项目授权和运行依赖在新机单独核实。
+
+直连企业内网开发默认无需提供证书，按实际连接地址判断。需要校验时用 `KINGDEE_TLS_VERIFY=1` 或 `KINGDEE_CA_FILE`。详见[内网 HTTPS 与适用范围](skills/kingdee/README.md#企业内网-https-开发)。
 
 ## 金蝶开发包发行
 

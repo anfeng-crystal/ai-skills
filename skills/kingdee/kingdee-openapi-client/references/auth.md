@@ -47,7 +47,7 @@ python3 scripts/kingdee_openapi.py auth-check --config /path/to/private.json
 }
 ```
 
-- `base_url` 保留部署上下文，末尾斜杠可省略。不要附加 `/kapi`、查询参数或登录凭据。命令直接访问指定站点，不跟随重定向。HTTPS 默认校验证书，只有明确获准的内网测试可用 `--insecure` 跳过校验。若指定 HTTP，密钥和令牌会在网络中以明文传输，仅限已确认允许该方式的目标。
+- `base_url` 保留部署上下文，末尾斜杠可省略。不要附加 `/kapi`、查询参数或登录凭据。命令直接访问指定站点，不跟随重定向。HTTPS 直连内网默认跳过证书校验，公网默认校验。保留既有 `--insecure` 参数，显式强制校验优先。若指定 HTTP，密钥和令牌会在网络中以明文传输，仅限已确认允许该方式的目标。
 - `username` 取第三方应用所绑定代理用户的用户名字段。网页允许手机号登录时，先按已绑定的用户内码回读同一条用户记录。已核实的 7.0 实现按 `bos_user.username` 查找，手机号、用户编码和显示姓名各有独立含义。收到 `603` 且提示用户名无效时，先查这一字段和用户状态，不轮试其他账号。
 - `--timezone` 指定服务端时区，默认 `Asia/Shanghai`。`--timeout` 指定每次网络操作的超时秒数，默认 15。两次 POST 分别生成随机 `nonce` 和服务端时区的时间戳。首次响应校验通过后才把其中的 `access_token` 交给 `verifyToken`。验令牌时不重发密钥。
 - 两次都将真实 HTTP 状态和原始正文交给 [check_response.py](../scripts/check_response.py)。退出 0 表示两步均通过且 `active=true`，`remaining_ms` 为各响应收到时的剩余毫秒。只输出脱敏 JSON。退出 1 表示失败，按已完成步骤、HTTP 状态、已知错误码和 `reason` 排查。退出 2 表示用法错误。

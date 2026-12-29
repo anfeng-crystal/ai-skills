@@ -122,6 +122,10 @@ def verify(work):
             assert '--input' in py('report_writer.py', '--help')
         if name == 'kingdee-cosmic-login':
             run(sys.executable, '-B', Path(__file__).resolve().with_name('session_migration.py'), skill)
+        if name in {'kingdee-cosmic', 'kingdee-cosmic-login', 'kingdee-kcs-ops', 'kingdee-observability',
+                    'kingdee-openapi-client', 'kingdee-platform', 'kingdee-testing'}:
+            run(sys.executable, '-B', Path(__file__).resolve().with_name('tls_policy.py'), name, skill)
+            print(name, 'TLS OK', flush=True)
         print(name, 'OK', flush=True)
         shutil.rmtree(skill)
     print(sys.platform, '18 standalone skills verified')

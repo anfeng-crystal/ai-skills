@@ -17,7 +17,7 @@ DEPS = {
 def payload(name):
     source = ROOT / ('kingdee-' + name)
     if name == 'cosmic-login':
-        return ['cosmic_login.py', 'platform_session.py']
+        return ['cosmic_login.py', 'platform_session.py', 'kingdee_tls.py']
     if name == 'cosmic':
         # The report checks need the Java parser and lint rules, not the project configuration.
         return ['requirements.txt', 'scripts/cosmic-post-lint.py', 'scripts/cosmic-post-check.py',
@@ -47,6 +47,18 @@ def main():
     parser.add_argument('--write', action='store_true', help='refresh known files, never delete extras')
     args = parser.parse_args()
     failures = []
+    # Keep the transport beside each independent entry. Session modules can be imported by path.
+    tls = ROOT / 'kingdee-cosmic/scripts/kingdee_tls.py'
+    for skill, directory in [('kcs-ops', 'scripts'), ('openapi-client', 'scripts'), ('observability', 'scripts'),
+                             ('cosmic-login', ''), ('platform', 'scripts/kingdee_dev')]:
+        dst = ROOT / ('kingdee-' + skill) / directory / tls.name
+        if tls.resolve() != tls or dst.resolve() != dst:
+            sys.exit(f'Unexpected linked path: {dst}')
+        if not dst.is_file() or tls.read_bytes() != dst.read_bytes():
+            if args.write:
+                shutil.copyfile(tls, dst)
+            else:
+                failures.append(dst)
     count = 0
     for owner, dependencies in DEPS.items():
         runtime = ROOT / ('kingdee-' + owner) / 'runtime'

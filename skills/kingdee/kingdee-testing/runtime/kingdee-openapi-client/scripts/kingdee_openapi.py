@@ -14,6 +14,7 @@ import sys
 from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+from kingdee_tls import tls_context
 from check_response import InvalidResponse, check_response, invalid_constant, unique_fields
 from query_check import check_catalog, check_query, prepare_catalog, prepare_query
 
@@ -67,12 +68,7 @@ def read_config(path):
 def request(site, method, route, body, headers, *, timeout, insecure):
     # Direct requests only. Never forward credentials to a proxy or redirect target.
     if site.scheme == "https":
-        context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
-        if insecure:
-            context.check_hostname = False
-            context.verify_mode = ssl.CERT_NONE
-        else:
-            context.load_default_certs()
+        context = tls_context(True if insecure else None)
         connection = http.client.HTTPSConnection(site.hostname, site.port, timeout=timeout, context=context)
     else:
         connection = http.client.HTTPConnection(site.hostname, site.port, timeout=timeout)

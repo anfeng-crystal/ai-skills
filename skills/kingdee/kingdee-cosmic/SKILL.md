@@ -34,7 +34,9 @@ metadata:
 
 ## 任务路由与开发流程
 
-排障按[案例与验证](references/issue-analysis/examples.md)对照症状、成因、反例与复测。内部 HTTPS 服务按项目配置可信 CA，先核对统一路由的证书策略。
+排障按[案例与验证](references/issue-analysis/examples.md)对照症状、成因、反例与复测。
+
+扩展点、表单元数据和基础资料直连内网时默认跳过 HTTPS 证书校验，按实际连接地址判断。需校验时设置对应节的 `skipSslVerify: false`、`KINGDEE_TLS_VERIFY=1` 或 `KINGDEE_CA_FILE`。基础资料未指定时先继承 `meta`。
 
 处理引入、批量校验与 F7 时查[入口和回调](references/operation-import-f7.md)。新建一个类可用[单文件骨架](references/java-scaffold.md)。离线审查和脱敏结果见[安全审阅](references/security-review.md)。
 

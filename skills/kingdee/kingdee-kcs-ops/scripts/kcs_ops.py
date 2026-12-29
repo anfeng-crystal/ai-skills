@@ -7,7 +7,6 @@ import json
 import os
 import re
 import secrets
-import ssl
 import sys
 from http.client import HTTPException
 from pathlib import Path
@@ -19,6 +18,7 @@ from urllib.request import (
     HTTPRedirectHandler, HTTPSHandler, OpenerDirector, ProxyHandler, Request, build_opener,
 )
 
+from kingdee_tls import tls_context
 from kcs_errors import KcsOpsError, fail
 from kcs_plan import plan_digest, validate_plan
 from kcs_response import check_expect, parse_response, response_view
@@ -34,15 +34,7 @@ class NoRedirectHandler(HTTPRedirectHandler):
 
 
 def kcs_opener() -> OpenerDirector:
-    # Preserve the existing local transport unless a trusted CA is supplied.
-    ca = os.environ.get("KINGDEE_CA_FILE") or os.environ.get("SSL_CERT_FILE")
-    if ca:
-        context = ssl.create_default_context(cafile=ca)
-        return build_opener(ProxyHandler({}), NoRedirectHandler(), HTTPSHandler(context=context))
-    context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
-    context.check_hostname = False
-    context.verify_mode = ssl.CERT_NONE
-    return build_opener(ProxyHandler({}), NoRedirectHandler(), HTTPSHandler(context=context))
+    return build_opener(ProxyHandler({}), NoRedirectHandler(), HTTPSHandler(context=tls_context(system_ca=True)))
 
 
 def read_json(path: Path) -> dict[str, Any]:

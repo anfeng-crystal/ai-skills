@@ -20,6 +20,8 @@ from datetime import timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+from kingdee_tls import BusinessHTTPS
+
 try:
     SHANGHAI = ZoneInfo('Asia/Shanghai')
 except Exception:
@@ -60,7 +62,7 @@ class Client:
 
     def reset(self):
         self.jar = http.cookiejar.CookieJar()
-        self.http = urllib.request.build_opener(NoRedirect(), urllib.request.HTTPCookieProcessor(self.jar))
+        self.http = urllib.request.build_opener(NoRedirect(), BusinessHTTPS(), urllib.request.HTTPCookieProcessor(self.jar))
 
     def request(self, path, data=None, method='POST'):
         headers = {'Accept': 'application/json'}

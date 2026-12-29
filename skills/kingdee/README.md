@@ -18,9 +18,18 @@ PC 业务验收支持按完整中文名定位运行菜单、核对常规字段�
 
 macOS、Linux 和 Windows 上可完整复制任一 `kingdee-*` 目录。测试、平台、登录、报表四个入口在 `runtime` 内带有所需脚本或解析器，宿主只需发现所选的 `SKILL.md`。按任务准备 Node.js 22+、Python 3.12、登录依赖 `requests` 和 `pycryptodome` 或 JDK。Windows 可将 `python3` 换成 `py -3`。
 
-换机时用 `KINGDEE_KNOWLEDGE_HOME` 指定知识库父目录，`@dev` 对应 `dev-current`，`@prod` 对应 `prod-current`。按[迁移步骤](kingdee-metadata-change/references/knowledge-base.md#换机和独立安装)校验来源和环境。旧会话须回读身份，KCS 可用 `KINGDEE_CA_FILE` 指定可信证书。账号、私有模板和工程配置由目标环境提供。
+换机时用 `KINGDEE_KNOWLEDGE_HOME` 指定知识库父目录，`@dev` 对应 `dev-current`，`@prod` 对应 `prod-current`。按[迁移步骤](kingdee-metadata-change/references/knowledge-base.md#换机和独立安装)校验来源和环境。旧会话须回读身份。账号、私有模板和工程配置由目标环境提供。
 
-维护脚本后，从仓库根目录运行 `python3 scripts/sync-kingdee-runtime.py --write` 更新副本，省略 `--write` 可检查一致性。用 `python3 docs/kingdee-regression/standalone.py` 逐个复制 18 个入口到隔离目录验证。
+维护脚本后，从仓库根目录运行 `python3 scripts/sync-kingdee-runtime.py --write` 更新副本，省略 `--write` 可检查一致性。用 `python3 docs/kingdee-regression/standalone.py` 逐个复制 18 个入口到隔离目录验证。回归测试用 OpenSSL 临时生成回环服务证书，日常使用无需此步骤。
+
+## 企业内网 HTTPS 开发
+
+直连企业内网时，业务脚本默认跳过服务器证书链和主机名校验，开发人员无需准备证书。每次按已连接的对端地址判断，域名和 IP 均可使用。范围为 IPv4 私网（`10.0.0.0/8`、`172.16.0.0/12`、`192.168.0.0/16`）、IPv6 本地唯一地址（`fc00::/7`）和本机回环。公网、代理和无法识别的对端默认校验。工程名称和环境标签只用于原有业务选择。
+
+- 适用于扩展点、表单元数据、基础资料、控制台会话、平台命令、OpenAPI、Monitor 和 KCS 的 Python HTTPS 请求。测试入口随带相同模块。浏览器、数据库驱动、工具下载和系统信任设置不变。
+- 需要校验时，给当前进程设置 `KINGDEE_TLS_VERIFY=1` 使用默认信任库，或用 `KINGDEE_CA_FILE` 指定可信 PEM 文件。两者均强制校验证书链和主机名，失败时不自动跳过。KCS 也保留 `SSL_CERT_FILE`。Requests 客户端继续尊重已有的 CA 包设置。
+- 统一路由、表单元数据和基础资料分别支持 `route.skipSslVerify`、`meta.skipSslVerify`、`basedata.skipSslVerify`。填 JSON 布尔值 `false` 可显式校验。省略、`null` 或空字符串沿用默认，基础资料先继承元数据设置。已有显式跳过参数不覆盖强制校验。
+- 跳过校验时 HTTPS 无法确认服务器身份。仅在可信内网使用，仍按工程和任务核对站点、数据中心、权限与操作范围。
 
 ## 批次变更与验收
 

@@ -54,6 +54,8 @@ metadata:
 
 ## 后端验收
 
+随带的平台 Python 客户端直连内网时默认跳过 HTTPS 证书校验，按实际连接地址判断。需校验时设置 `KINGDEE_TLS_VERIFY=1` 或用 `KINGDEE_CA_FILE` 指定可信 CA。
+
 单装目录自带菜单、平台、路由和验收入口。运行 `python3 scripts/kingdee-platform.py --help` 或 `python3 scripts/kingdee-menu.py --help` 查看命令。按[前置数据流程](references/preparation.md)区分主键和单号。
 
 验收编码配置与预览保存、事件回写、元数据发布或回退、报表复测及超时续办时，按[后端流程](references/backend-checks.md)固定对象、版本和预期。复杂上下游按已确认的持久键独立复算，有前后快照时按[操作前后对账](references/backend-checks.md#操作前后对账)用 `delta` 查差异，脱敏证据可用 `--workflow delta --values 目录` 一并返回各表覆盖和差异实值，查修改、撤销、重复操作及部分失败，核对关联合计和业务值。报表可用[独立复算](runtime/kingdee-platform/references/native-reconcile.md)。采用该证据格式时运行 `python3 scripts/kingdee-accept.py --workflow <流程名> <证据目录>`，只证明本次检查的断言。缺失或失败逐项处理，补写不能抵扣。发布前排除被拦截包，仍须验实际入口和运行状态。

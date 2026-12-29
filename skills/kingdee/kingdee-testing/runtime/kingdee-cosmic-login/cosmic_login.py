@@ -8,12 +8,16 @@
 from __future__ import annotations
 
 import json
+import runpy
 import sys
 import random
 import string
 import re
 import base64
 import os
+from pathlib import Path
+
+business_session = runpy.run_path(str(Path(__file__).resolve().with_name("kingdee_tls.py")))["business_session"]
 
 try:
     import requests
@@ -150,8 +154,9 @@ def _dc_id(dc):
 
 def list_datacenters(base_url: str, timeout: int = 15) -> list:
     """获取苍穹数据中心列表，拒绝把错误对象当作唯一租户。"""
-    resp = requests.get(f"{base_url.rstrip('/')}/auth/getAllDatacenters.do", timeout=timeout,
-                        allow_redirects=False, headers={"User-Agent": "CosmicLoginSkill/1.0"})
+    with business_session(requests.Session()) as session:
+        resp = session.get(f"{base_url.rstrip('/')}/auth/getAllDatacenters.do", timeout=timeout,
+                           allow_redirects=False, headers={"User-Agent": "CosmicLoginSkill/1.0"})
     resp.raise_for_status()
     if resp.status_code != 200:
         raise ValueError("数据中心列表响应异常")
@@ -183,7 +188,7 @@ def login(base_url: str, username: str, password: str,
     """
     base_url = base_url.rstrip("/")
     if session is None:
-        with requests.Session() as owned:
+        with business_session(requests.Session()) as owned:
             return login(base_url, username, password, account_id, language, timeout, session=owned)
     session.headers.update({
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
@@ -396,7 +401,7 @@ def _login_reusing_cli_session(base_url, username, password, account_id, timeout
             password = password()
         if not password:
             raise ValueError("没有可用 CLI 会话，请配置 KINGDEE_CLI_PASSWORD 或提供密码")
-        with requests.Session() as session:
+        with business_session(requests.Session()) as session:
             result = login(base_url, username, password, account_id, timeout=timeout, session=session)
             if result.get("success"):
                 verified = cache_verified(base_url, account_id, username, session,
@@ -429,10 +434,11 @@ def check_session(base_url: str, cookie: str, csrf_token: str = "",
     if csrf_token:
         headers["kd-csrf-token"] = csrf_token
     try:
-        resp = requests.post(
-            f"{base_url}/api/login/getUserLanguage.do",
-            headers=headers, timeout=timeout, allow_redirects=False,
-        )
+        with business_session(requests.Session()) as session:
+            resp = session.post(
+                f"{base_url}/api/login/getUserLanguage.do",
+                headers=headers, timeout=timeout, allow_redirects=False,
+            )
         media = resp.headers.get("content-type", "").split(";", 1)[0].strip().lower()
         if resp.status_code != 200 or media not in ("application/json", "text/json"):
             return False
@@ -448,7 +454,7 @@ def check_session(base_url: str, cookie: str, csrf_token: str = "",
         from platform_session import FormSession
         if not cookie.strip() or not _has_identity(data.get("accountId")):
             return False
-        with requests.Session() as session:
+        with business_session(requests.Session()) as session:
             session.headers.update(headers)
             console = FormSession(session, base_url, data["accountId"])
             console.timeout = timeout

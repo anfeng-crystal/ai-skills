@@ -32,12 +32,13 @@ import argparse
 import json
 import os
 import sqlite3
-import ssl
 import sys
 import time
 import urllib.error
 import urllib.request
 from typing import Any, Dict, List, Optional
+
+from kingdee_tls import BusinessHTTPS, flag
 
 from config_loader import load_project_config
 
@@ -165,14 +166,9 @@ class BaseDataQuery:
             or 8
         )
 
-        skip_ssl_verify = basedata_config.get("skipSslVerify")
-        if skip_ssl_verify is None:
-            meta_config = config.get("meta", {})
-            if isinstance(meta_config, dict) and meta_config.get("skipSslVerify") is not None:
-                skip_ssl_verify = meta_config.get("skipSslVerify")
-            else:
-                skip_ssl_verify = True
-        self.skip_ssl_verify = bool(skip_ssl_verify)
+        self.skip_ssl_verify = flag(basedata_config.get("skipSslVerify"))
+        if self.skip_ssl_verify is None and isinstance(config.get("meta"), dict):
+            self.skip_ssl_verify = flag(config["meta"].get("skipSslVerify"))
 
     @staticmethod
     def _resolve_basedata_config(config: Dict[str, Any]) -> Dict[str, Any]:
@@ -212,11 +208,8 @@ class BaseDataQuery:
         )
 
         try:
-            ssl_context = ssl.create_default_context()
-            if self.skip_ssl_verify:
-                ssl_context.check_hostname = False
-                ssl_context.verify_mode = ssl.CERT_NONE
-            with urllib.request.urlopen(req, timeout=self.timeout, context=ssl_context) as resp:
+            opener = urllib.request.build_opener(BusinessHTTPS(self.skip_ssl_verify))
+            with opener.open(req, timeout=self.timeout) as resp:
                 raw = json.loads(resp.read().decode("utf-8", errors="replace"))
             if not isinstance(raw, dict):
                 raise RuntimeError("远程接口返回的根对象不是 JSON Object。")

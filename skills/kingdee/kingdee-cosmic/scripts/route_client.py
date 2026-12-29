@@ -4,12 +4,13 @@
 
 import json
 import os
-import ssl
 import sys
 import urllib.error
 import urllib.parse
 import urllib.request
 from typing import Any, Callable, Dict, Optional
+
+from kingdee_tls import BusinessHTTPS, flag
 
 
 DEFAULT_ROUTE_TIMEOUT_SECONDS = 10.0
@@ -34,23 +35,6 @@ def append_query_param(url: str, key: str, value: str) -> str:
             parsed.fragment,
         )
     )
-
-
-def parse_bool(value: Any, default: bool = False) -> bool:
-    """Parse bool-like JSON/env values."""
-    if value is None:
-        return default
-    if isinstance(value, bool):
-        return value
-    if isinstance(value, (int, float)):
-        return value != 0
-    if isinstance(value, str):
-        normalized = value.strip().lower()
-        if normalized in {"1", "true", "yes", "y", "on"}:
-            return True
-        if normalized in {"0", "false", "no", "n", "off"}:
-            return False
-    return bool(value)
 
 
 def _first_non_empty(*values: Any) -> str:
@@ -102,7 +86,7 @@ class RouteClient:
             or os.getenv("COSMIC_ROUTE_TIMEOUT")
             or default_timeout
         )
-        self.skip_ssl_verify = parse_bool(route_config.get("skipSslVerify"), default=True)
+        self.skip_ssl_verify = flag(route_config.get("skipSslVerify"))
         self.missing_message = missing_message or (
             "未配置统一路由 API。请在 ok-cosmic.json 的 route.apiUrl 中配置统一路由，"
             "或设置 COSMIC_ROUTE_API / COSMIC_RUNTIME_ROUTE_API 环境变量。"
@@ -132,11 +116,8 @@ class RouteClient:
         )
 
         try:
-            ssl_context = ssl.create_default_context()
-            if self.skip_ssl_verify:
-                ssl_context.check_hostname = False
-                ssl_context.verify_mode = ssl.CERT_NONE
-            with urllib.request.urlopen(req, timeout=self.timeout, context=ssl_context) as resp:
+            opener = urllib.request.build_opener(BusinessHTTPS(self.skip_ssl_verify))
+            with opener.open(req, timeout=self.timeout) as resp:
                 raw = json.loads(resp.read().decode("utf-8", errors="replace"))
             if not isinstance(raw, dict):
                 raise RuntimeError("远程接口返回的根对象不是 JSON Object。")

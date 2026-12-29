@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import re
+import runpy
 import secrets
 import stat
 import string
@@ -18,6 +19,8 @@ from urllib.parse import urlsplit
 import requests
 
 SKILL_ROOT = Path(__file__).resolve().parent
+# Also loaded directly by file path from the platform CLI.
+business_session = runpy.run_path(str(SKILL_ROOT / "kingdee_tls.py"))["business_session"]
 
 
 class SessionExpired(ValueError):
@@ -141,7 +144,7 @@ def load_session(path):
     entry = _read_entry(path)
     if entry is None:
         return None
-    session = requests.Session()
+    session = business_session(requests.Session())
     try:
         session.headers.update({"User-Agent": "Mozilla/5.0", "ajax": "true"})
         for cookie in entry["cookies"]:
@@ -180,7 +183,7 @@ def login(origin, account, username, password, *, project_root=None, allow_kick=
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     base = platform_base(origin)
-    session = requests.Session()
+    session = business_session(requests.Session())
     try:
         return _authenticate(session, module, base, account, username, password, project_root, allow_kick, attempts)
     except Exception:

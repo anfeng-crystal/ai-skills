@@ -7,6 +7,7 @@ on:
       - 'scripts/sync-kingdee-runtime.py'
       - 'docs/kingdee-regression/standalone.py'
       - 'docs/kingdee-regression/session_migration.py'
+      - 'docs/kingdee-regression/tls_policy.py'
       - '.github/workflows/kingdee-standalone.yml'
   workflow_dispatch:
 

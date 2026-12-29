@@ -5,6 +5,7 @@ import os
 import re
 
 import environment
+from kingdee_tls import business_session, flag
 from database import route_database, cursor, platform_settings, site_origin
 
 
@@ -82,7 +83,7 @@ def get_meta_fields(form):
             raise ValueError(f"未配置 OpenAPI 环境变量 {name}")
         return value
 
-    with requests.Session() as client:
+    with business_session(requests.Session(), flag(metadata.get("skipSslVerify"))) as client:
         def call(url, body, label, headers=None, *, allow_expired_token=False):
             parsed = urlsplit(url)
             if site_origin(url) != origin or not parsed.path.startswith("/ierp/"):
