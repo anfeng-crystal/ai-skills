@@ -18,6 +18,8 @@ metadata:
 
 ## 检查流程
 
+获准使用多个入口时，一个受限就试其余可用入口。保留用户正在填写的页面。交互确认表用独立副本修改代表条目，按约定验证刷新、重开、导出与回读。复核时按最新确认件逐项核对状态和意见，区分浏览器记录与文件内容。
+
 1. 从本 Skill 根目录运行，替换实际路径。缺源文件时省略 `--source`，独立输出目录可防止覆盖或混用旧报告和截图。
    ```bash
    node scripts/check-html.mjs --html report.html --source rows.json --out review

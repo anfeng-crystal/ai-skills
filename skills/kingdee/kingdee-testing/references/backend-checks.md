@@ -29,17 +29,22 @@ python3 scripts/kingdee-accept.py "<单项清单.json>"
 
 ## 回归范围
 
+有独立的验收清单时，先按已确认的入口、角色和动作拆出必测项。用原反馈行号或用例标识逐项对应，勿从已执行记录反推范围。原页和重开可以有不同结果，分别编号。范围变化时同步更新预期版本和受影响的用例。
+
 实测与离线证据分开。每个场景列出会改变其结果的上下游版本、角色、数据状态及预期版本。用稳定标识或摘要，避免将一次构建时间当作全部用例的变更。将以下格式保存为 `regression.json`，用 `--workflow regression` 只读判定。样例中的文件应换为实际回执。
 
 ```json
 {"kind":"regression","versions":{"form":"v1","submit":"v2","role":"applicant"},
+ "requiredCases":["open","submit"],
  "cases":[{"id":"open","depends":["form","role"],"attempts":[
    {"versions":{"form":"v1","role":"applicant"},"result":"pass","evidence":"open.json"}]},
   {"id":"submit","depends":["submit","role"],"attempts":[
    {"versions":{"submit":"v1","role":"applicant"},"result":"fail","evidence":"error.json"}]}]}
 ```
 
-`run` 是未执行项。`reuse` 要求最近一次通过、依赖完全一致且目录内回执非空。`retest` 表示版本、数据、前提有变或旧回执缺失，先补查原结果再决定是否需重做。`diagnose` 要求先查原失败。`blocked` 等待权限或环境条件改变。此工具只比较清单和回执是否存在，业务断言仍由对应入口验证。不得自动重放业务写入。
+`requiredCases` 为非空且无重复的用例标识数组。标识缺失会报 `missing_case` 并返回 `BLOCK`，额外用例照常检查。`total` 只计已列用例。省略或传 `null` 时仅检查 `cases` 内的项目。
+
+`run` 是已列但未执行项。`reuse` 要求最近一次通过、依赖完全一致且目录内回执非空。`retest` 表示版本、数据、前提有变或旧回执缺失，先补查原结果再决定是否需重做。`diagnose` 要求先查原失败。`blocked` 等待权限或环境条件改变。工具只核清单、条件和回执是否存在，业务断言仍由对应入口验证。不得自动重放业务写入。
 
 按业务前置关系排列用例。执行记录按时间追加，可省略 `round`。同一条件下的失败先查原 Trace 和持久状态，结果不明先用 `resume` 回读。现场写入另核当前身份、权限、版本和数据状态。
 

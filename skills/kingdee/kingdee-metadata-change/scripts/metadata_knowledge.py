@@ -2238,6 +2238,53 @@ def authoring_knowledge_errors(root: Path, manifest: dict[str, Any], payloads: d
     return errors
 
 
+def copy_knowledge(args: argparse.Namespace) -> int:
+    """Copy one verified private catalog without carrying project configuration or sessions."""
+    source = Path(args.knowledge).expanduser().resolve()
+    output = Path(args.output).expanduser().absolute()
+    names = {
+        "entity-types.json", "form-types.json", "control-types.json", "model-matrix.json",
+        "binding-matrix.json", "identity-contracts.json", "localization-term-contracts.json",
+        "mainentity-contract.json",
+    }
+
+    def check(folder: Path) -> None:
+        manifest = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
+        if not isinstance(manifest, dict) or not isinstance(manifest.get("source"), dict):
+            raise ContractError("知识库缺少来源")
+        if manifest["source"].get("environment") != args.environment:
+            raise ContractError("知识库环境与指定环境不符")
+        for key, expected in (("payload_sha256", names), ("standard_record_files", STANDARD_RECORD_SOURCES)):
+            if not isinstance(manifest.get(key), dict) or manifest[key].keys() != set(expected):
+                raise ContractError("知识库文件清单不匹配")
+        errors = authoring_knowledge_errors(folder, *load_knowledge_bundle(folder))
+        if errors:
+            raise ContractError("知识库未通过校验：" + errors[0])
+
+    files = {"manifest.json", *names, *STANDARD_RECORD_SOURCES}
+    try:
+        if output.exists() or output.is_symlink() or output.resolve().is_relative_to(source):
+            raise ContractError("请指定源目录之外的新目录")
+        for name in files:
+            path = source / name
+            if not path.is_file() or path.resolve() != path:
+                raise ContractError(f"知识库缺少普通文件 {name}")
+        check(source)
+        output.mkdir(mode=0o700, parents=True)
+        try:
+            for name in sorted(files):
+                with (source / name).open("rb") as src, (output / name).open("xb") as dst:
+                    shutil.copyfileobj(src, dst)
+            check(output)
+        except BaseException:
+            shutil.rmtree(output)
+            raise
+    except (OSError, ValueError) as exc:
+        raise ContractError("无法复制知识库，请核对源清单、目标路径及权限") from exc
+    print(json.dumps({"status": "valid", "environment": args.environment, "files": len(files)}))
+    return 0
+
+
 def verify_knowledge(args: argparse.Namespace) -> int:
     root = Path(args.knowledge).expanduser().resolve()
     manifest, payloads = load_knowledge_bundle(root)
@@ -2439,6 +2486,12 @@ def parser() -> argparse.ArgumentParser:
     materialize_parser.add_argument("--output", required=True)
     materialize_parser.add_argument("--overwrite", action="store_true")
     materialize_parser.set_defaults(func=materialize_knowledge)
+
+    copy_parser = sub.add_parser("copy-knowledge")
+    copy_parser.add_argument("knowledge")
+    copy_parser.add_argument("--environment", choices=("dev", "prod"), required=True)
+    copy_parser.add_argument("--output", required=True)
+    copy_parser.set_defaults(func=copy_knowledge)
 
     verify_knowledge_parser = sub.add_parser("verify-knowledge")
     verify_knowledge_parser.add_argument("knowledge")

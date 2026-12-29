@@ -35,6 +35,20 @@ This repo is the shared skill source for supported agents on Windows, macOS and 
 
 仓库维护时，在[金蝶回归测试目录](docs/kingdee-regression/README.md)运行本批回归用例。
 
+## 日常使用与换机
+
+日常开发可只启用本仓的 18 个金蝶 Skill。独立插件由另一个仓库维护，按需单装或在空白配置中对照。相同宿主避免同时启用两套同名入口。
+
+换机时保留完整源目录。在新机初始化目标宿主的 Skill 目录后，从本仓根目录预览、应用并复查。只用 Codex 时可去掉 `--tool agents`。只链接一个入口时加 `--skill kingdee-testing` 并保留其余源文件。
+
+```sh
+node skills/meta/skill-installer/bin/skill-installer.mjs --source-root skills/kingdee --tool codex --tool agents --dry-run --json
+node skills/meta/skill-installer/bin/skill-installer.mjs --source-root skills/kingdee --tool codex --tool agents --apply --json
+node skills/meta/skill-installer/bin/skill-installer.mjs --source-root skills/kingdee --tool codex --tool agents --dry-run --json
+```
+
+要导出可脱离源目录的单入口，用 `npx --yes kingdee-dev@0.8.0 install kingdee-testing --target skills --standalone --out portable`。目标环境的模板按[知识库迁移](skills/kingdee/kingdee-metadata-change/references/knowledge-base.md#换机和独立安装)分别复制并校验。宿主、项目授权和运行依赖在新机单独核实。
+
 ## 金蝶开发包发行
 
 npm 软件包由独立的 `anfeng-crystal/kingdee-dev` 仓库发布。将新版本及验收通过的制品摘要提交到该仓库的 `main` 后，GitHub Actions 会重建并校验安装包，创建 GitHub Release，经 npm 可信发布上传同一个制品，再核对 npm 的 `dist.integrity`。 [发布工作流](https://github.com/anfeng-crystal/kingdee-dev/actions/workflows/publish-kingdee-dev.yml)

@@ -8,6 +8,7 @@
 python3 -B -m unittest discover -s docs/kingdee-regression/kingdee-cosmic
 python3 -B -m unittest discover -s docs/kingdee-regression/kingdee-metadata-change
 python3 -B -m unittest discover -s docs/kingdee-regression/kingdee-observability
+python3 -B -m unittest discover -s docs/kingdee-regression/kingdee-openapi-client
 python3 -B -m unittest discover -s docs/kingdee-regression/kingdee-platform
 python3 -B -m unittest discover -s docs/kingdee-regression/kingdee-testing
 ```
@@ -16,7 +17,10 @@ python3 -B -m unittest discover -s docs/kingdee-regression/kingdee-testing
 
 ```sh
 node --test docs/kingdee-regression/kingdee-kingscript/check-project.test.mjs
+node --test docs/kingdee-regression/kingdee-testing/pc-controls.test.mjs
 ```
+
+PC 控件用例用无头 Chromium 加载本地模拟表单。已有 Chrome 时可将环境变量 `CHROME_CHANNEL` 设为 `chrome`。这些用例只核页面脚本，不连接业务环境。
 
 [报表 JVM 用例](kingdee-report/ReportTransformsTest.java)使用项目的苍穹 7.0 SDK 与依赖类路径。编译该文件和 `skills/kingdee/kingdee-report/assets/ReportTransforms.java`，用同一类路径和项目 JVM 选项运行 `ReportTransformsTest`。测试内的日志工厂和进程退出只供独立 JVM 使用。
 

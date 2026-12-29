@@ -3,7 +3,7 @@ const option = "li.kd-cq-dropdown-menu-item";
 const opened = s => [...document.querySelectorAll(s)].some(n => n.getClientRects().length);
 const closed = s => ![...document.querySelectorAll(s)].some(n => n.getClientRects().length);
 
-function inspect({formId, keys}) {
+function inspect({formId, keys, states}) {
     const visible = node => node.getClientRects().length > 0 &&
         !node.closest('[hidden],[aria-hidden="true"],[inert]') &&
         (!node.checkVisibility || node.checkVisibility({visibilityProperty: true, opacityProperty: true}));
@@ -13,6 +13,38 @@ function inspect({formId, keys}) {
     const form = forms[0];
     const find = (parent, selector) => [...parent.querySelectorAll(selector)].filter(n =>
         n.closest("[data-form-id]") === form && visible(n));
+    if (states) {
+        if ([...document.querySelectorAll('[role="dialog"],.kd-cq-modal-body,.kd-cq-confirm')].some(visible))
+            throw new Error("当前有弹窗，先核对弹窗和目标表单");
+        if (form.closest('[aria-busy="true"]') || find(form, '[aria-busy="true"]').length)
+            throw new Error("表单仍在加载");
+        const issues = [];
+        for (const [i, [selector, expected]] of states.entries()) {
+            const hits = find(form, selector).filter(node =>
+                [...node.getClientRects()].some(rect => rect.width > 0 && rect.height > 0));
+            const fail = property => issues.push((i + 1) + ":" + property);
+            if (expected.visible === false) {
+                if (hits.length) fail("visible");
+                continue;
+            }
+            if (hits.length !== 1) {
+                fail(hits.length ? "ambiguous" : "missing");
+                continue;
+            }
+            const node = hits[0];
+            const enabled = !node.closest('[disabled],[aria-disabled="true"],:disabled') &&
+                getComputedStyle(node).pointerEvents !== "none";
+            const input = node.matches("input,textarea");
+            if ("enabled" in expected && enabled !== expected.enabled) fail("enabled");
+            const editable = enabled && !node.readOnly && !node.closest('[aria-readonly="true"]');
+            if ("editable" in expected && (!input || editable !== expected.editable)) fail("editable");
+            if ("placeholder" in expected && (!input || node.getAttribute("placeholder") !== expected.placeholder))
+                fail("placeholder");
+            if ("text" in expected && (input || node.innerText !== expected.text)) fail("text");
+        }
+        if (issues.length) throw new Error("页面状态不符（检查项序号）" + issues.join(", "));
+        return {checked: states.length};
+    }
     if (!keys) {
         const fields = new Set();
         for (const input of find(form, "input,textarea,.kd-cq-trigger-icon")) {
@@ -43,6 +75,18 @@ export function pcForm(page, formId, timeout = 6000) {
         if (!Array.isArray(keys) || !keys.length || !keys.every(valid)) throw new Error("请指定字段键数组");
         return page.evaluate(inspect, {formId, keys});
     };
+    // Check a single settled frame. Never wait through a wrong state, retry an action or return field contents.
+    async function assertState(expected) {
+        const types = {visible: "boolean", enabled: "boolean", editable: "boolean", placeholder: "string", text: "string"};
+        const states = Object.entries(expected ?? {});
+        if (Array.isArray(expected) || states.some(([selector, rule]) =>
+            !selector.trim() || !rule || typeof rule !== "object" || Array.isArray(rule) ||
+            !Object.keys(rule).length || (rule.visible === false && Object.keys(rule).length !== 1) ||
+            Object.entries(rule).some(([key, value]) => !Object.hasOwn(types, key) || typeof value !== types[key])
+        ) || !states.some(([, rule]) => rule.visible !== false))
+            throw new Error("请给出控件选择器和状态预期，至少一项须可见");
+        return page.evaluate(inspect, {formId, states});
+    }
     async function click(key, child) {
         await read([key]);
         const selector = form + ' [id="' + key + '"] ' + child;
@@ -159,7 +203,7 @@ export function pcForm(page, formId, timeout = 6000) {
         return {entered: value, actual, matches: actual === expected, notices, windowMs};
     }
     return {
-        describe: () => page.evaluate(inspect, {formId}), read, options, type, choose, probeInput
+        describe: () => page.evaluate(inspect, {formId}), read, options, type, choose, probeInput, assertState
     };
 }
 

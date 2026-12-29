@@ -2,6 +2,12 @@
 
 日常修改离线使用同环境 `knowledge/<environment>-current`。执行器和 `verify-knowledge` 共用固化知识校验，检查版本、计数、载荷和标准记录哈希。
 
+## 换机和独立安装
+
+在本 Skill 根目录运行 `python3 scripts/metadata_knowledge.py copy-knowledge 原目录 --environment dev --output 新目录`。生产用 `--environment prod` 并另选目录。命令只复制指定环境的清单、结构和标准记录，在复制前后校验环境及内容，拒绝覆盖已有目录。无须登录或访问数据库。
+
+新机用 `python3 scripts/metadata_knowledge.py verify-knowledge 新目录` 复查。将该目录作为 `metadata_author.py` 所需的知识库参数。放在插件缓存和版本库外的私有位置，下次升级继续使用。校验通过只说明副本完整，变更前另核目标版本。公开安装包不含项目快照。
+
 ## 可用性决策
 
 1. 同环境 current 有效：离线继续，不探测数据库。

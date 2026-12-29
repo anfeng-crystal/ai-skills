@@ -28,6 +28,7 @@ def add_review_batch(subparsers):
                        help="Runtime entity JSON from the target (repeatable)")
     batch.add_argument("--function-registry", type=Path)
     batch.add_argument("--review-layout", action="store_true")
+    batch.add_argument("--control-key", action="append", help="Compare local declarations for this exact control Key (repeatable)")
     batch.add_argument("--brief", action="store_true", help="Show object actions and the first discrepancies")
     batch.add_argument("--force", action="store_true", help="Repeat all local checks without using receipts")
 
@@ -70,7 +71,36 @@ def write_report(path, payload):
         temporary.unlink(missing_ok=True)
 
 
-def xml_details(root):
+def selected_controls(root, keys):
+    """Keep all matches, including icons and duplicate keys in nested views. Do not infer runtime state."""
+    views = {"ListMeta": "list", "MobMeta": "mobile", "MobListMeta": "cards"}
+    fields = {"Id", "ParentId", "FieldId", "ListFieldId", "OperationKey",
+              "Visible", "Invisible", "Lock", "Enabled", "MustInput"}
+    stack = [(root, "pc")]
+    while stack:
+        node, view = stack.pop()
+        tag = node.tag.rsplit("}", 1)[-1]
+        view = views.get(tag, view)
+        stack.extend((child, view) for child in reversed(node))
+        if not tag.endswith("Ap"):
+            continue
+        props = {p.tag.rsplit("}", 1)[-1]: p for p in node}
+        key = (props["Key"].text or "").strip() if "Key" in props else ""
+        if key not in keys:
+            continue
+        item = {"view": view, "tag": tag, "key": key}
+        for name in ("oid", "action"):
+            if name in node.attrib:
+                item[name] = node.get(name)
+        for name, prop in props.items():
+            if name not in fields:
+                continue
+            value = (prop.text or "").strip()
+            item[name] = {"action": prop.get("action"), "value": value} if prop.get("action") else value
+        yield item
+
+
+def xml_details(root, control_keys=()):
     def tag(node):
         return node.tag.rsplit("}", 1)[-1]
 
@@ -94,12 +124,13 @@ def xml_details(root):
     # Language DesignFormMetaL / DesignEntityMetaL use the envelope version, not the design tag list.
     declared = [guard.child_text(node, "Number") for group in root if tag(group) == "DesignMetas" for node in group]
     return {"packageId": guard.child_text(root, "Id"), "packageVersion": guard.child_text(root, "Version"),
+            "controls": list(selected_controls(root, control_keys)) if control_keys else [],
             "declared": declared,
             "logicalNames": sorted(names), "identities": sorted(identities), "references": sorted(references)}
 
 
-def inventory(path, raw):
-    info = guard.inspect_package(path, raw, xml_details=xml_details)
+def inventory(path, raw, control_keys=()):
+    info = guard.inspect_package(path, raw, xml_details=lambda root: xml_details(root, control_keys))
     if not guard.valid(info):
         raise ValueError("invalid archive or XML")
     # A language member identifies its owner by object, root ID and version.
@@ -119,12 +150,17 @@ def inventory(path, raw):
     names = sorted({name for item in info["xml"] for name in item["logicalNames"]})
     if not names:
         raise ValueError("missing logical metadata name")
+    selected = defaultdict(list)
+    for item in info["xml"]:
+        for ctrl in item["controls"]:
+            selected[ctrl["key"]].append({"member": item["entry"], **ctrl})
     return {"names": names, "members": guard.member_hashes(path, info),
+            **({"controls": dict(selected)} if control_keys else {}),
             "identities": sorted({key for item in info["xml"] for key in item["identities"]}),
             "references": sorted({key for item in info["xml"] for key in item["references"]})}
 
 
-def snapshot(root, side, prior, current, issues, counts):
+def snapshot(root, side, prior, current, issues, counts, control_keys=()):
     indexed = {}
     for relative, path in sorted(guard.batch_files(root).items()):
         try:
@@ -133,7 +169,7 @@ def snapshot(root, side, prior, current, issues, counts):
             item = current.get(fingerprint) or prior.get(fingerprint)
             if item is None:
                 counts["inventoryChecked"] += 1
-                item = inventory(path, raw)
+                item = inventory(path, raw, control_keys)
             else:
                 counts["inventoryReused"] += 1
         except (OSError, ValueError, RuntimeError) as exc:
@@ -223,8 +259,13 @@ def review_batch(args):
     registry = guard.review_registry(args.function_registry, inputs.get(args.function_registry))
     counts = dict(inventoryChecked=0, inventoryReused=0, localChecked=0, localReused=0, associationChecks=1)
     issues, inventories, passed = [], {}, {}
-    before = snapshot(before_root, "before", prior["inventory"], inventories, issues, counts)
-    candidate = snapshot(candidate_root, "candidate", prior["inventory"], inventories, issues, counts)
+    keys = set(getattr(args, "control_key", None) or ())
+    if any(not key.strip() or key.strip() != key for key in keys):
+        raise ValueError("control keys must be nonempty without surrounding whitespace")
+    # Only the inventory projection depends on the selected keys. Keep successful formula checks.
+    cached = prior["inventory"] if prior.get("controlKeys", []) == sorted(keys) else {}
+    before = snapshot(before_root, "before", cached, inventories, issues, counts, keys)
+    candidate = snapshot(candidate_root, "candidate", cached, inventories, issues, counts, keys)
     incomplete = {item["side"] for item in issues}
     if not before and not candidate:
         issues.append({"code": "empty-batch"})
@@ -232,6 +273,14 @@ def review_batch(args):
     _, edges = associations(candidate, "candidate", issues, owners)
     names = sorted(before.keys() | candidate.keys())
     rows = {name: difference(before.get(name), candidate.get(name)) for name in names}
+    controls = []
+    if keys:
+        for name, row in rows.items():
+            left = before.get(name, {}).get("controls", {})
+            right = candidate.get(name, {}).get("controls", {})
+            row["controls"] = [{"name": name, "key": key, "before": left.get(key, []),
+                                "candidate": right.get(key, [])} for key in sorted(left.keys() | right.keys())]
+            controls.extend(row["controls"])
     reverse = defaultdict(set)
     for graph in (old_edges, edges):
         for consumer, dependencies in graph.items():
@@ -282,8 +331,13 @@ def review_batch(args):
         summary["unresolvedReferences"] = len(refs)
         summary["firstReference"] = refs[0]
     write_report(output, {"checker": checker, "rules": rules, "summary": summary, "rows": rows,
+                          **({"controlKeys": sorted(keys)} if keys else {}),
                           "issues": issues, "inventory": inventories, "passed": passed})
     if getattr(args, "brief", False):
         summary = {"report": str(output), "changes": summary["changes"], "failures": summary["failures"],
                    "issues": issues[:10], "references": refs[:10], "unresolvedReferences": len(refs)}
+    if keys:
+        summary["controls"] = controls[:10] if getattr(args, "brief", False) else controls
+        summary["controlCount"] = len(controls)
+        summary["unmatchedControlKeys"] = sorted(keys - {c["key"] for c in controls})
     return summary, 2 if issues else 0

@@ -28,6 +28,22 @@ class BackendWorkflowTest(unittest.TestCase):
         self.assertEqual(("PASS", "BLOCK", "INVALID")[code], answer["result"])
         return answer
 
+    def test_regression_does_not_lose_an_omitted_case(self):
+        (self.root / "proof.json").write_text("{}", encoding="utf-8")
+        conditions = {"form": "v2"}
+        cases = [dict(id="reopen", depends=["form"], attempts=[
+            dict(versions=conditions, result="pass", evidence="proof.json")])]
+        def check(code, ids):
+            return self.run_flow("regression", code, regression=dict(
+                versions=conditions, cases=cases, requiredCases=ids)).get("checks", {}).get("regression")
+
+        self.assertEqual(check(0, None), check(0, ["reopen"]))
+        result = check(1, ["save-stay", "reopen", "reject"])
+        self.assertEqual([["save-stay", "missing_case"], ["reject", "missing_case"]], result["issues"])
+        self.assertEqual(["reopen"], result["actions"]["reuse"])
+        for ids in ("save", ["x", "x"], [""], [None], []):
+            check(2, ids)
+
     def test_regression_reuses_only_matching_evidence(self):
         (self.root / "record.json").write_text("{}", encoding="utf-8")
         versions = dict(open="v1", submit="v2", role="owner")

@@ -163,3 +163,41 @@ def check_query(body, args, params, expected, result):
         if received != expected:
             raise InvalidResponse("row_mismatch")
     result["status"] = "pass"
+
+
+def main():
+    import argparse
+    from pathlib import Path
+
+    parser = argparse.ArgumentParser(description="Validate an already captured read-only query locally.",
+                                     allow_abbrev=False)
+    parser.add_argument("--request", required=True, type=Path)
+    parser.add_argument("--response", required=True, type=Path)
+    parser.add_argument("--http-status", required=True, type=int)
+    parser.add_argument("--path", required=True)
+    parser.add_argument("--rows-key", default="rows")
+    parser.add_argument("--field", required=True, action="append")
+    args = parser.parse_args()
+    result = {"status": "fail", "http_status": args.http_status}
+    try:
+        with args.request.open("rb") as stream:
+            _, params, expected = prepare_query(args, stream)
+        with args.response.open("rb") as stream:
+            body = stream.read(16 * 1024 * 1024 + 1)
+        if len(body) > 16 * 1024 * 1024:
+            raise InvalidResponse("response_too_large")
+        check_query(body, args, params, expected, result)
+    except (InvalidResponse, OSError) as error:
+        reason = str(error) if isinstance(error, InvalidResponse) else "local_input_unavailable"
+        # A valid page may still disagree with the reference. Retain only counts and
+        # coverage, never the request, response rows or diagnostic payload.
+        counts = ("rows", "page_no", "page_size", "total_count", "coverage", "expected_rows",
+                  "matched_rows", "missing_rows", "unexpected_rows")
+        summary = {k: result[k] for k in counts if k in result} if reason == "row_mismatch" else {}
+        result = {"status": "fail", "reason": reason, **summary}
+    print(json.dumps(result))
+    return 0 if result["status"] == "pass" else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -14,6 +14,12 @@ PC 业务验收支持按完整中文名定位运行菜单、核对常规字段�
 
 普通表单优先在原 ZIP 的副本中修改 XML。导入前用[本地设计器](kingdee-metadata-change/assets/designer/README.md)比较样式，导入后按需求从业务入口核验。
 
+## 批次变更与验收
+
+在元数据变更入口用 `review-batch --control-key` 核对同键控件的原件和候选声明。暂存、发布或撤销后先检查当前页，再重开核实。PC 脚本用 `ui.assertState` 比对按钮、占位符、锁定和可见性，回归清单用 `requiredCases` 检查缺项。已有查询响应时可在 OpenAPI 客户端用 `query_check.py` 离线对账，不会重新调用接口。
+
+换机时按[离线知识库迁移](kingdee-metadata-change/references/knowledge-base.md#换机和独立安装)分别核对 DEV 和生产的标准资料。多个宿主可共用一个受控目录。独立插件需要自带脚本时，使用[单装说明](https://github.com/anfeng-crystal/kingdee-dev#单个插件与换机)。
+
 ## 跨平台使用
 
 从对应 Skill 目录运行示例，命令行路径包含空格时加引号。可用本机受许可的资源替代内置资源，按需要指定 `KINGDEE_DESIGNER_HOME`、`KINGDEE_KDDT_HOME`、`KINGDEE_ISCB_JAR`、`KINGDEE_JAVAPARSER_JAR`、`KINGDEE_KINGSCRIPT_MANIFESTS`，SDK 索引可用 `--sdk-path`。具体目录和版本见各入口。

@@ -342,9 +342,20 @@ def check_arguments(args, contract, script, counts):
     return problems
 
 
-def check_document(doc, skill, source, counts, errors):
+def check_document(doc, skill, source, counts, errors, standalone_scripts=False):
     def issue(line, code, target):
         errors.append({"file": doc.relative_to(source).as_posix(), "line": line, "code": code, "target": target})
+
+    def check_script_location(line, target, path):
+        if not standalone_scripts or not SCRIPT.search(target):
+            return
+        resolved = path.resolve()
+        # Explicit checkout commands are not single-skill entry points. A sibling skill still is external.
+        if (target.replace("\\", "/").startswith("<active-root>/")
+                and resolved.is_relative_to(source.parent) and not resolved.is_relative_to(source)):
+            return
+        if not resolved.is_relative_to(skill.resolve()):
+            issue(line, "external_script", target)
 
     lines = doc.read_text(encoding="utf-8").splitlines()
     cwd, dynamic_cwd = None, False
@@ -370,12 +381,19 @@ def check_document(doc, skill, source, counts, errors):
             counts["links"] += 1
             if not (doc.parent / target).exists():
                 issue(line, "missing_link", target)
+            else:
+                check_script_location(line, target, doc.parent / target)
             continue
         if kind == "inline" and LOCAL_RESOURCE.fullmatch(value):
             counts["resource_paths"] += 1
             base = source.parent if repo_context else skill
             if not (base / value).is_file() and not (doc.parent / value).is_file():
                 issue(line, "missing_resource", value)
+            elif not repo_context:
+                check_script_location(line, value, base / value if (base / value).is_file() else doc.parent / value)
+            continue
+        if standalone_scripts and kind == "inline" and re.fullmatch(r"(?:\.\.[/\\])+[\w./\\-]+", value):
+            check_script_location(line, value, skill / value.replace("\\", "/"))
             continue
         try:
             parts = command_parts(value)
@@ -400,6 +418,8 @@ def check_document(doc, skill, source, counts, errors):
             if script is None or (dynamic_cwd and not token.startswith(("<", "$"))):
                 counts["templates"] += 1
             else:
+                if not repo_context or script.resolve().is_relative_to(source):
+                    check_script_location(line, token, script)
                 scripts.append((token, script))
         if not scripts:
             if expected:
@@ -434,6 +454,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source-root", type=Path, default=Path(os.getenv("AI_SKILLS_HOME") or DEFAULT_ROOT))
     parser.add_argument("--skill", action="append", help="Check only this skill name (repeatable)")
+    parser.add_argument("--standalone-scripts", action="store_true",
+                        help="Flag literal script links and commands that resolve outside the selected skill")
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args()
     source = args.source_root.resolve()
@@ -456,7 +478,7 @@ def main():
                 doc = Path(directory, name)
                 counts["markdown"] += 1
                 try:
-                    check_document(doc, skill, source, counts, errors)
+                    check_document(doc, skill, source, counts, errors, args.standalone_scripts)
                 except (OSError, UnicodeError, SyntaxError) as exc:
                     errors.append({"file": doc.relative_to(source).as_posix(), "line": 1,
                                    "code": "unreadable_source", "target": type(exc).__name__})

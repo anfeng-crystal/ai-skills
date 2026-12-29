@@ -50,6 +50,26 @@ test('packaged paths and options are checked without executing example commands 
   assert.equal(fs.existsSync(f.marker), false);
 });
 
+test('standalone script check catches executable dependencies without forbidding cross-skill reading', t => {
+  const f = fixture(t);
+  const sibling = path.join(f.root, 'meta/other');
+  fs.mkdirSync(path.join(sibling, 'scripts'), { recursive: true });
+  fs.writeFileSync(path.join(sibling, 'SKILL.md'), '# Other');
+  fs.writeFileSync(path.join(sibling, 'scripts/run.py'), 'pass');
+  f.write(['[Other](../other/SKILL.md)', '[See](../other/scripts/run.py#section)',
+    '`python3 ../other/scripts/run.py`', '`python3 scripts/query.py --input ../other/scripts/run.py`',
+    '```sh', 'cd ../other', 'python3 scripts/run.py', '```',
+    '`python3 <active-root>/' + path.basename(f.root) + '/meta/other/scripts/run.py`',
+    '`../other/scripts/run.py`']);
+  assert.equal(run(f.root, '--skill', 'demo').status, 0);
+  const result = run(f.root, '--skill', 'demo', '--standalone-scripts');
+  assert.equal(result.status, 1);
+  assert.deepEqual(result.errors.map(e => [e.code, e.line]), [
+    ['external_script', 2], ['external_script', 3], ['external_script', 7], ['external_script', 9], ['external_script', 10],
+  ]);
+  assert.equal(fs.existsSync(f.marker), false);
+});
+
 test('broken links, scripts, flags and stale expected failures identify their document line', t => {
   const f = fixture(t);
   f.write(['[Guide](lost.md)', '`scripts/missing.py`', '```sh',

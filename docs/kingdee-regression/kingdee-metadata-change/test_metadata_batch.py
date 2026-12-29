@@ -108,6 +108,38 @@ class ReviewBatchTest(unittest.TestCase):
         self.assertEqual(proc.returncode, code, (proc.stdout, proc.stderr))
         return json.loads(proc.stdout), json.loads(self.report.read_text())['payload']
 
+    def test_selected_controls_keep_each_view_and_do_not_reuse_another_selection(self):
+        for folder, states in [(self.before, "new"), (self.candidate, "new,edit")]:
+            make_package(folder / 'supplier.zip', 'supplier', '101', f"""
+              <Items><FormAp><ListMeta><FormMetadata><Items>
+                <BarItemAp><Key>pick</Key><Invisible>true</Invisible><OperationKey>open</OperationKey></BarItemAp>
+              </Items></FormMetadata></ListMeta></FormAp>
+              <VectorAp><Key>pick</Key><Id>icon</Id><Visible>{states}</Visible></VectorAp>
+              <FieldAp><Key>owner</Key><Lock action="reset"/></FieldAp>
+              <FieldAp><Key>pick_other</Key><Visible>new</Visible></FieldAp></Items>""")
+        self.assertNotIn('controls', self.run_batch(0)[0])
+        flags = ('--control-key', 'pick', '--control-key', 'missing')
+        compact, detail = self.run_batch(0, '--brief', *flags)
+        self.assertEqual(['missing'], compact['unmatchedControlKeys'])
+        row, = compact['controls']
+        self.assertEqual('supplier', row['name'])
+        self.assertEqual('pick', row['key'])
+        for side, expected in [('before', 'new'), ('candidate', 'new,edit')]:
+            self.assertEqual(2, len(row[side]))
+            views = {c['view']: c for c in row[side]}
+            self.assertEqual((expected, 'VectorAp'), (views['pc']['Visible'], views['pc']['tag']))
+            self.assertEqual(('true', 'open'), (views['list']['Invisible'], views['list']['OperationKey']))
+        self.assertEqual(compact['controls'], detail['rows']['supplier']['controls'])
+        again, _ = self.run_batch(0, *flags)
+        self.assertEqual(0, again['checks']['inventoryChecked'])
+        other, _ = self.run_batch(0, '--control-key', 'owner')
+        self.assertEqual(0, other['checks']['localChecked'])
+        self.assertEqual('reset', other['controls'][0]['candidate'][0]['Lock']['action'])
+        (self.candidate / 'supplier.zip').unlink()
+        short, _ = self.run_batch(2, '--control-key', 'pick')
+        self.assertEqual([], short['controls'][0]['candidate'])
+        self.assertIn('removed-reference-target', short['failures'])
+
     def test_logical_name_and_member_contents_control_delta_and_dependency_review(self):
         (self.candidate / 'supplier.zip').unlink()
         make_package(self.candidate / 'repacked.zip', 'supplier', '101', comment=b'repacked')

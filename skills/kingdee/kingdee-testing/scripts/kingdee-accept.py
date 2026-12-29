@@ -122,8 +122,14 @@ def regression(data, base):
     require(isinstance(versions, dict) and versions, "需要本轮版本与条件")
     strings(versions, *versions)
     cases = data["cases"]
-    records(cases)
+    by_id = records(cases)
     issues = []
+    required = data.get("requiredCases")
+    if required is not None:
+        require(isinstance(required, list) and required
+                and all(isinstance(key, str) and key.strip() for key in required)
+                and len(required) == len(set(required)), "必测项须为不重复的非空用例标识数组")
+        issues.extend([key, "missing_case"] for key in required if key not in by_id)
     decisions = {k: [] for k in ("reuse", "run", "retest", "diagnose", "blocked")}
     for case in cases:
         key, deps = case["id"], case["depends"]

@@ -39,6 +39,8 @@
 
 ## 文档命令门禁
 
+`--standalone-scripts` 对文档中能静态解析的脚本链接、路径和命令检查实际文件位置。指向其他 Skill 的脚本报 `external_script`，普通资料链接、脚本的数据参数和明确使用 `<active-root>` 的仓库维护命令单独处理。动态导入、依赖安装和运行结果需隔离验证，保留声明的运行时依赖。
+
 `scripts/validate-skill-docs.py` 静态核对分类源中的 Markdown 链接、资源路径、Shell 代码块和行内命令。使用分类根与 Skill 名称可重跑单项。`option_checks` 统计能从源码读取选项声明的命令，`subcommand_checks` 统计能读取子命令声明的命令，两者可重叠。`path_only` 只核对入口。行内命令与 Shell 围栏都按命令链拆分，工作目录只在同一代码片段内生效。识别 `py -3` 和常见的 Python 无值解释器开关，能区分布尔开关和带可选值的参数。对 `node --test` 和 `node --check` 只检查紧跟的显式脚本路径，多条路径仍计一条命令。通配符和动态路径不展开。动态注册或跨模块分发的完整参数组合由对应 CLI 的解析器测试覆盖。
 
 示例中的输入、输出路径可以是占位符，已写明的脚本和选项仍须存在。演示解析失败的行可在末尾用 `# expect: unknown_option --unknown` 标明预期诊断。其他诊断包括 `missing_value` 或 `unsupported_assignment` 与选项、`unknown_command` 与子命令、`missing_script` 与脚本路径。仅该项精确匹配时通过，其余错误及已失效的反例均返回 1。语法有效但因业务状态返回非零的命令按正常参数检查。
