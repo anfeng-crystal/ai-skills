@@ -34,9 +34,9 @@ metadata:
 
 同一条业务规则只在一处定义。把条件提前到查询前时，沿调用链检查最后的筛选和展示。后续可直接使用已筛选的结果。确需在两个入口判断时，共用有业务含义的判断方法，保留各入口自己的适用范围。
 
-多来源取数先按业务顺序写清主结果、补充条件和合并规则。保留主结果的范围与顺序，用含义明确的子集限定后续查询。来源的取舍规则不同，即使查询相似，也不要让读者靠表单编码猜测写入策略。交付前做可维护性复核（`kingdee-cosmic/rules/post-check.md`）。
+多来源取数先按业务顺序写清主结果、补充条件和合并规则。保留主结果的范围与顺序，用含义明确的子集限定后续查询。来源的取舍规则不同，即使查询相似，也不要让读者靠表单编码猜测写入策略。交付前做可维护性复核（[post-check](runtime/kingdee-cosmic/rules/post-check.md)）。
 
-只读解释无需加载 Java 正文。Java 取数或过滤有改动时执行读写性能检查（`kingdee-cosmic/rules/post-check.md`）。优化先定位慢段，未证实瓶颈前不引入缓存或改变默认过滤。实体与字段用 `kingdee-metadata-analyzer`。必需口径仍缺时标明 `contract_incomplete` 和受影响部分。普通单据插件用 `kingdee-cosmic`，编写脚本用 kingdee-kingscript（`kingdee-kingscript/references/official-report-support.md`），只写测试用 `kingdee-testing`。
+只读解释无需加载 Java 正文。Java 取数或过滤有改动时执行读写性能检查（[post-check](runtime/kingdee-cosmic/rules/post-check.md)）。优化先定位慢段，未证实瓶颈前不引入缓存或改变默认过滤。实体与字段用 `kingdee-metadata-analyzer`。必需口径仍缺时标明 `contract_incomplete` 和受影响部分。普通单据插件用 `kingdee-cosmic`，编写脚本用 kingdee-kingscript（`kingdee-kingscript/references/official-report-support.md`），只写测试用 `kingdee-testing`。
 
 ## 报表与接口对账
 

@@ -43,7 +43,7 @@
 
 ## 运行与产物
 
-- 查库时优先复用能导入 `psycopg2` 的解释器。缺件自动在 `KINGDEE_METADATA_ANALYZER_VENV`（默认 Skill 内的 `.venv`）安装 `psycopg2-binary` 并继续原命令。目录非空且无可用虚拟环境时，保留原文件并使用其 `.metadata-recovery` 子目录。指定安装源用 `KINGDEE_METADATA_ANALYZER_PIP_INDEX_URLS`（逗号或分号分隔）或 `KINGDEE_METADATA_ANALYZER_PIP_INDEX_URL`。未指定时按默认源、内置镜像的顺序尝试。
+- 查库时优先复用能导入 `psycopg2` 的解释器。缺件时按 `KINGDEE_METADATA_ANALYZER_VENV`、本目录已有的 `.venv`、用户目录下的 `.cache/kingdee-metadata/python-env` 顺序选位置，安装 `psycopg2-binary` 并继续原命令。目录非空且无可用虚拟环境时，保留原文件并使用其 `.metadata-recovery` 子目录。指定安装源用 `KINGDEE_METADATA_ANALYZER_PIP_INDEX_URLS`（逗号或分号分隔）或 `KINGDEE_METADATA_ANALYZER_PIP_INDEX_URL`。未指定时按默认源、内置镜像的顺序尝试。
 - 快速查询在终端显示结果。`--fields` 另存 `scripts/.metadata_cache/<实体>.json`，用 `--cache-dir` 可指定目录。
 - `analyze` 找到插件时返回 `__INVENTORY_PATH__` 和 `__OUTPUT_DIR__`。产物默认使用 `KINGDEE_METADATA_ANALYZER_OUTPUT_DIR` 或系统缓存，相对 `reportDir` 仅作历史产物线索。输出指向 Git 工作树时会重定向缓存，显式使用 `--allow-git-output` 或 `KINGDEE_METADATA_ANALYZER_ALLOW_GIT_OUTPUT=1` 可写入工作树。
 

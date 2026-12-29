@@ -50,6 +50,17 @@ def verify(work):
             assert '--template' in py('kingdee-platform.py', 'metadata', 'review-formulas', '--help')
             if name == 'kingdee-testing':
                 assert 'regression' in py('kingdee-accept.py', '--help')
+                # Simulate a partial migration with an empty runtime and a complete sibling.
+                with tempfile.TemporaryDirectory(dir=work) as td:
+                    layout = Path(td)
+                    copy = layout / name
+                    (copy / 'runtime').mkdir(parents=True)
+                    (copy / 'scripts').mkdir()
+                    shutil.copytree(skill / 'runtime/kingdee-platform', layout / 'kingdee-platform')
+                    for cmd in ('kingdee-menu.py', 'kingdee-platform.py'):
+                        path = copy / 'scripts' / cmd
+                        shutil.copyfile(scripts / cmd, path)
+                        assert 'usage' in run(sys.executable, '-B', path, '--help').lower()
                 assert '--datacenter-id' in py('resolve-business-db.py', '--help')
         elif name == 'kingdee-metadata-analyzer':
             assert 'usage' in py('audit_dym.py', '--help').lower()
@@ -69,6 +80,10 @@ def verify(work):
             assert (skill / 'runtime/kingdee-observability/scripts/monitor-captcha-ocr.py').is_file()
             assert 'SESSION_VALID=False' in py('../cosmic_login.py', '--check', 'https://example.invalid', '-', expected=1)
         elif name == 'kingdee-report':
+            test = (skill / 'assets/ReportTransformsTest.java').read_text(encoding='utf-8')
+            assert 'detailKeys' in test and 'emptyScope' in test
+            assert (skill / 'runtime/kingdee-cosmic/rules/post-check.md').is_file()
+            assert (skill / 'runtime/kingdee-cosmic/scripts/scaffold_java.py').is_file()
             assert 'usage' in py('../runtime/kingdee-cosmic/scripts/cosmic-post-lint.py', '--help').lower()
         elif name == 'kingdee-sdk-helper':
             assert 'SaveServiceHelper' in py('sdk_search.py', 'SaveServiceHelper.save')
@@ -78,6 +93,19 @@ def verify(work):
             (cwd / 'review.json').write_text('{"findings":[{"evidenceSummary":"session_id=hidden-value"}]}')
             report = py('report_writer.py', '--input', 'review.json')
             assert '[redacted]' in report and 'hidden-value' not in report
+            scope = {'records': [{'target': 'form', 'organization': 'one', 'subject': 'A'},
+                                 {'target': 'form', 'organization': 'two', 'subject': 'B'}]}
+            (cwd / 'scope.json').write_text(json.dumps(scope))
+            args = ['review_scope.py', '--scope', 'scope.json', '--input', 'review.json']
+            data = dict(target='form', findings=[dict(organization='one', subject='A')])
+            (cwd / 'review.json').write_text(json.dumps(data))
+            assert json.loads(py(*args))['result'] == 'MATCH'
+            data['findings'].extend([dict(organization='two', subject='A'), dict(subject='')])
+            (cwd / 'review.json').write_text(json.dumps(data))
+            check = json.loads(py(*args, expected=1))
+            assert check['outsideRows'] == [2] and check['missingRows'] == [3]
+            (cwd / 'scope.json').write_text('{}')
+            py(*args, expected=2)
         else:
             entry = {
                 'kingdee-frontend-script': 'validate_frontend.py',
@@ -124,7 +152,10 @@ def verify(work):
             run(sys.executable, '-B', Path(__file__).resolve().with_name('session_migration.py'), skill)
         if name in {'kingdee-cosmic', 'kingdee-cosmic-login', 'kingdee-kcs-ops', 'kingdee-observability',
                     'kingdee-openapi-client', 'kingdee-platform', 'kingdee-testing'}:
-            run(sys.executable, '-B', Path(__file__).resolve().with_name('tls_policy.py'), name, skill)
+            checks = run(sys.executable, '-B', Path(__file__).resolve().with_name('tls_policy.py'), name, skill)
+            if name == 'kingdee-testing':
+                assert 'direct HTTP TLS verified' in checks
+                print('direct HTTP TLS verified', flush=True)
             print(name, 'TLS OK', flush=True)
         print(name, 'OK', flush=True)
         shutil.rmtree(skill)

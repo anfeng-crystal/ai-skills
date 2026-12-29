@@ -52,7 +52,7 @@ metadata:
 
 字段与挂载用 `kingdee-metadata-analyzer`，改包用 `kingdee-metadata-change`。仅在声明或版本不确定时用 `kingdee-sdk-helper`。报表口径用 `kingdee-report`，登记与授权用 `kingdee-platform`，外部调用用 `kingdee-openapi-client`，日志用 `kingdee-observability`。
 
-核实际 JDK、SDK 和实例运行包。按持久原状态、平台操作时目标状态和允许的业务转换判断，合法提交与越权、夹带改动分别验证。可选来源为空或已失效时不索引、不插空行。按唯一起点重建前先校验数量，缺失或重复须保留原明细。业务提示与系统异常分开，后者保留原 Trace。
+核实际 JDK、SDK 和实例运行包。核对允许的业务状态转换，验证合法提交能通过，越权和夹带改动均被拒绝。可选来源为空或已失效时不索引、不插空行。按唯一起点重建前先校验数量，缺失或重复须保留原明细。业务提示与系统异常分开，后者保留原 Trace。
 
 ## 契约
 

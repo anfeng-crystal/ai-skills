@@ -54,9 +54,14 @@ def existing_path(path):
     configured = os.environ.get("KINGDEE_LEGACY_SESSION_DIR")
     if configured:
         return Path(configured).expanduser() / path.name
-    repo = SKILL_ROOT.parent.parent.parent
-    old = repo / ".kingdee-cli-sessions" if (repo / ".git").exists() else Path.home() / ".cache" / "kingdee-cli-sessions"
-    return old / path.name
+    # Only a known source layout can identify a checkout. Never search the current project.
+    parent = SKILL_ROOT.parent
+    skills = parent.parent if parent.name == "kingdee" else parent
+    if skills.name == "skills" and (skills.parent / ".git").exists():
+        old = skills.parent / ".kingdee-cli-sessions" / path.name
+        if os.path.lexists(old):
+            return old
+    return Path.home() / ".cache" / "kingdee-cli-sessions" / path.name
 
 
 def _cookies(session):

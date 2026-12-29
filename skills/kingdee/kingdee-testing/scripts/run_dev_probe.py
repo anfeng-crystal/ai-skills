@@ -7,6 +7,7 @@ import ipaddress
 import json
 import os
 import re
+import runpy
 import sys
 import time
 from pathlib import Path
@@ -212,7 +213,9 @@ def probe(
     secret_values: tuple[str, ...] = (),
 ) -> dict:
     request = Request(url, method=method, headers=headers, data=data)
-    opener = build_opener(NoRedirect())
+    # This file is also imported by path, outside the Skill directory.
+    https = runpy.run_path(str(Path(__file__).resolve().with_name("kingdee_tls.py")))["BusinessHTTPS"]
+    opener = build_opener(NoRedirect(), https())
     started = time.monotonic()
     try:
         with opener.open(request, timeout=timeout) as response:

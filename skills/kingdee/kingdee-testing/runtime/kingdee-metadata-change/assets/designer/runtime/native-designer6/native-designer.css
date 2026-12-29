@@ -1,0 +1,43 @@
+.native-host{height:100%;width:100%;font:12px/normal Roboto,"San Francisco","Helvetica Neue",Helvetica,Arial,"PingFang SC","Microsoft Yahei",sans-serif;color:#212121}
+.native-host *{box-sizing:border-box}
+.native-host .nd-Direction-column{flex-direction:column}
+.native-host .nd-Direction-row{flex-direction:row}
+.native-host .nd-AlignItems-stretch{align-items:stretch}.native-host .nd-AlignItems-center{align-items:center}
+.native-host .nd-JustifyContent-center{justify-content:center}.native-host .nd-JustifyContent-space-between{justify-content:space-between}
+.native-host .nd-Wrap-true{flex-wrap:wrap}
+.native-host .nd{min-width:0;position:relative}
+.native-host .nd-flex,.native-host .nd-fieldset,.native-host .nd-toolbar,.native-host .nd-tabs,.native-host .nd-tabpanel,.native-host .nd-lookup{display:flex}
+.native-host .nd-fieldset{flex-wrap:wrap;align-items:flex-start;align-content:flex-start}
+.native-host .nd-toolbar{display:flex;align-items:center;flex:none;white-space:nowrap}
+.native-host .nd-tool{height:28px;min-width:60px;padding:0 10px;background:none;border:none;cursor:pointer;flex:none;color:inherit;font:inherit}
+.native-host .nd-field{display:flex;flex-direction:column;flex:none;width:230px;min-height:44px}
+.native-host .nd-horizontal{flex-direction:row;width:286px;align-items:center}
+.native-host .nd-caption{color:#666;line-height:20px;min-height:20px;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.native-host .nd-horizontal .nd-caption{width:84px;margin-right:8px}
+.native-host .nd-caption span{color:#fb2323}
+.native-host .nd-entry{min-height:24px;min-width:0;flex:1;border-bottom:1px solid #ccc;pointer-events:none}
+.native-host .nd-entry .kd-input{border:none;background:transparent;height:23px;padding:0;line-height:22px;font-size:12px}
+.native-host .nd-lookup{align-items:center}
+.native-host .nd-button,.native-host .nd-attachment{display:flex;align-items:center}
+.native-host .nd-button>button,.native-host .nd-attachment>button{pointer-events:none}
+.native-host .nd-toolbar{height:53px;flex:none;padding-left:40px;gap:12px;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin;max-width:100%}
+.native-host .nd-tool{display:inline-flex;height:28px;line-height:20px;padding:0 8px;justify-content:center;align-items:center;color:#fff;font-size:14px;flex:none;min-width:60px;border-radius:2px;background:#5582f3}
+.native-host .nd-chevron{display:inline-flex;background:#0002;height:28px;width:20px;margin:0 -8px 0 8px;align-items:center;justify-content:center}
+.native-host .nd-caption{font-size:14px}
+.native-host .nd-field-slot{flex:none}
+.native-host .nd-field-slot>.nd-field{max-width:100%}
+.native-host .nd-button>button{height:28px;min-width:58px;border:1px solid #ccc;color:inherit;background:transparent;border-radius:2px}
+.native-host .nd-symbol{font-size:18px;display:inline-flex;min-width:20px;align-items:center;justify-content:center}
+.native-host .nd-attachment{display:flex;flex-direction:column;align-items:stretch;width:100%;color:#999;font-size:14px;text-align:left}
+.native-host .nd-attachment>span{padding:5px 20px}
+.native-host .nd-attachment>div{display:grid;place-items:center;margin-top:6px;background:#fafafa;height:80px;border:1px dashed #e5e5e5}
+.native-host .nd-list,.native-host .nd-qp,.native-host .nd-tabpanel{display:flex;flex-direction:column;min-height:0;flex:1}
+.native-host .nd-list-nav,.native-host .nd-card-row{display:flex;align-items:center}
+.native-host .nd-list-nav{height:32px;flex:none;border-bottom:1px solid #e5e5e5}
+.native-host .nd-list-nav button{background:none;border:0;cursor:pointer;color:inherit}
+.native-host .nd-list-nav button[aria-pressed=true]{color:#276ff5}
+.native-host .nd-grid{flex:1;display:grid;place-content:center;color:#8c98a6;min-height:64px}
+.native-host .nd-float{display:flex;gap:4px;align-items:center;min-height:36px}
+.native-host .nd-float-item,.native-host .nd-listbox{padding:6px}
+
+.native-host .nd-toolbar>.nd-tool{flex-shrink:0!important;width:max-content}

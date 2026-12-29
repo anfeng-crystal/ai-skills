@@ -33,11 +33,11 @@ ORDERED_LEVELS = ["严重", "高危", "中危", "低危"]
 def load_scan_result(result_file=None):
     """加载合并后的扫描结果"""
     result_file = Path(result_file).resolve() if result_file else RESULT_DIR / "scan_java_result.json"
-    
+
     if not result_file.exists():
         print(f"错误: 找不到结果文件 {result_file}")
         return None
-    
+
     with open(result_file, 'r', encoding='utf-8') as f:
         return json.load(f)
 
@@ -414,7 +414,7 @@ def main():
     print("Java 代码扫描结果报告生成工具")
     print("=" * 60)
     print()
-    
+
     # 加载数据
     print("[步骤 1] 加载扫描结果...")
     result_file = Path(args.result_file).resolve() if args.result_file else RESULT_DIR / "scan_java_result.json"
@@ -423,7 +423,7 @@ def main():
         return 1
     print(f"  加载记录数: {len(data)}")
     print()
-    
+
     # 按等级分组
     print("[步骤 2] 按等级分组...")
     groups = group_by_level(data)
@@ -431,18 +431,18 @@ def main():
         if level in groups:
             print(f"  {level}: {len(groups[level])} 条")
     print()
-    
+
     # 生成报告
     print("[步骤 3] 生成 Markdown 报告...")
     report_content = generate_markdown_report(groups)
-    
+
     # 保存报告
     output_dir = Path(args.out_dir).resolve() if args.out_dir else RESULT_DIR
     output_dir.mkdir(parents=True, exist_ok=True)
     output_file = output_dir / "scan_result.md"
     with open(output_file, 'w', encoding='utf-8') as f:
         f.write(report_content)
-    
+
     print(f"  报告已保存到: {output_file}")
     print()
 
@@ -467,11 +467,11 @@ def main():
     else:
         print("[步骤 4] HTML dashboard 未生成（结果不超过 20 条或 --html never）")
         print()
-    
+
     print("=" * 60)
     print("报告生成完成!")
     print("=" * 60)
-    
+
     return 0
 
 

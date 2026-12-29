@@ -34,7 +34,13 @@ def skill_root() -> Path:
 
 def default_venv_dir() -> Path:
     raw_path = os.environ.get("KINGDEE_METADATA_ANALYZER_VENV")
-    return Path(raw_path).expanduser().resolve() if raw_path else skill_root() / ".venv"
+    if raw_path:
+        return Path(raw_path).expanduser().resolve()
+    # Existing local installs keep their interpreter. New environments survive upgrades.
+    legacy = skill_root() / ".venv"
+    if legacy.is_dir():
+        return legacy
+    return Path.home() / ".cache" / "kingdee-metadata" / "python-env"
 
 
 def venv_python(venv_dir: Path) -> Path:

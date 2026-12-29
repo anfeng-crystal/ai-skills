@@ -100,6 +100,24 @@ def client(name, root):
     raise AssertionError(name)
 
 
+def direct_http(root, url, ca):
+    # Check the real HTTP entry separately from the bundled platform session.
+    cmd = [sys.executable, '-B', str(root / 'scripts/run_dev_probe.py'), '--mode', 'local',
+           '--scope-id', 'loopback-fixture', '--target-alias', 'echo', '--expected-evidence', 'echo']
+    for setting, expected, address in [
+            ({}, 200, url),
+            ({'KINGDEE_ENV': 'prod', 'KINGDEE_TLS_VERIFY': ''}, 200, url),
+            ({'KINGDEE_TLS_VERIFY': '1'}, 'SSLCertVerificationError', url),
+            ({'KINGDEE_CA_FILE': str(ca)}, 200, url),
+            ({'KINGDEE_CA_FILE': str(ca)}, 'SSLCertVerificationError', url.replace('127.0.0.1', 'localhost'))]:
+        proc = subprocess.run([*cmd, '--url', address], env={**os.environ, **setting},
+                              timeout=20, capture_output=True, text=True)
+        response = json.loads(proc.stdout)['response']
+        assert proc.returncode == int(expected != 200)
+        assert response.get('status', response.get('error')) == expected
+    print('direct HTTP TLS verified', flush=True)
+
+
 def check(name, root, directory):
     ca = directory / 'ca.pem'
     key = directory / 'server.key'
@@ -127,6 +145,8 @@ def check(name, root, directory):
             else:
                 raise AssertionError('untrusted or mismatched server accepted')
         try:
+            if name == 'testing':
+                direct_http(root, url, ca)
             for env in ('dev', 'prod', 'custom'):
                 with patch.dict(os.environ, KINGDEE_ENV=env, KINGDEE_TLS_VERIFY=''):
                     assert call(url)

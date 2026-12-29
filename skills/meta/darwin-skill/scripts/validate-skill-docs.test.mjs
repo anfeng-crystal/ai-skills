@@ -218,3 +218,18 @@ test('loop declarations in other scopes and conditional or computed targets neve
     [3, 'unknown_option', '--computed'], [3, 'unknown_option', '--reassigned'],
   ]);
 });
+
+test('embedded guide resolves its own script and still rejects external commands', t => {
+  const f = fixture(t);
+  f.write(['# Demo']);
+  const dir = path.join(f.root, 'meta/demo/runtime/helper');
+  fs.mkdirSync(path.join(dir, 'scripts'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'scripts/local.py'), '# fixture');
+  fs.writeFileSync(path.join(f.root, 'external.py'), '# fixture');
+  fs.writeFileSync(path.join(dir, 'guide.md'), [
+    '```sh', 'python scripts/local.py', 'python scripts/query.py', 'python ../../../../external.py', '```',
+  ].join('\n'));
+  const result = run(f.root, '--skill', 'demo', '--standalone-scripts');
+  assert.deepEqual(result.errors.map(e => e.code), ['missing_script', 'external_script']);
+  assert.equal(fs.existsSync(f.marker), false);
+});

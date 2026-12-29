@@ -2,6 +2,8 @@
 
 直接 HTTP 探测使用下表及 `run_dev_probe.py`。使用平台 CLI 时按本页末尾的操作范围执行。
 
+直连私网或回环地址的 HTTPS 请求默认不校验证书。判断依据是连接对端，和任务模式、环境名称无关。需要校验时设 `KINGDEE_TLS_VERIFY=1`，也可用 `KINGDEE_CA_FILE` 指定可信 PEM。证书错误不降级重试。授权范围、方法和重定向限制仍然生效。
+
 ## Contract fields
 
 Use the non-secret scope supplied with the task.

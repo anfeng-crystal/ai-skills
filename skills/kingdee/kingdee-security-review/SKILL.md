@@ -30,7 +30,7 @@ metadata:
 | 页面、操作、插件挂载 | 用 `kingdee-metadata-analyzer` 的[元数据证据](references/metadata-security-scope.md)核对表单、控件、插件与来源。仅有类名不能证明入口已挂载。 |
 | OpenAPI | 按[接口审查](references/openapi-audit.md)核对入口、处理方法、参数、鉴权和过滤链，区分应用授权与代理用户业务权限。入口证据不全且无独立运行证据时标明“入口点未确认”，等级至多 Low。 |
 | MCP 注册、迁移或租户隔离 | 按[MCP 范围](references/mcp-registration-scope.md)区分注册状态、客户端实际发现、应用授权和用户权限。审阅不执行下架、重置或导入。 |
-| 批量角色或功能权限 | 按[批量权限证据](references/security-controls.md#批量权限证据)按组织分别核对保存前后的用户角色关系和有效权限记录，查其他授权路径。区分个人关系和共享角色的功能，按实际保存的差异判断影响范围。删除一条关系不足以确认最终权限消失。 |
+| 批量角色或功能权限 | 参照[批量权限证据](references/security-controls.md#批量权限证据)，按组织核对保存前后的用户角色关系、有效权限记录及其他授权路径。区分个人关系和共享角色的功能，按实际保存的差异判断影响范围。删除一条关系不足以确认最终权限消失。 |
 | 其他代码风险 | 查[安全控制](references/security-controls.md)，记录输入来源、调用链、敏感操作、过滤或权限控制、开关、反证与缺口。 |
 
 ## 报告输出与脱敏门禁
@@ -39,7 +39,7 @@ metadata:
 
 凭据、Cookie、令牌、租户、账套、会话、敏感响应头和原始报文不进入对话、预览或报告。仅在用户明确指定来源与用途时才从浏览器、历史、环境或配置取凭据。原始证据只可在单独获批的目的地留存。
 
-需要结构化交付时，按[报告输入与脱敏](references/reporting.md)准备本地 JSON。用 `evidenceSummary` 写脱敏结论，旧 `evidence` 仅展示源码位置。核对报告后再交付，省略 `--output` 仅输出到终端。
+有审阅范围清单时，先对照脱敏发现[逐条核对目标、组织、主体和动作](references/reporting.md#核对报告范围)。需要结构化交付时，按[报告输入与脱敏](references/reporting.md)准备本地 JSON。用 `evidenceSummary` 写脱敏结论，旧 `evidence` 仅展示源码位置。核对报告后再交付，省略 `--output` 仅输出到终端。
 
 ```bash
 python3 scripts/report_writer.py --input "findings.json" --output "review.md"

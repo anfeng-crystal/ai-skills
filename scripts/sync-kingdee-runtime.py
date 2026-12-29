@@ -1,6 +1,8 @@
 """Refresh the private runtime files of independently movable Kingdee skills."""
 import argparse
 from pathlib import Path
+import json
+import re
 import shutil
 import sys
 
@@ -14,32 +16,32 @@ DEPS = {
 }
 
 
-def payload(name):
-    source = ROOT / ('kingdee-' + name)
-    if name == 'cosmic-login':
-        return ['cosmic_login.py', 'platform_session.py', 'kingdee_tls.py']
-    if name == 'cosmic':
-        # The report checks need the Java parser and lint rules, not the project configuration.
-        return ['requirements.txt', 'scripts/cosmic-post-lint.py', 'scripts/cosmic-post-check.py',
-                'scripts/script_utils.py', 'references/rules/a-layer-rules.json',
-                *[p.relative_to(source).as_posix() for p in (source/'scripts/lint').rglob('*.py')],
-                *['scripts/scan/' + p.name for p in (source/'scripts/scan').iterdir()
-                  if p.suffix in {'.java', '.jar', '.py'}]]
-    folders = ['scripts', 'scripts/kingdee_dev'] if name == 'platform' else ['scripts']
-    files = []
-    for folder in folders:
-        for item in (source / folder).iterdir():
-            if (item.suffix in {'.py', '.mjs'} or item.name == 'requirements.txt') and not (
-                item.name.startswith(('.', 'test_')) or item.name.endswith('.test.mjs')
-            ):
-                files.append(folder + '/' + item.name)
-    if name == 'platform':
-        files += [p.relative_to(source).as_posix() for p in (source/'references').glob('*.md')]
-    if name == 'metadata-analyzer':
-        files.append('scripts/cfr-0.152.jar')
-    if name == 'observability':
-        files.append('requirements.txt')
-    return files
+# Explicit paths keep private snapshots, caches and project configuration out of the copies.
+FILES = json.loads(Path(__file__).with_name('kingdee-runtime-files.json').read_text(encoding='utf-8'))
+
+
+def copy_checked(src, dst, write):
+    if src.resolve() != src or dst.resolve() != dst or not src.is_file():
+        sys.exit(f'Unexpected source or linked path: {src.name}')
+    data = src.read_bytes()
+    if src.suffix in ('.md', '.py'):
+        # Avoid introducing trailing blanks from older examples into new runtime files.
+        cleaned = re.sub(rb'[ \t]+(?=\r?$)', b'', data, flags=re.M)
+        if src.suffix == '.py' and cleaned != data:
+            import ast
+            if ast.dump(ast.parse(data)) != ast.dump(ast.parse(cleaned)):
+                cleaned = data  # Preserve literal whitespace in the embedded source.
+        data = cleaned
+    if src.suffix == '.md':
+        data = re.sub(rb'(\]\((?:\.\.?/)*)SKILL\.md(?=[#)])', rb'\1guide.md', data)
+    if dst.is_file() and data == dst.read_bytes():
+        return True
+    if not write:
+        return False
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    dst.write_bytes(data)
+    shutil.copymode(src, dst)
+    return True
 
 
 def main():
@@ -49,7 +51,7 @@ def main():
     failures = []
     # Keep the transport beside each independent entry. Session modules can be imported by path.
     tls = ROOT / 'kingdee-cosmic/scripts/kingdee_tls.py'
-    for skill, directory in [('kcs-ops', 'scripts'), ('openapi-client', 'scripts'), ('observability', 'scripts'),
+    for skill, directory in [('testing', 'scripts'), ('kcs-ops', 'scripts'), ('openapi-client', 'scripts'), ('observability', 'scripts'),
                              ('cosmic-login', ''), ('platform', 'scripts/kingdee_dev')]:
         dst = ROOT / ('kingdee-' + skill) / directory / tls.name
         if tls.resolve() != tls or dst.resolve() != dst:
@@ -59,28 +61,30 @@ def main():
                 shutil.copyfile(tls, dst)
             else:
                 failures.append(dst)
+    sample = 'ReportTransformsTest.java'
+    sample_src = ROOT.parents[1] / 'docs/kingdee-regression/kingdee-report' / sample
+    sample_dst = ROOT / 'kingdee-report/assets' / sample
+    if not copy_checked(sample_src, sample_dst, args.write):
+        failures.append(sample_dst)
     count = 0
     for owner, dependencies in DEPS.items():
         runtime = ROOT / ('kingdee-' + owner) / 'runtime'
         expected = set()
         for name in dependencies:
             source = ROOT / ('kingdee-' + name)
-            for rel in sorted(payload(name)):
+            for rel in FILES[name]:
+                if Path(rel).is_absolute() or '..' in Path(rel).parts or '\\' in rel:
+                    sys.exit(f'Invalid runtime path: {rel}')
                 src = source / rel
-                dst = runtime / source.name / rel
-                if src.resolve() != src or dst.resolve() != dst or not src.is_file():
-                    sys.exit(f'Unexpected source or linked path: {name}/{rel}')
+                dst = runtime / source.name / ('guide.md' if rel == 'SKILL.md' else rel)
                 expected.add(dst)
-                if not dst.is_file() or src.read_bytes() != dst.read_bytes():
-                    if args.write:
-                        dst.parent.mkdir(parents=True, exist_ok=True)
-                        shutil.copyfile(src, dst)
-                    else:
-                        failures.append(dst)
+                if not copy_checked(src, dst, args.write):
+                    failures.append(dst)
         count += len(expected)
         for file in runtime.rglob('*'):
             if file.is_symlink() or (file.is_file() and file not in expected
-                                     and '__pycache__' not in file.parts and file.name != '.DS_Store'):
+                                     and not {'__pycache__', '.metadata_cache', '.venv'} & set(file.relative_to(runtime).parts)
+                                     and file.suffix != '.class' and file.name != '.DS_Store'):
                 failures.append(file)
     for path in failures:
         print('Review runtime file:', path.relative_to(ROOT), file=sys.stderr)

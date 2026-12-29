@@ -343,6 +343,14 @@ def check_arguments(args, contract, script, counts):
 
 
 def check_document(doc, skill, source, counts, errors, standalone_scripts=False):
+    # Embedded guides use paths relative to their component, inside the installed Skill.
+    installed = skill.resolve()
+    parts = doc.relative_to(skill).parts
+    if len(parts) >= 3 and parts[0] == "runtime":
+        component = skill / parts[0] / parts[1]
+        if (component / "guide.md").is_file() and component.resolve().is_relative_to(installed):
+            skill = component
+
     def issue(line, code, target):
         errors.append({"file": doc.relative_to(source).as_posix(), "line": line, "code": code, "target": target})
 
@@ -354,7 +362,7 @@ def check_document(doc, skill, source, counts, errors, standalone_scripts=False)
         if (target.replace("\\", "/").startswith("<active-root>/")
                 and resolved.is_relative_to(source.parent) and not resolved.is_relative_to(source)):
             return
-        if not resolved.is_relative_to(skill.resolve()):
+        if not resolved.is_relative_to(installed):
             issue(line, "external_script", target)
 
     lines = doc.read_text(encoding="utf-8").splitlines()

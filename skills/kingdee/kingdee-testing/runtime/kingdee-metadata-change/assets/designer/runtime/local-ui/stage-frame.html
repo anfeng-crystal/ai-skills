@@ -1,0 +1,36 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>苍穹本机运行页</title>
+<link rel="stylesheet" href="/public/css/kdesign.min.css">
+<link rel="stylesheet" href="/public/theme/color.css">
+<link rel="stylesheet" href="/public/css/PLATFORM-base.css">
+<link rel="stylesheet" href="/public/css/PLATFORM-app.css">
+<style>
+#kingdee-container,#kd-theme,#__kd_content__,#__kd_content__>.in-iframe,#__kd_content__>.app-root-index{height:100%}
+#formdesigner + [data-btn-key="local_designer_collect"]{position:absolute!important;top:0;left:-2000px;height:1px;width:1px;overflow:hidden;pointer-events:none}
+#formdesigner #ui-designer-root{--treemenu-first-level-bg-color:#146db6;--treemenu-first-level-color:#fafafa}
+#formdesigner #ui-designer-root :is(.kd-cq-querypanel-title,.kd-cq-listbox-item,.switch-open,.tab-home-active,.kd-cq-btn:not(.kd-cq-toolbar-item)),#formdesigner #ui-mobileView{--theme-color:#1961ac}
+#formdesigner #ui-mobileView #ui-designer-root>[draggable][style*="position: fixed"]>[data-dbclick-dom-id]:only-child:not([style*="background"]){background:var(--theme-color)}
+/* Row-number gutter of the installed group report control. */
+.with-report #ui-designer-root ul._2YSj7UKm>li:not(:first-child){height:38px}
+@media(min-width:1050px){
+ .with-card-view #formdesigner :has(> #ui-designer)>:first-child:not(#ui-designer){min-height:60px}
+}
+#kd-theme .kd-cq-bill-list .kd-cq-table{border-width:0}
+#kd-theme [id="_local_filter_"] .kd-cq-search-box{width:178px;max-width:100%}
+#kd-theme .app-root-index [id]>div:has(>label),#kd-theme .app-root-index [id]>div:has(>label)~div input{line-height:16.5px}
+#kd-theme .app-root-index [id]:has(>#_local_search_){background-color:#f2f2f2}
+#kd-theme{--kd-cq-font-size:14px;--kd-cq-field-title-line-height:20px}
+#kd-theme .kd-cq-btn.follow-theme-bg-fc1,#kd-theme .kd-cq-querypanel .theme-bg{--theme-color:#1961ac}
+</style>
+</head><body class="kd-cq-root">
+<div id="__kd_welcome"></div><div id="__kd_download_browser"></div><div id="__kd_download_browser_mobile"></div>
+<div id="kingdee-container"><div id="kd-theme"><div id="__kd_content__"><div class="kd_loading"></div></div></div></div>
+<script src="/stage-bridge.js"></script>
+<script src="/public/thirdjs/PLATFORM-start.js"></script>
+<script src="/public/thirdjs/jquery.min.js"></script>
+<script src="/public/thirdjs/jquery-migrate.js"></script>
+<script src="/public/js/lib.286884a9.js"></script>
+<script src="/public/js/PLATFORM-app.js"></script>
+</body></html>

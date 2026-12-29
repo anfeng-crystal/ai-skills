@@ -54,7 +54,7 @@ metadata:
 
 ## 后端验收
 
-随带的平台 Python 客户端直连内网时默认跳过 HTTPS 证书校验，按实际连接地址判断。需校验时设置 `KINGDEE_TLS_VERIFY=1` 或用 `KINGDEE_CA_FILE` 指定可信 CA。
+直接 HTTP 验证和随带的平台 Python 客户端均按实际对端判断。直连内网默认跳过证书校验，公网、代理和未知地址默认校验。用 `KINGDEE_TLS_VERIFY=1` 或 `KINGDEE_CA_FILE` 指定的可信 PEM 强制校验。
 
 单装目录自带菜单、平台、路由和验收入口。运行 `python3 scripts/kingdee-platform.py --help` 或 `python3 scripts/kingdee-menu.py --help` 查看命令。按[前置数据流程](references/preparation.md)区分主键和单号。
 
