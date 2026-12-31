@@ -1,5 +1,7 @@
 # Kingdee Cosmic Skills
 
+[苍穹 Java](kingdee-cosmic/SKILL.md#查改已有-java) 按字段和调用处读取相关分支。多入口回填用相同旧值验证覆盖与保留，优先在原有职责内维护。
+
 PC 业务验收支持按完整中文名定位运行菜单、核对常规字段和接收原生报表下载。多实体查库时，管理中心无候选可按同工程同环境的 `dbRoutes` 逐表做只读验证。详见[菜单](kingdee-platform/references/platform-cli-manual.md#查询菜单)、[字段与导出](kingdee-testing/SKILL.md#触发条件与验收输入)和[业务库定位](kingdee-metadata-analyzer/references/database-routing.md#同工程已配置的路由)。
 
 已知中文名称，可用 `kingdee-menu.py --lookup` 定位实际菜单，或用 `numbering inspect --app 应用编码 --names 名称甲 名称乙` 核对同一应用的多项编码规则。脱敏对账的 `delta --values` 同时列出未变化表的覆盖范围与各异常的预期和实值。
@@ -90,7 +92,7 @@ macOS、Linux 和 Windows 上可完整复制任一 `kingdee-*` 目录。测试�
 
 DEV 命令可复用当前浏览器任务空间。新建单据先核原生编号和保存操作，验收记录正式单号，整数输入分开核对键入和粘贴。
 
-个人库提供 18 个入口。独立插件合并元数据分析与变更，共 17 个入口。拿到对应版本本地包后，在包所在目录运行 `npx --offline --yes --package=./kingdee-dev-0.11.0.tgz kingdee-dev install --all --target codex`。版本发布后也可通过 [npm](https://www.npmjs.com/package/kingdee-dev) 安装，执行 `npx --yes kingdee-dev@0.11.0 install --all --target codex`。
+个人库提供 18 个入口。独立插件合并元数据分析与变更，共 17 个入口。拿到对应版本本地包后，在包所在目录运行 `npx --offline --yes --package=./kingdee-dev-0.11.1.tgz kingdee-dev install --all --target codex`。版本发布后也可通过 [npm](https://www.npmjs.com/package/kingdee-dev) 安装，执行 `npx --yes kingdee-dev@0.11.1 install --all --target codex`。
 
 不要在同一宿主同时启用两份金蝶入口。两套都已安装时，按[Codex 切换说明](../../README.md#codex-中切换金蝶入口)选择来源。切换保留本地链接与插件，下一次会话核对生效项。
 

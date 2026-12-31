@@ -4,7 +4,7 @@ description: "开发、审查或排查苍穹 Java 插件、扩展点、工作流
 license: MIT
 metadata:
   author: "anfeng"
-  version: "1.5.0"
+  version: "1.5.1"
   tags: "kingdee, cosmic, java, plugin, BOS, SDK"
 ---
 
@@ -12,9 +12,17 @@ metadata:
 
 > Cross-platform Agent Skill
 
-先定位实际 Java 调用链或回调，只读相关方法、绑定及调用方。复用已核实的扩展点和签名。局部修改给出差异和受影响行为，公共逻辑或跨入口约束有变时查全调用范围。
+## 查改已有 Java
 
-写代码前先从调用处读一遍业务步骤。让名称说明处理对象、范围和结果，显式区分会改变调用方数据的操作。只复用语义相同的部分。交付前按[差异验收](rules/post-check.md#差异验收)检查可读性和可维护性，发现本次改动难以追踪就先改写并复验。
+按业务键核挂载。只问逻辑时分清显示、编辑和落库，证据齐即答。方案或评审说明影响，不改代码。
+
+- 先找写入点。用 `rg -n` 查字段键、别名或具体方法，宽泛词用 `rg -l` 定位文件。共用规则查全调用点，先只返回匹配行。不要用所有方法声明、整个对象的引用或大段上下文代替筛选。
+- 只展开能改变结论的判断。待改处读完整逻辑，调用方补触发条件和后续覆盖，依赖只看相关契约。未变的查询、操作和平台回调不顺带通读。复用已核实的同版签名、项目命令和结果。
+- 命令在本地筛选、合并重叠行段。局部查改每次回传以一个方法或约 80 行相关片段为宜，按所有文件合计。量大先缩到分支，别把全文拆成多批。缺证再补未读区间。改后看差异、检查摘要和首个错误。
+
+先核平台能力与同类实现，语义相同才复用。让调用处看出触发动作、取数、锁和写入。多入口写同一字段时，在原有职责内集中判断何时覆盖、保留或清空，保留读写顺序。能用原条件和清晰命名表达，就不加枚举、开关或转发层。显式导入，用短类名。
+
+## 业务条件
 
 查字段归属，分列需求指定的页面和实际菜单命中的表单、布局、控件绑定。查指标口径，对照已确认的业务定义、接口契约和实际取数，逐项确认权威来源。新对象沿同环境同类对象核对业务云和应用编码，区分应用、实体与菜单标识。排查接口漏数时沿原请求的上级对象和明细标识逐层对照源记录、过滤与返回值，不能把相似名称当成同一对象。
 
@@ -34,6 +42,8 @@ metadata:
 
 ## 任务路由与开发流程
 
+沿用挂载的局部整理直接按交付门禁验收。仅为未解决的问题查对应小节。
+
 排障按[案例与验证](references/issue-analysis/examples.md)对照症状、成因、反例与复测。
 
 扩展点、表单元数据和基础资料直连内网时默认跳过 HTTPS 证书校验，按实际连接地址判断。需校验时设置对应节的 `skipSslVerify: false`、`KINGDEE_TLS_VERIFY=1` 或 `KINGDEE_CA_FILE`。基础资料未指定时先继承 `meta`。
@@ -43,9 +53,9 @@ metadata:
 | 任务 | 资料 |
 | --- | --- |
 | 需求与扩展点 | [方案评审](references/requirements-review.md)、[配置覆盖](rules/intent-routing.md)。已知类型查[插件矩阵](rules/decision-matrix.md) |
-| 开发或修改插件 | [开发流程](references/rules/plugin-dev-flow.md)。仅服务端接口查 [OpenAPI 映射](references/openapi-metadata-contract.md) |
+| 新增插件或调整平台调用 | [开发流程](references/rules/plugin-dev-flow.md)。仅服务端接口查 [OpenAPI 映射](references/openapi-metadata-contract.md) |
 | 单据读写、列表或 F7 过滤 | [实体读写](references/query-dataset.md)用平台事件、`QFilter` 和原保存操作。漏行或越权查[过滤链](references/diagnostics/issue-analysis.md) |
-| 回调与监听 | [事件生命周期](references/event-lifecycle.md)。跨入口校验先说明现有挂载覆盖和漏掉哪些入口，再找共用的服务端操作。[字段准备](references/base/plugin/plugin-operation.md#字段准备取决于操作输入)区分按主键加载和直接传包 |
+| 回调与监听 | 新增回调或时序不明时查[事件生命周期](references/event-lifecycle.md)。跨入口校验先说明现有挂载覆盖和漏掉哪些入口，再找共用的服务端操作。[字段准备](references/base/plugin/plugin-operation.md#字段准备取决于操作输入)区分按主键加载和直接传包 |
 | 字段类型、F7 或父子页回填 | [过滤与类型复核](references/error-review-patterns.md)、[弹窗与分录](references/dialog-entry-contract.md) |
 | BOTP、工作流、Cache/MQ、水印或专用工具 | [专题索引](references/index.md) |
 | 在线查平台 API、知识库或扩展点 | [配置与取证](references/rules/workflow.md) |
@@ -60,10 +70,12 @@ metadata:
 
 ## 交付门禁与输出
 
+局部修改说明差异及影响。只读验收小节可用 `sed -n '/^## 差异验收$/,/^## /p' rules/post-check.md`。
+
 要求实际 Gradle 编译时用 `--require-gradle`。操作插件用[事务动作核对](rules/post-check.md#事务动作核对)检查上下文与取锁时点。项目有指定构建方式时沿用其真实编译和运行证据。
 
 运行失败先以原动作的 Trace、实例和发布回读定位源码及异常前状态。复现用项目目标 SDK 和实际运行 JDK。目标为 JDK 8 时核实运行进程的 `java -version` 与受影响类，构建 JVM 和字节码目标按[构建环境](rules/post-check.md)单独核对。批量检查受影响模块，修后复跑原操作及共用路径。
 
-按[交付检查](rules/post-check.md)验证改动。单据或报表取数、过滤、写入变更须跑[读写门禁](rules/post-check.md#读写性能)。区分源码推断、SDK 依据、环境回读和业务实测。涉及导入或部署时，分开核实部署状态、服务就绪和业务结果，指标含义未明时只记录原值。提交、推送及发布依授权，交接查交付证据（`kingdee-testing/references/delivery-evidence.md`）。
+按[差异验收](rules/post-check.md#差异验收)验证改动。单据或报表取数、过滤、写入变更须跑[读写门禁](rules/post-check.md#读写性能)。区分源码推断、SDK 依据、环境回读和业务实测。涉及导入或部署时，分开核实部署状态、服务就绪和业务结果，指标含义未明时只记录原值。提交、推送及发布依授权，交接查交付证据（`kingdee-testing/references/delivery-evidence.md`）。
 
 设计文档从原版另存，保留字体、样式和修订历史。按确认范围核对挂载、实现与验收，仅展开目标对象的触发、取数、判断和结果。分清原生规则与插件职责，关联模块只写必要的数据关系。部署、测试与未验项按受众另列。
