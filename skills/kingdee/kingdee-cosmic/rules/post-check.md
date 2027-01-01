@@ -6,7 +6,7 @@
 
 在工程根按模块运行 `python3 <SKILL_ROOT>/scripts/cosmic-post-check.py A.java [B.java ...] --strict --check-deprecation`。复用同版等价结果，只补缺项。纯格式或注释改动核差异。
 
-- **新旧混写**　有存量问题时用同一文件清单，改前将选项换成 `--save-baseline <临时文件>`，改后用 `--baseline <同一文件>`。两者均含严格检查和弃用诊断。基线记录当前源码行和诊断摘要，不覆盖已有文件。单独检查新文件。仅位置平移、内容和诊断未变的存量单列。混在同一行或缺少基线时，按改前证据复核归属，不为消警改旧逻辑。禁止压制警告。
+- **新旧混写**　有存量问题时用同一文件清单，改前将选项换成 `--save-baseline <临时文件>`，改后用 `--baseline <同一文件>`。两者均含严格检查和弃用诊断。基线记录当前源码行和诊断摘要，不覆盖已有文件。单独检查新文件。位置平移而内容和诊断未变的存量单列。单行局部声明仅替换一个变量实参，调用位置和弃用签名吻合时保留旧诊断，提示复核实参与结果。新增调用、换重载和移除警告仍拦截。混在同一行或缺少基线时，按改前证据复核归属，不为消警改旧逻辑。禁止压制警告。
 - **编译**　核对[构建环境](#构建环境)。主任务可增量复用，附加任务只重编指定文件，产物隔离。跳过或复用附加结果均不通过。其他构建或源集用工程实际 SDK、编译参数和 `-Xlint:deprecation` 核对 `[deprecation]`、`[removal]`、行号与重载。
 - **源码**　需要提前检查时用 `python3 <SKILL_ROOT>/scripts/cosmic-post-lint.py A.java [B.java ...] --strict --compact`。联合检查已含静态检查。`--verbose` 展开构建明细，`--fix-hint` 查静态建议。
 - **环境**　复用工程解释器和 wrapper。Windows 可用 `py -3`、`gradlew.bat`，POSIX 无执行位用 `sh gradlew`。缺依赖按 [requirements.txt](../requirements.txt) 在隔离环境补齐。

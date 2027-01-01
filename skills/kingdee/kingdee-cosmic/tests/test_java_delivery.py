@@ -206,6 +206,61 @@ class JavaDeliveryTest(unittest.TestCase):
             self.assertEqual([4], [i["line"] for i in report["issues"]])
             self.assertEqual([3], [i["line"] for i in report["existing"]])
 
+    def test_delta_matches_group_members_instead_of_absolute_line_numbers(self):
+        from lint.java_delta import compare, snapshot
+
+        with TemporaryDirectory() as tmp:
+            path = (Path(tmp) / "Demo.java").resolve()
+            for rule in ("STYLE-032", "STYLE-034"):
+                def group(rows):
+                    return dict(file=str(path), line=2, rule_id=rule, severity="WARNING",
+                                message="组合诊断，行号 " + rows)
+
+                path.write_text("class Demo {\n    static int x;\n    static int y;\n}")
+                original = snapshot([path], [group("2, 3")], "8")
+                path.write_text("class Demo {\n    static int x;\n\n    static int y;\n}")
+                issues = [group("2, 4")]
+                self.assertEqual(([], issues), compare(original, snapshot([path], issues, "8"), issues))
+                path.write_text("class Demo {\n    static int x;\n\n    static int z;\n}")
+                self.assertEqual((issues, []), compare(original, snapshot([path], issues, "8"), issues))
+                for rows in ("2", "2, 3, 4"):
+                    issues = [group(rows)]
+                    self.assertEqual((issues, []), compare(original, snapshot([path], issues, "8"), issues))
+
+    def test_delta_reviews_only_a_single_variable_change_at_the_same_deprecated_call(self):
+        from lint.java_delta import compare, snapshot
+
+        with TemporaryDirectory() as tmp:
+            path = (Path(tmp) / "Demo.java").resolve()
+            old = "    Data result = Helper.read(source, filter);"
+            new = old.replace("filter", "criteria")
+            warning = dict(file=str(path), line=3, rule_id="deprecation", severity="ERROR",
+                           message="read(Source,Filter) in Helper has been deprecated")
+
+            def save(lines, issues):
+                path.write_text("class Demo {\n  void load() {\n" + lines + "\n  }\n}")
+                return snapshot([path], issues, "8")
+
+            original = save(old, [warning])
+            self.assertNotIn("Helper", json.dumps(original))
+            added, kept = compare(original, save(new, [warning]), [warning])
+            self.assertEqual([], added)
+            self.assertIn("review", kept[0])
+            for line, issue in (
+                (new.replace("result", "other"), warning),
+                (new.replace("Helper", "Other"), warning),
+                (new.replace("source", "other"), warning),
+                (new.replace("criteria", "getFilter()"), warning),
+                (new, dict(warning, message="read(Source,Object) in Helper has been deprecated")),
+                (new, dict(warning, rule_id="removal")),
+            ):
+                with self.subTest(line=line, issue=issue):
+                    self.assertEqual(([issue], []), compare(original, save(line, [issue]), [issue]))
+            both = [warning, dict(warning, line=4)]
+            self.assertEqual(([both[1]], [warning]), compare(original, save(old + "\n" + new, both), both))
+            removal = [dict(warning, rule_id="removal")]
+            self.assertEqual((removal, []), compare(save(old, removal), save(new, removal), removal))
+
     def test_multiline_gradle_includes(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()
