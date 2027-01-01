@@ -30,6 +30,7 @@ import java.util.Objects;
 import java.util.stream.Collectors;
 
 public class MessageNotifySample {
+    // 记录站内消息发送失败原因。
     private static final Log log = LogFactory.getLog(MessageNotifySample.class);
 
     // --- 系统内消息通知 ---

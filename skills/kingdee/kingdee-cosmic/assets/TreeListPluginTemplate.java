@@ -30,6 +30,7 @@ public class TreeListPluginTemplate extends AbstractTreeListPlugin {
         // this.getModel();
     }
 
+    // 树形列表提示的多语言资源应用。
     private static final String RES_APP_ID = "kd-cd-common-template";
 
     // ===== 核心事件 =====

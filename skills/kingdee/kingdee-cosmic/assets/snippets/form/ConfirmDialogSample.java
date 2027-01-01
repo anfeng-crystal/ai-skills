@@ -30,14 +30,31 @@ import java.util.EventObject;
 import java.util.List;
 
 public class ConfirmDialogSample extends AbstractFormPluginExt {
+    // 分录选择操作所在的工具栏。
     private static final String ENTRY_TOOLBAR = "tbmainentry";
+
+    // 单据表头工具栏。
     private static final String MAIN_TOOLBAR = "toolbarap";
+
+    // 请求标记选中行的菜单项。
     private static final String ITEM_MARK_SELECTED = "xxxx_markselected";
+
+    // 识别批量标记确认结果。
     private static final String CALLBACK_MARK_SELECTED = "xxxx_markselected_confirm";
+
+    // 请求复制历史数据的菜单项。
     private static final String ITEM_COPY_HISTORY = "btn_copyhis";
+
+    // 确认复制后置为真，下次进入复制操作时重置。
     private static final String PAGE_CACHE_CONFIRM_COPY_HISTORY = "pagecache_confirm_copyhis";
+
+    // 批量标记的分录集合。
     private static final String ENTRY_KEY = "entryentity";
+
+    // 分录行是否已标记。
     private static final String FIELD_MARKED = "xxxx_selected";
+
+    // 确认提示的多语言资源应用。
     private static final String RES_APP_ID = "kd-cd-common-snippets";
 
     // --- 在 registerListener 中注册工具栏按钮 ---

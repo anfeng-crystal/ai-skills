@@ -34,11 +34,22 @@ public class BillPlugInTemplate extends AbstractBillPlugInExt {
         // this.getPageCache();
     }
 
+    // 注册菜单监听的单据工具栏。
     private static final String TOOLBAR_KEY = "tbmain";
+
+    // 触发同步的按钮。
     private static final String BTN_SYNC = "btn_sync";
+
+    // 保存单据的操作标识。
     private static final String OP_KEY_SAVE = "save";
+
+    // 单据数量字段。
     private static final String FIELD_QTY = "qty";
+
+    // 注册选值监听的基础资料字段。
     private static final String BASEDATAFIELD = "basedatafield";
+
+    // 单据提示的多语言资源应用。
     private static final String RES_APP_ID = "kd-cd-common-template";
 
     /**

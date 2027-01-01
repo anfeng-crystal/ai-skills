@@ -37,14 +37,31 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 public class BaseDataQuerySample extends AbstractFormPluginExt {
+    // 查询供应商资料的实体。
     private static final String BD_SUPPLIER = "bd_supplier";
+
+    // 查询客户资料的实体。
     private static final String BD_CUSTOMER = "bd_customer";
+
+    // 查询系统用户的实体。
     private static final String BOS_USER = "bos_user";
+
+    // 查询税率资料的实体。
     private static final String BD_TAXRATE = "bd_taxrate";
+
+    // 基础资料主键。
     private static final String FIELD_ID = "id";
+
+    // 基础资料编码。
     private static final String FIELD_NUMBER = "number";
+
+    // 基础资料名称。
     private static final String FIELD_NAME = "name";
+
+    // 基础资料启用标志。
     private static final String FIELD_ENABLE = "enable";
+
+    // 基础资料审核状态。
     private static final String FIELD_STATUS = "status";
 
     // ==================== 场景1：按主键批量走缓存查询 ====================

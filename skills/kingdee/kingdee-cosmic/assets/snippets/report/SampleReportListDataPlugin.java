@@ -54,8 +54,10 @@ import java.util.stream.Collectors;
 public class SampleReportListDataPlugin extends AbstractReportListDataPlugin {
 
     // ==================== 常量定义 ====================
-    /** 业务实体标识（替换为实际的单据标识） */
+    // 预算金额的取数实体。
     private static final String ENTITY_BILL_A = "kdcd_sample_bill_a";
+
+    // 实际发生额的取数实体。
     private static final String ENTITY_BILL_B = "kdcd_sample_bill_b";
 
     // ==================== 一、动态列定义（可选） ====================

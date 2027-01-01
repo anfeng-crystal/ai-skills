@@ -43,12 +43,22 @@ public class ConvertPlugInTemplate extends AbstractConvertPlugIn {
         // this.getOpType();
     }
 
-    // 占位常量：复制模板后请统一替换为业务真实 key。
+    // 转换时读取的源单备注。
     private static final String FIELD_SRC_REMARK = "remark";
+
+    // 接收源单备注的目标描述字段。
     private static final String FIELD_TGT_REMARK = "description";
+
+    // 转换时读取的源单编号。
     private static final String FIELD_SRC_BILLNO = "billno";
+
+    // 转换时读取的源单日期。
     private static final String FIELD_SRC_DATE = "date";
+
+    // 转换时读取的源单金额。
     private static final String FIELD_SRC_AMOUNT = "amount";
+
+    // 选单时过滤源单的单号字段。
     private static final String FIELD_DRAW_FILTER_BILLNO = "billno";
     // ===== 初始化与规则编译阶段 =====
 

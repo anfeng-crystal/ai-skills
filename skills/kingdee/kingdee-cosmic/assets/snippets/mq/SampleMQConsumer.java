@@ -26,9 +26,13 @@ import kd.cd.common.operate.OpUtils;
  * 重试次数、退避、最终失败记录和恢复入口由目标队列/业务方案提供，不能从 deny 推定。
  */
 public class SampleMQConsumer implements MessageConsumer {
+    // 记录消费结果和重试原因。
     private static final Log log = LogFactory.getLog(SampleMQConsumer.class);
-    // 均为示例元数据，使用前替换为已经核验的固定业务合同，不能任意接受消息传入的实体。
+
+    // 消费端仅允许审核已核实的固定实体，禁止任意使用消息传入的实体。
     private static final String OPERATION_ENTITY = "kdcd_sample_bill";
+
+    // 保存消息处理状态的消息池实体。
     private static final String POOL_ENTITY = "kdcd_api_message_pool";
 
     private enum Decision { ACK, RETRY, DISCARD }
@@ -176,6 +180,7 @@ public class SampleMQConsumer implements MessageConsumer {
     }
 
     private static final class InvalidMessageException extends RuntimeException {
+        // 无效消息异常的序列化版本。
         private static final long serialVersionUID = 1L;
         private InvalidMessageException(String reason) {
             super(reason);

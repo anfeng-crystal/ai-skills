@@ -30,8 +30,13 @@ public class StandardTreeListPluginTemplate extends StandardTreeListPlugin {
         // this.getModel();
     }
 
+    // 删除树节点的操作标识。
     private static final String OP_DELETE = "delete";
+
+    // 禁用树节点的操作标识。
     private static final String OP_DISABLE = "disable";
+
+    // 树形列表提示的多语言资源应用。
     private static final String RES_APP_ID = "kd-cd-common-template";
 
     /**

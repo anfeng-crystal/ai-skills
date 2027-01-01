@@ -5,7 +5,7 @@ import re
 from typing import List
 
 from . import data_access
-from .style_contract_check import check_contracts, check_references
+from .style_contract_check import check_layout, check_contracts, check_references
 
 from .base import (
     LintIssue,
@@ -266,6 +266,7 @@ def _static_members(declaration):
 def _check_readability(filepath, lines, tree):
     if tree.root_node.has_error:
         return
+    yield from check_layout(filepath, lines, tree.root_node)
     yield from check_references(filepath, lines, tree.root_node)
     source = tree.root_node.text
     if b"static" not in source and not any(marker in source for marker in _REVIEW_MARKERS):

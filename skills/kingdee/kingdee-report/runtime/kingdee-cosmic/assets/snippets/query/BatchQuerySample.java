@@ -40,28 +40,67 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 public final class BatchQuerySample {
+    // 需要提示的分录行号。
     private static final String FIELD_ROW_SEQ = "seq";
+
+    // 按单号汇集关联单据的依据。
     private static final String FIELD_REL_BILL_NO = "relbillno";
+
+    // 匹配关联分录的主键。
     private static final String FIELD_REL_ENTRY_ID = "relentryid";
+
+    // 参与分录计算的金额。
     private static final String FIELD_AMT = "amount";
+
+    // 需要批量加载的关联单据实体。
     private static final String REL_FORM_ID = "related_form";
+
+    // 关联单据的明细集合。
     private static final String REL_ENTRY_KEY = "relentryentity";
+
+    // 关联明细计划金额。
     private static final String REL_PLAN_AMT = "planamount";
+
+    // 关联明细已锁定金额。
     private static final String REL_LOCKED_AMT = "lockedamount";
 
+    // 用于分组回写的目标单号。
     private static final String FIELD_TARGET_BILL_NO = "targetbillno";
+
+    // 提供回写明细的源单子分录。
     private static final String SOURCE_SUB_ENTRY_KEY = "subentryentity";
+
+    // 目标明细的项目字段。
     private static final String FIELD_ITEM = "item";
+
+    // 目标明细的账户字段。
     private static final String FIELD_ACCOUNT = "account";
+
+    // 接收批量回写的单据实体。
     private static final String TARGET_FORM_ID = "target_form";
+
+    // 按源单明细重建的目标分录。
     private static final String TARGET_ENTRY_KEY = "targetentryentity";
 
+    // 查询各维度最新值的来源实体。
     private static final String SOURCE_FORM_ID = "source_form";
+
+    // 记录最新值的来源单号。
     private static final String FIELD_BILL_NO = "billno";
+
+    // 源分录的分组维度。
     private static final String FIELD_DIMENSION = "dimension";
+
+    // 源分录中按维度取最新的数值。
     private static final String FIELD_VALUE = "value";
+
+    // 按维度保存最新值的中间表。
     private static final String MID_FORM_ID = "latest_value_mid";
+
+    // 中间表中关联来源数据的维度。
     private static final String FIELD_MID_DIMENSION = "dimensionref";
+
+    // 中间表中要更新的最新值。
     private static final String FIELD_MID_VALUE = "latestvalue";
 
     private BatchQuerySample() {
@@ -357,7 +396,10 @@ public final class BatchQuerySample {
     }
 
     private static class LatestValue {
+        // 该维度最新一笔数据的来源单号。
         private final String billNo;
+
+        // 该维度最新一笔数据的数值。
         private final BigDecimal value;
 
         private LatestValue(String billNo, BigDecimal value) {

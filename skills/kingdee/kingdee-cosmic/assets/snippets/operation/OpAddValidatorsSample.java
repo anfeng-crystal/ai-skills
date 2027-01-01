@@ -31,15 +31,34 @@ import java.util.List;
 import java.util.stream.Collectors;
 
 public class OpAddValidatorsSample extends AbstractOperationServicePlugInExt {
+    // 需要执行本组校验的计量结算单类型。
     private static final String TARGET_BILL_TYPE = "kdcd_measuresettlebill_B_02";
+
+    // 校验提示中的单据编号。
     private static final String FIELD_BILL_NO = "billno";
+
+    // 计量结算单关联的合同。
     private static final String FIELD_CONTRACT = "kdcd_contract";
+
+    // 决定校验范围的单据类型。
     private static final String FIELD_BILL_TYPE = "kdcd_billtype";
+
+    // 标识是否为初始化单据。
     private static final String FIELD_INITIALIZATION = "kdcd_initialization";
+
+    // 待校验的计量明细。
     private static final String ENTRY_MEASURE_DETAIL = "kdcd_measuredelail";
+
+    // 计量明细的含税合计。
     private static final String FIELD_TOTAL_TAX = "kdcd_totaltax";
+
+    // 参与对账的发票明细。
     private static final String ENTRY_INVOICE_DETAIL = "kdcd_invoicedetail";
+
+    // 发票明细价税合计。
     private static final String FIELD_PRICE_TAX_TOTAL = "kdcd_pricetaxtotal";
+
+    // 校验提示定位的分录行号。
     private static final String FIELD_SEQ = "seq";
 
     @Override

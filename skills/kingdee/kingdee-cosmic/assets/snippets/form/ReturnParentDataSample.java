@@ -41,15 +41,34 @@ import java.util.Map;
 import java.util.Set;
 
 public class ReturnParentDataSample extends AbstractFormPluginExt implements RowClickEventListener {
+    // 子页可选明细所在的分录。
     private static final String ENTRY_KEY = "entryentity";
+
+    // 确认选择并返回父页的按钮。
     private static final String BTN_OK = "btnok";
+
+    // 所选明细编码。
     private static final String FIELD_NUMBER = "number";
+
+    // 所选明细名称。
     private static final String FIELD_NAME = "name";
+
+    // 所选明细的归属人。
     private static final String FIELD_OWNER = "owner";
+
+    // 父页接收返回内容的备注字段。
     private static final String PARENT_REMARK = "remark";
+
+    // 父页识别子页选择结果的回调标识。
     private static final String CALLBACK_CHILD_SELECT = "select_from_child";
+
+    // 供父页打开的选择表单。
     private static final String CHILD_FORM_ID = "xxxx_child_selector";
+
+    // 父页指定的回填行号参数。
     private static final String CUSTOM_PARAM_TARGET_ROW_INDEX = "targetRowIndex";
+
+    // 父子页提示的多语言资源应用。
     private static final String RES_APP_ID = "kd-cd-common-snippets";
 
     @Override

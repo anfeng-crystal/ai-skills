@@ -36,13 +36,28 @@ import java.util.Optional;
 import java.util.stream.Collectors;
 
 public class DynamicObjectCrudSample {
+    // 读写示例单据的实体标识。
     private static final String FORM_ID = "kded_simplebill";
+
+    // 单据的主分录集合。
     private static final String ENTRY_KEY = "entryentity";
+
+    // 主分录下的子分录集合。
     private static final String SUBENTRY_KEY = "subentryentity";
+
+    // 单据编号。
     private static final String FIELD_BILL_NO = "billno";
+
+    // 单据业务状态。
     private static final String FIELD_STATUS = "billstatus";
+
+    // 单据表头备注。
     private static final String FIELD_REMARK = "remark";
+
+    // 主分录的处理说明。
     private static final String FIELD_ENTRY_TEXT = "kded_dealdesc";
+
+    // 子分录的明细说明。
     private static final String FIELD_SUB_TEXT = "kded_subdec";
 
     /**

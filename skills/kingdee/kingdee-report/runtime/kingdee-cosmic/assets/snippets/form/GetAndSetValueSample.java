@@ -28,15 +28,34 @@ import kd.cd.core.util.CollectionUtils;
 import java.math.BigDecimal;
 
 public class GetAndSetValueSample extends AbstractFormPluginExt {
+    // 读取人员信息的用户实体。
     private static final String BOS_USER = "bos_user";
+
+    // 表头备注。
     private static final String FIELD_REMARK = "kdtest_remark";
+
+    // 登记人引用字段。
     private static final String FIELD_REGISTRANT = "kdtest_registrant";
+
+    // 从登记人资料读取的生日。
     private static final String FIELD_REGISTRANT_BIRTHDAY = "birthday";
+
+    // 单据审批人集合。
     private static final String FIELD_APPROVERS = "kdtest_approvers";
+
+    // 申请明细分录。
     private static final String ENTRY_KEY = "kdtest_reqentryentity";
+
+    // 申请明细数量。
     private static final String FIELD_QTY = "kdtest_qtyfield";
+
+    // 申请明细的物料引用。
     private static final String FIELD_MATERIAL = "kdtest_materielfield";
+
+    // 申请明细下的子分录。
     private static final String SUBENTRY_KEY = "kdtest_subentryentity";
+
+    // 子分录说明。
     private static final String FIELD_SUB_DESC = "kdtest_subdesc";
 
     // ==================== 场景1：表单读值 ====================

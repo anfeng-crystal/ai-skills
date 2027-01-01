@@ -36,6 +36,7 @@ import java.util.Map;
  * <b>注意：本文件覆盖转换插件"内部"生命周期；外部编程式下推/链路追踪请看 BotpTracePushSample。</b>
  */
 public class SampleConvertPlugin extends AbstractConvertPlugIn {
+    // 单据转换插件的日志。
     private static final Log log = LogFactory.getLog(SampleConvertPlugin.class);
 
     // ===================================================================

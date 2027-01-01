@@ -27,14 +27,31 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 
 public class EntryRowCalculateSample extends AbstractFormPluginExt {
+    // 参与金额计算的单据分录。
     private static final String ENTRY_KEY = "billentry";
+
+    // 当前行数量。
     private static final String FIELD_QTY = "qty";
+
+    // 当前行单价。
     private static final String FIELD_PRICE = "price";
+
+    // 当前行的百分数税率。
     private static final String FIELD_TAX_RATE = "taxrate";
+
+    // 数量与单价相乘所得的行金额。
     private static final String FIELD_AMOUNT = "amount";
+
+    // 按行金额和税率计算的税额。
     private static final String FIELD_TAX_AMOUNT = "taxamount";
+
+    // 表头汇总的分录数量。
     private static final String FIELD_TOTAL_QTY = "totalqty";
+
+    // 表头汇总的行金额。
     private static final String FIELD_TOTAL_AMOUNT = "totalamount";
+
+    // 表头汇总的行税额。
     private static final String FIELD_TOTAL_TAX_AMOUNT = "totaltaxamount";
 
     // --- 数量/单价/税率变化后，只重算当前行，再刷新表头汇总 ---

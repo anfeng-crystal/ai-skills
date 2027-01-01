@@ -122,3 +122,56 @@ def check_references(filepath, lines, root):
                             "多个方法使用相同匹配表达式，行号 " + ", ".join(str(i + 1) for _, i in sites),
                             "核对规则归属。相同规则在原职责处维护一份，保留各入口的触发时机和空值处理。",
                             lines[row].strip())
+
+
+def check_layout(filepath, lines, root):
+    """只检查语法节点，区分成员、局部变量、注释、初始化表达式和循环头。"""
+    fields = {"field_declaration", "constant_declaration"}
+    comments = {"block_comment", "line_comment"}
+
+    def issue(node, rule, message, hint):
+        row = node.start_point[0]
+        return LintIssue(filepath, row + 1, Severity.WARNING, rule, message, hint, lines[row].strip())
+
+    for node in data_access.walk(root):
+        if node.type in fields:
+            variables = node.children_by_field_name("declarator")
+            if len(variables) > 1:
+                yield issue(node, "STYLE-035", "多个字段共用声明", "每个常量或成员变量单独声明并说明用途。")
+            first = node
+            prev = node.prev_named_sibling
+            notes = []
+            while prev and prev.type in comments and prev.end_point[0] + 1 == first.start_point[0]:
+                older = prev.prev_named_sibling
+                if older and older.end_point[0] == prev.start_point[0]:
+                    prev = older  # 上一字段的行尾注释不能替代独立说明或空行。
+                    break
+                notes.append(data_access.text(prev))
+                first, prev = prev, older
+            note = " ".join(re.findall(r"\w+", " ".join(reversed(notes))))
+            names = {data_access.text(v.child_by_field_name("name")) for v in variables}
+            codes = {data_access.text(v.child_by_field_name("value")) for v in variables}
+            if (not note or note in names or note.lower() in {"todo", "fixme"}
+                    or (re.fullmatch(r"[A-Za-z_]\w*", note) and f'"{note}"' in codes)):
+                yield issue(node, "STYLE-036", "字段缺少独立的用途说明", "在字段或注解上方写明业务含义，按需说明来源、取值或有效期。")
+            if prev and prev.type in fields and first.start_point[0] <= prev.end_point[0] + 1:
+                yield issue(node, "STYLE-037", "相邻字段之间缺少空行", "在下一项字段注释之前留一个空行。")
+        elif node.type in {"block", "constructor_body", "switch_block_statement_group"}:
+            previous = None
+            for statement in node.named_children:
+                if statement.type in comments or statement.type == "switch_label":
+                    continue
+                if previous and previous.end_point[0] == statement.start_point[0]:
+                    yield issue(statement, "STYLE-039", "同一行有多条语句", "同一代码块中的独立语句分行书写。")
+                previous = statement
+        elif node.type in {"method_declaration", "constructor_declaration", "compact_constructor_declaration"}:
+            body = node.child_by_field_name("body")
+            if body and body.named_child_count and (
+                    body.named_children[0].start_point[0] == body.start_point[0]
+                    or lines[body.end_point[0]].strip() != "}"):
+                yield issue(node, "STYLE-038", "方法体或结束花括号未独立换行", "非空方法体另起一行，结束花括号独占一行。")
+        elif node.type == "annotation" and data_access.text(node.child_by_field_name("name")) in {
+                "SuppressWarnings", "java.lang.SuppressWarnings"}:
+            if any(n.type == "string_literal" and n.text in {b'"deprecation"', b'"removal"'}
+                   for n in data_access.walk(node)):
+                yield issue(node, "STYLE-040", "显式压制了弃用或待移除警告", "移除压制，核对实际重载及替代 API 的行为。")

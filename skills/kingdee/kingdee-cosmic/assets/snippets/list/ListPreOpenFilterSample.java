@@ -24,10 +24,19 @@ import kd.cd.core.util.CharSequenceUtils;
 import java.util.List;
 
 public class ListPreOpenFilterSample extends AbstractListPluginExt {
+    // 限定过滤生效的父单据。
     private static final String PARENT_FORM_ID = "cas_claimbill";
+
+    // 父单据当前选中行所在分录。
     private static final String PARENT_ENTRY_KEY = "entryentity";
+
+    // 当前行的核心单据类型。
     private static final String FIELD_CORE_BILL_TYPE = "e_corebilltype";
+
+    // 父单据的付款方类型。
     private static final String FIELD_PAYMENT_TYPE = "paymenttype";
+
+    // 用于限制往来单位的付款方编码。
     private static final String FIELD_PAYER_NO = "recbasepayer.number";
 
     // --- 从父页面打开列表前，动态追加过滤 ---

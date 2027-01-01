@@ -18,7 +18,7 @@ metadata:
 
 ## 输入与查询流程
 
-核实工程兼容性时，以实际编译依赖的签名为准，区分索引命中和成功编译。需要索引时，从本 Skill 目录用可用的 Python 3 执行 `scripts/sdk_search.py`，不把大型索引全文读入上下文。以下命令分别查指定类的所有同名重载、查声明者和消除同名类歧义。
+按目标 JDK 和 SDK 核对声明类与重载的弃用、待移除标记。新调用核对替代方案的参数、空值、权限和返回语义。旧调用只报告风险，复用同版编译诊断。查索引时从本 Skill 目录运行 `scripts/sdk_search.py`。
 
 ```bash
 python3 scripts/sdk_search.py "OperationServiceHelper#executeOperate" --target-version 7.0

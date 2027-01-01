@@ -30,17 +30,40 @@ import java.util.EventObject;
 import java.util.List;
 
 public class F7FilterSample extends AbstractFormPluginExt {
+    // 限定可选资料范围的组织。
     private static final String FIELD_ORG = "org";
+
+    // 弹出物料选择列表的字段。
     private static final String FIELD_MATERIAL = "material";
+
+    // 弹出供应商列表的字段。
     private static final String FIELD_SUPPLIER = "supplier";
+
+    // 打开专用成员选择页的模型字段。
     private static final String FIELD_MODEL = "kdcd_model";
+
+    // 选择年度的字段。
     private static final String FIELD_YEAR = "kdcd_year";
+
+    // 选择期间的字段。
     private static final String FIELD_PERIOD = "kdcd_period";
+
+    // 模型字段使用的成员选择表单。
     private static final String SPECIAL_MEMBER_F7_FORM_ID = "bcm_mulmemberf7base_tem";
+
+    // 候选资料的启用标志。
     private static final String FIELD_ENABLE = "enable";
+
+    // 候选资料的审核状态，C 表示已审核。
     private static final String FIELD_STATUS = "status";
+
+    // 候选资料创建组织的主键。
     private static final String FIELD_CREATE_ORG_ID = "createorg.id";
+
+    // 物料主数据的主键。
     private static final String FIELD_MATERIAL_MASTER_ID = "masterid.id";
+
+    // 选值提示的多语言资源应用。
     private static final String RES_APP_ID = "kd-cd-common-snippets";
 
     // --- 在 registerListener 中注册 F7 监听 ---

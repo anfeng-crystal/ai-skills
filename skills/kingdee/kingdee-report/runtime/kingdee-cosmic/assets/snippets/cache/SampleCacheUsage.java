@@ -39,8 +39,13 @@ import java.util.Map;
  * 避免不同业务场景互相覆盖。</b>
  */
 public class SampleCacheUsage {
+    // 记录票据解析缓存的命中和写入。
     private static final Log log = LogFactory.getLog(SampleCacheUsage.class);
+
+    // 应用缓存写入后的有效秒数。
     private static final int APP_CACHE_TTL_SECONDS = 600;
+
+    // 用户未命中的短期缓存值，过期后重新查询。
     private static final String MISSING_VALUE = "__MISSING__";
 
     // ===================================================================
@@ -134,7 +139,10 @@ public class SampleCacheUsage {
 
     /** 小型映射缓存的投影标识、字段序列化与容量边界。 */
     static final class ModelData {
+        // 缓存结果允许的最大行数。
         static final int MAX_ROWS = 1000;
+
+        // 缓存内容允许的最大字节数。
         static final int MAX_BYTES = 1024 * 1024;
 
         private ModelData() {

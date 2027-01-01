@@ -33,10 +33,19 @@ import java.util.EventObject;
 import java.util.List;
 
 public class TreeControlSample extends AbstractFormPluginExt implements TreeNodeClickListener, SearchEnterListener {
+    // 承载候选节点的树控件。
     private static final String TREE_CONTROL_KEY = "kdcd_treeviewap";
+
+    // 页面缓存中用于恢复树根的节点数据。
     private static final String ROOT_NODE_CACHE = "rootjson";
+
+    // 返回选中节点的确认按钮。
     private static final String BTN_OK = "kdcd_ok";
+
+    // 调用方传入的多选开关。
     private static final String MULTI_SELECT_PARAM = "mutiSelect";
+
+    // 树控件提示的多语言资源应用。
     private static final String RES_APP_ID = "kd-cd-common-snippets";
 
     // --- 注册树控件和搜索框监听 ---

@@ -26,7 +26,10 @@ import kd.bos.openapi.common.result.CustomApiResult;
 @ApiController(value = "open", desc = "示例开放 API")
 @ApiMapping("/template")
 public class OpenApiControllerTemplate implements Serializable {
+    // 控制器的序列化版本。
     private static final long serialVersionUID = 1L;
+
+    // 接口提示的多语言资源应用。
     private static final String RES_APP_ID = "kd-cd-common-template";
 
     /**
@@ -41,7 +44,10 @@ public class OpenApiControllerTemplate implements Serializable {
         // this.saveBody(new UserModel());
     }
 
+    // 请求参数不符时返回的错误码。
     private static final String ERR_CODE_PARAM = "OpenApi_001";
+
+    // 保存接口尚未接入业务时返回的错误码。
     private static final String ERR_CODE_NOT_IMPLEMENTED = "OpenApi_NotImplemented";
 
     /** 演示正整数 Long ID 校验和成功结果封装，不查询实际业务数据。 */
@@ -113,11 +119,14 @@ public class OpenApiControllerTemplate implements Serializable {
      */
     @ApiModel
     public static class UserModel implements Serializable {
+        // 用户模型的序列化版本。
         private static final long serialVersionUID = 1L;
 
+        // 接口用户的主键。
         @ApiParam(value = "用户ID", example = "1001")
         private Long id;
 
+        // 请求中必填的用户名称。
         @ApiParam(value = "用户名", required = true, example = "Tom")
         private String userName;
 

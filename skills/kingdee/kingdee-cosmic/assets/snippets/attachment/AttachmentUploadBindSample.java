@@ -28,10 +28,19 @@ import java.io.IOException;
 import java.io.InputStream;
 
 public class AttachmentUploadBindSample {
+    // 记录附件下载异常。
     private static final Log log = LogFactory.getLog(AttachmentUploadBindSample.class);
+
+    // 接收附件的业务表单。
     private static final String TARGET_FORM_ID = "kdcd_basicapplication";
+
+    // 目标表单的附件面板。
     private static final String ATTACHMENT_PANEL_KEY = "attachmentpanel";
+
+    // 附件提示的多语言资源应用。
     private static final String RES_APP_ID = "kd-cd-common-snippets";
+
+    // 识别附件处理失败的错误码。
     private static final String ERR_CODE_ATTACHMENT = "AttachmentUploadBindSample_001";
 
     // --- 已有文件 URL：先下载，再上传并绑定 ---

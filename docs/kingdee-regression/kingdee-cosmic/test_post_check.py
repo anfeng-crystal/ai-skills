@@ -177,25 +177,62 @@ public class Demo extends AbstractFormPlugin implements ClickListener {
 
     def test_static_review_separates_forwarding_and_state_from_real_work(self):
         source = """class Form {
+    // 跨实例共享的待处理数量。
     static int hidden;
+
+    // 单次导出上限。
     final static int LIMIT = 10;
-    static int forward(int id) { return Other.load(id); }
-    static void pass(int a, int b) { Other.send(a, b); }
-    static int adapted(int id) { return Other.load(id + 1); }
-    static void swapped(int a, int b) { Other.send(b, a); }
-    static void clear() { return; }
-    static boolean valid(String s) { return s != null && !s.isEmpty(); }
-    void callback(int id) { Other.load(id); }
-    static class ExportJob { public int row, total; }
-    static class Validator {
-        private int invocation;
-        final int index = 1;
-        boolean test(int row) { return row == index; }
+    static int forward(int id) {
+        return Other.load(id);
     }
-    class Local { public int count; }
-    static boolean included(int key) { return Allowed.values(1, 2).contains(key); }
-    static long operator() { return Context.current().userId(); }
-    static int value(Object key) { return key.hashCode(); }
+    static void pass(int a, int b) {
+        Other.send(a, b);
+    }
+    static int adapted(int id) {
+        return Other.load(id + 1);
+    }
+    static void swapped(int a, int b) {
+        Other.send(b, a);
+    }
+    static void clear() {
+        return;
+    }
+    static boolean valid(String s) {
+        return s != null && !s.isEmpty();
+    }
+    void callback(int id) {
+        Other.load(id);
+    }
+    static class ExportJob {
+        // 当前导出行。
+        public int row;
+
+        // 导出总行数。
+        public int total;
+    }
+    static class Validator {
+        // 本次校验的调用次数。
+        private int invocation;
+
+        // 需要校验的行号。
+        final int index = 1;
+        boolean test(int row) {
+            return row == index;
+        }
+    }
+    class Local {
+        // 实例内计数。
+        public int count;
+    }
+    static boolean included(int key) {
+        return Allowed.values(1, 2).contains(key);
+    }
+    static long operator() {
+        return Context.current().userId();
+    }
+    static int value(Object key) {
+        return key.hashCode();
+    }
 }
 """
         with tempfile.TemporaryDirectory() as temp:
@@ -206,8 +243,15 @@ public class Demo extends AbstractFormPlugin implements ClickListener {
             self.assertEqual(0, result.returncode, result.stderr + result.stdout)
             findings = [(i["rule_id"], i["line"], i["severity"]) for i in json.loads(result.stdout)["issues"]
                         if i["rule_id"] in {"STYLE-033", "STYLE-034"}]
-            self.assertEqual([("STYLE-033", 4, "WARNING"), ("STYLE-033", 5, "WARNING"),
-                              ("STYLE-034", 2, "WARNING"), ("STYLE-034", 11, "WARNING")], sorted(findings))
+
+            def line(fragment):
+                return next(n for n, text in enumerate(source.splitlines(), 1) if fragment in text)
+
+            self.assertEqual([("STYLE-033", line("forward(int"), "WARNING"),
+                              ("STYLE-033", line("pass(int"), "WARNING"),
+                              ("STYLE-034", line("int hidden;"), "WARNING"),
+                              ("STYLE-034", line("int row;"), "WARNING")], sorted(findings))
+            self.assertIn(f"{line('int row;')}, {line('int total;')}", result.stdout)
 
     def test_java_imports_are_checked_in_code_only(self):
         source = """
@@ -243,11 +287,19 @@ import kd.bos.form.control.events.BaseDataColumnDependFieldSetEvent;
 import static com.acme.TeamData.*;
 import java.util.Date;
 class Demo {
+    // 与已导入日期类型同名的数据库日期。
     java.sql.Date other;
+
+    // 注册配置中使用的类名。
     String fqcn = "kd.example.FullyQualified";
     /* kd.bos.SomeType */
-    static final class Input { String value; }
-    static boolean valid(String n) { return n.matches("[0-9]+"); }
+    static final class Input {
+        // 尚未校验的输入值。
+        String value;
+    }
+    static boolean valid(String n) {
+        return n.matches("[0-9]+");
+    }
     void edit(String n, String a, String b) {
         if (n.matches("[0-9]+")) use(n);
         if (a.matches("x+") && b.matches("x+")) use(a, b);
@@ -274,7 +326,7 @@ class Demo {
             self.assertNotRegex(" ".join(hints), "OpUtils|OperateChain|BotpUtils|AttachmentUtils|DynamicObjectUtils")
 
     def test_bundled_assets_have_no_error_level_findings(self):
-        process = self.run_post_check(ASSETS, "--json")
+        process = self.run_post_check(ASSETS, "--json", "--strict")
 
         report = json.loads(process.stdout)
         self.assertEqual(0, process.returncode, process.stderr)

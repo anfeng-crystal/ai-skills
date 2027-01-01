@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""验证来源注释检查 (VERIFY-*) — 来源: coding-preferences.md C 层治理项（仅严格模式生效）"""
+"""提醒复核回调依据（VERIFY-*，仅严格模式）。"""
 
 import re
 from typing import List
@@ -12,7 +12,7 @@ VERIFY_PATTERN = re.compile(r"//\s*验证来源:")
 
 
 def check(filepath: str, lines: List[str]) -> List[LintIssue]:
-    """执行 @Override 验证来源注释检查，返回 C 层治理建议。"""
+    """提示复核没有现成验证依据的回调，仅作 C 层建议。"""
     issues: List[LintIssue] = []
 
     for i, line in enumerate(lines):
@@ -28,8 +28,8 @@ def check(filepath: str, lines: List[str]) -> List[LintIssue]:
                     file=filepath, line=i + 1,
                     severity=Severity.INFO,
                     rule_id="VERIFY-001",
-                    message="@Override 方法缺少验证来源注释",
-                    fix_hint="在 @Override 上方添加: // 验证来源: scripts/cosmic-api-knowledge.py detail [ClassName]",
+                    message="请核对关键回调的目标 SDK 依据",
+                    fix_hint="在交付记录中列明核实依据，源码仅说明影响业务的回调约束。",
                     source_line=line.strip(),
                 ))
 

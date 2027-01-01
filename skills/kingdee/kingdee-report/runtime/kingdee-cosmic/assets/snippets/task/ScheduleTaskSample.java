@@ -37,12 +37,25 @@ import java.time.LocalDateTime;
 import java.util.Map;
 
 public class ScheduleTaskSample extends AbstractTask {
+    // 记录预演结果、阈值异常和接口预警。
     private static final Log log = LogFactory.getLog(ScheduleTaskSample.class);
+
+    // 接口调用的每日统计实体。
     private static final String STAT_FORM_ID = "outapilogdailystats";
+
+    // 任务参数中的失败率预警阈值。
     private static final String PARAM_FAIL_RATE_LIMIT = "failRateLimit";
+
+    // 本轮只预演预警的开关。
     private static final String PARAM_DRY_RUN = "dryRun";
+
+    // 未提供有效阈值时采用的失败率百分数。
     private static final BigDecimal DEFAULT_FAIL_RATE_LIMIT = BigDecimalUtils.valueOf(50);
+
+    // 每批处理的默认记录数。
     private static final int DEFAULT_BATCH_SIZE = 50;
+
+    // 任务提示的多语言资源应用。
     private static final String RES_APP_ID = "kd-cd-common-snippets";
 
     @Override

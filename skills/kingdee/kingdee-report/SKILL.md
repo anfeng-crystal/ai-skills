@@ -13,7 +13,7 @@ metadata:
 
 ## 触发条件与报表输入
 
-单独验证报表时按[明细与穿透验收](references/report-checks.md)逐轮检查。Java 检查器位于 `runtime/kingdee-cosmic/scripts`。
+报表按[明细与穿透验收](references/report-checks.md)验证。Gradle 主源码按[交付检查](runtime/kingdee-cosmic/rules/post-check.md#默认入口)只验本轮插件差异。保留旧口径，不顺带重构。
 
 只读核对取数先说明环境边界。未指定环境时，不默认访问生产，明确生产口径仍需在获准后只读核对实际挂载、生效版本与筛选。对指定环境按同样路径核实。对同一业务键（如项目、期间）的源单与列表逐笔核对，交代指定列的来源、条件、分组与依据。缺实际挂载再查元数据，需要核值才用 `kingdee-sql-and-data`。普通树形单据列表交[单据插件](runtime/kingdee-cosmic/guide.md)。
 

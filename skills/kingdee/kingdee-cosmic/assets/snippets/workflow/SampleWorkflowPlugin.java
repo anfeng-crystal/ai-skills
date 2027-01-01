@@ -47,6 +47,7 @@ import java.util.stream.Collectors;
  * 7. WorkflowServiceHelper 辅助能力速查（inProcess / getAllApprovalRecord）。
  */
 public class SampleWorkflowPlugin implements IWorkflowPlugin {
+    // 记录审批拒绝和挂起通知的处理情况。
     private static final Log log = LogFactory.getLog(SampleWorkflowPlugin.class);
 
     // ===================================================================

@@ -43,18 +43,40 @@ public class OpPluginTemplate extends AbstractOperationServicePlugInExt {
         // this.addErrorMessage(null, ERROR_MSG_DEMO);
     }
 
-    // 占位常量：复制模板后请统一替换为业务真实 key。
+    // 保存单据的操作标识。
     private static final String OP_KEY_SAVE = "save";
+
+    // 提交单据的操作标识。
     private static final String OP_KEY_SUBMIT = "submit";
+
+    // 审核单据的操作标识。
     private static final String OP_KEY_AUDIT = "audit";
+
+    // 反审核单据的操作标识。
     private static final String OP_KEY_UNAUDIT = "unaudit";
+
+    // 校验单号时读取的字段。
     private static final String FIELD_BILL_NO = "billno";
+
+    // 操作前准备的单据状态。
     private static final String FIELD_BILL_STATUS = "billstatus";
+
+    // 操作插件读取的主分录。
     private static final String ENTRY_KEY_MAIN = "entryentity";
+
+    // 保存和提交时赋值的文本字段。
     private static final String FIELD_CUSTOM_TEXT = "key3";
+
+    // 区分示例操作错误的编码。
     private static final String ERROR_CODE_DEMO = "OperateError_001";
+
+    // 缺少单号时的提示资源标识。
     private static final String ERROR_MSG_REQUIRED_BILL_NO = "OperateError_002";
+
+    // 操作提示的多语言资源应用。
     private static final String RES_APP_ID = "kd-cd-common-template";
+
+    // 示例操作失败时显示的消息。
     private static final String ERROR_MSG_DEMO = "xxxxxx";
 
     // ===== 字段准备事件 =====

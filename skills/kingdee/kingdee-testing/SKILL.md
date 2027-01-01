@@ -33,7 +33,7 @@ metadata:
 | 评审、盘点 | 按同版需求、设计、实现分列差异、冲突、未说明和缺证。沿映射核实际表列，盘点止于缺口。已有记录按业务键核写入、事件、实例和对端回读 |
 | 上线审核 | 有 bindings.json 用 `python3 scripts/kingdee-accept.py --workflow release 证据目录`，核整批 ZIP、指定提交和运行 JAR。按 issues 和 dependency_links 暂缓阻断项及依赖，单核字段兼容和剩余项。见[发布与回退](references/backend-checks.md#发布依赖与局部回退) |
 | 插件、服务、集成 | 沿工程入口复现，复用断言补分支，独立算预期，仅模拟外部依赖。以实际 SDK 或实测为准。见[单测与离线](references/unit-test-generation.md)、[隔离运行](references/cosmic-runtime-harness.md)或[回归](references/regression-playbook.md)。本地复现无需平台清单 |
-| Gradle | 核[目标模块](references/test-strategy.md#gradle-验证)本次报告，缓存和跳过不计执行。缺项目入口时用 `scripts/run_gradle_tests.py` |
+| Gradle | 核[目标模块](references/test-strategy.md#gradle-验证)本次报告。Java 改动复用同版源码检查和弃用诊断，缓存或跳过单列。缺项目入口用 `scripts/run_gradle_tests.py` |
 | 平台、HTTP、日志 | 用[平台命令](runtime/kingdee-platform/references/platform-cli.md#命令索引)取包、导入、查实例或临时登记并恢复。直接 HTTP 依[请求范围](references/execution-contract.md)做[运行验证](references/dev-runtime-verification.md)。服务器、容器和 Monitor 用[日志指南](runtime/kingdee-observability/guide.md) |
 | 打包、部署、启动、清理 | 按[交付证据](references/delivery-evidence.md)核对。要求启动则启动或复用匹配实例并验就绪。用户自测时保留地址、版本和样本至约定时点 |
 

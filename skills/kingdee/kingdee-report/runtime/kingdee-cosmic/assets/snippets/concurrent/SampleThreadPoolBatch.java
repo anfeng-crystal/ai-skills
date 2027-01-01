@@ -29,6 +29,7 @@ import java.util.stream.Collectors;
  * <p>
  */
 public class SampleThreadPoolBatch {
+    // 记录批处理进度及失败的业务主键。
     private static final Log log = LogFactory.getLog(SampleThreadPoolBatch.class);
 
     // ===================================================================

@@ -36,10 +36,19 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 public class BotpTracePushSample {
+    // 下推付款申请的计量结算单。
     private static final String MEASURE_SETTLE = "kdcd_measuresettlebill";
+
+    // 从计量结算单关联的付款申请。
     private static final String AP_PAYAPPLY = "ap_payapply";
+
+    // 付款申请下游的付款单。
     private static final String CAS_PAYBILL = "cas_paybill";
+
+    // 追溯计量结算来源的扣款单。
     private static final String CEXP_DEDUCTION = "kdcd_cexp_deduction";
+
+    // 单据转换提示的多语言资源应用。
     private static final String RES_APP_ID = "kd-cd-common-snippets";
 
     // ==================== 场景1：全链路下查 ====================

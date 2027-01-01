@@ -29,7 +29,10 @@ import java.util.List;
 import java.util.Set;
 
 public class DataSetQueryStatSample extends AbstractFormPluginExt {
+    // 采购订单的取数实体。
     private static final String PUR_ORDER_FORM_ID = "pm_purorderbill";
+
+    // 应付发票的取数实体。
     private static final String AP_INVOICE_FORM_ID = "ap_invoice";
 
     // --- 查询已审核采购订单金额汇总，并取最新一条单据 ---

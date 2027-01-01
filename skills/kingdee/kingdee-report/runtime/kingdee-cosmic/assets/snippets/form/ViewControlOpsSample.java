@@ -29,12 +29,25 @@ import java.util.HashMap;
 import java.util.Map;
 
 public class ViewControlOpsSample extends AbstractFormPluginExt {
+    // 表头合计金额。
     private static final String FIELD_TOTAL_AMOUNT = "totalamount";
+
+    // 单据审核人。
     private static final String FIELD_AUDITOR = "auditor";
+
+    // 需要控制行状态的分录集合。
     private static final String ENTRY_KEY = "entryentity";
+
+    // 分录的处理说明。
     private static final String ENTRY_DESC = "dealdesc";
+
+    // 承载表单菜单的主工具栏。
     private static final String MAIN_TOOLBAR = "tbmain";
+
+    // 当前页面缓存为真时跳过脏数据检查。
     private static final String PAGE_CACHE_SKIP_DIRTY_CHECK = "skip_dirty_check";
+
+    // 控件提示的多语言资源应用。
     private static final String RES_APP_ID = "kd-cd-common-snippets";
 
     @Override

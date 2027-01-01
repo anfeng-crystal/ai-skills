@@ -24,10 +24,19 @@ public class ReportListDataPluginTemplate extends AbstractReportListDataPlugin {
         // this.setProgress(30);
     }
 
+    // 标识报表取数请求。
     private static final String QUERY_KEY = "report-query";
+
+    // 报表明细的来源实体。
     private static final String ENTITY_NAME = "entity_name";
+
+    // 明细查询返回的主键、单号和名称。
     private static final String SELECT_FIELDS = "id,billno,name";
+
+    // 明细按主键降序排列。
     private static final String ORDER_BY = "id desc";
+
+    // 报表中的单据编号。
     private static final String FIELD_BILL_NO = "billno";
 
     // ===== 核心事件 =====

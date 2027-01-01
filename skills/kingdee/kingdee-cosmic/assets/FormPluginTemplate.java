@@ -65,27 +65,67 @@ import java.util.Set;
  */
 public class FormPluginTemplate extends AbstractFormPluginExt {
 
-    // 占位常量：复制模板后请统一替换为业务真实 key。
+    // 接收父页初值并触发联动的字段。
     private static final String KEY_1 = "key1";
+
+    // 接收联动值的目标字段。
     private static final String KEY_2 = "key2";
+
+    // 传递操作参数的控件标识。
     private static final String KEY_3 = "key3";
+
+    // 监听表单菜单的主工具栏。
     private static final String TB_MAIN = "tbmain";
+
+    // 第一组附加菜单所在的工具栏。
     private static final String TB_MAIN_1 = "tbmain1";
+
+    // 第二组附加菜单所在的工具栏。
     private static final String TB_MAIN_2 = "tbmain2";
+
+    // 新建时读取选中行的分录。
     private static final String ENTRY_KEY_1 = "entrykey1";
+
+    // 同时监听行点击的另一组分录。
     private static final String ENTRY_KEY_2 = "entrykey2";
+
+    // 选值弹窗的表单标识。
     private static final String FORM_ID_F7 = "billformid1";
+
+    // 模态窗的目标表单。
     private static final String FORM_ID_MODAL = "billformid2";
+
+    // 识别子页面关闭事件的回调标识。
     private static final String CLOSE_ACTION_ID = "actionid";
+
+    // 识别确认框返回结果的回调标识。
     private static final String CONFIRM_CALLBACK_ID = "callbackid1";
+
+    // 父子页传递初值的参数名。
     private static final String CUSTOM_PARAM_KEY = "key";
+
+    // 打开子页时传入的示例值。
     private static final String CUSTOM_PARAM_VALUE = "val2";
+
+    // 子页确认后允许继续操作，回调时先重置。
     private static final String PAGE_CACHE_SUBMIT_FLAG = "submitflag";
+
+    // 打开确认页前暂存的操作标识，供回调恢复操作。
     private static final String PAGE_CACHE_OPERATE_KEY = "operatekey";
+
+    // 子页允许父页继续操作的返回值。
     private static final String RETURN_DATA_CONTINUE = "continueoperate";
+
+    // 绑定前读取的单据编号。
     private static final String FIELD_BILL_NO = "billno";
+
+    // 新增默认值和选值过滤共用的示例编码。
     private static final String FILTER_VALUE_A = "A";
+
+    // 传给操作插件的示例参数值。
     private static final String OPTION_VAR_VALUE = "value1";
+
+    // 表单提示的多语言资源应用。
     private static final String RES_APP_ID = "kd-cd-common-template";
 
     // ===== 生命周期事件 =====
@@ -117,13 +157,7 @@ public class FormPluginTemplate extends AbstractFormPluginExt {
         this.addEntryRowClickListeners(ENTRY_KEY_1, ENTRY_KEY_2, KEY_3);
     }
 
-    /**
-     * 触发时机: 表单打开前，参数准备阶段。
-     * - PreOpenFormEventArgs e: 包含表单打开参数。
-     * - e.getFormShowParameter(): 获取和修改表单打开参数。
-     * - e.getFormShowParameter().getParentPageId(): 获取父页面 ID。
-     * 典型用途: 调整表单打开参数、访问父页面数据进行参数传递。
-     */
+    /** 表单打开前用 getFormShowParameter() 调整参数，按父页面 ID 判断传参来源。 */
     @Override
     public void preOpenForm(PreOpenFormEventArgs e) {
         super.preOpenForm(e);
@@ -137,12 +171,7 @@ public class FormPluginTemplate extends AbstractFormPluginExt {
         }
     }
 
-    /**
-     * 触发时机: 表单关闭前，用户点击关闭按钮或程序调用关闭前。
-     * - BeforeClosedEvent e: 关闭前事件参数。
-     * - e.setCancel(true): 取消关闭操作。
-     * 典型用途: 关闭前校验、返回数据到父页面、触发父页面操作。
-     */
+    /** 关闭前检查是否需要回传数据，校验失败可用 e.setCancel(true) 保留当前页。 */
     @Override
     public void beforeClosed(BeforeClosedEvent e) {
         super.beforeClosed(e);
@@ -208,11 +237,7 @@ public class FormPluginTemplate extends AbstractFormPluginExt {
         getView().setEnable(false, KEY_1, KEY_2, KEY_3);
     }
 
-    /**
-     * 触发时机: 单据复制后，新数据包初始化完毕。
-     * - EventObject e: 通用事件参数。
-     * 典型用途: 复制后清理字段（如单号、日期等不应被复制的字段）。
-     */
+    /** 复制后清除新单不应沿用的单号和日期。 */
     @Override
     public void afterCopyData(EventObject e) {
         super.afterCopyData(e);
@@ -222,13 +247,7 @@ public class FormPluginTemplate extends AbstractFormPluginExt {
 
     // ===== 菜单/按钮事件 =====
 
-    /**
-     * 触发时机: 用户点击菜单项前（系统的菜单点击前置校验）。
-     * - BeforeItemClickEvent evt: 包含菜单项信息。
-     * - evt.getItemKey(): 获取菜单项标识。
-     * - evt.setCancel(true): 取消菜单点击。
-     * 典型用途: 菜单点击前校验，必要时取消菜单动作。
-     */
+    /** 菜单执行前按 getItemKey() 校验，必要时用 evt.setCancel(true) 取消。 */
     @Override
     public void beforeItemClick(BeforeItemClickEvent evt) {
         super.beforeItemClick(evt);
@@ -247,12 +266,7 @@ public class FormPluginTemplate extends AbstractFormPluginExt {
         }
     }
 
-    /**
-     * 触发时机: 用户点击菜单项后（菜单点击已执行，触发自定义逻辑）。
-     * - ItemClickEvent evt: 包含菜单项信息。
-     * - evt.getItemKey(): 获取菜单项标识。
-     * 典型用途: 处理菜单项的点击动作，如打开表单、列表、确认框等。
-     */
+    /** 菜单执行后按菜单项标识打开表单、列表或确认框。 */
     @Override
     public void itemClick(ItemClickEvent evt) {
         super.itemClick(evt);
@@ -283,16 +297,7 @@ public class FormPluginTemplate extends AbstractFormPluginExt {
 
     // ===== 操作事件 =====
 
-    /**
-     * 触发时机: 用户点击 save、submit、audit 等操作前（系统校验前）。
-     * - BeforeDoOperationEventArgs args: 操作前置事件参数。
-     * - getOpKey(args): 获取操作类型（"save"、"submit"、"audit"、"reject" 等）。
-     * - getOperate(args): 获取操作对象。
-     * - getValue(fieldKey): 获取字段值。
-     * - args.setCancel(true): 取消操作。
-     * 典型用途: 业务前置校验、设置操作参数。
-     * 建议: 简单校验用此事件；复杂逻辑优先使用校验器插件。
-     */
+    /** 系统校验前按操作类型补充参数或取消操作。复杂校验交给校验器。 */
     @Override
     public void beforeDoOperation(BeforeDoOperationEventArgs args) {
         super.beforeDoOperation(args);
@@ -313,14 +318,7 @@ public class FormPluginTemplate extends AbstractFormPluginExt {
         }
     }
 
-    /**
-     * 触发时机: 表单操作（save、submit、audit 等）完成后。
-     * - AfterDoOperationEventArgs args: 操作后置事件参数。
-     * - getOpKey(args): 获取操作类型。
-     * - args.getOperationResult(): 获取操作结果对象。
-     * - result.isSuccess(): 判断操作是否成功。
-     * 典型用途: 处理操作完成后的逻辑，如刷新列表、关闭表单、调用外部系统。
-     */
+    /** 操作完成后核实 getOperationResult()，成功后再刷新或关闭。 */
     @Override
     public void afterDoOperation(AfterDoOperationEventArgs args) {
         super.afterDoOperation(args);
@@ -341,17 +339,7 @@ public class FormPluginTemplate extends AbstractFormPluginExt {
 
     // ===== 字段变化事件 =====
 
-    /**
-     * 触发时机: 用户修改表单字段值后（字段值已更新到模型）。
-     * - e.getChangeSet() 返回发生改变的数据。通常本属性只返回一条数据，当批量触发字段值改变事件时，本属性会返回多条数据。
-     * - PropertyChangedArgs e: 属性变更事件参数。
-     * - ChangeData[] changeSet = e.getChangeSet(): 获取变更集合（通常一条，批量触发时可能多条）。
-     * - String fieldKey = e.getProperty().getName(): 获取变更字段标识。
-     * - 对每个 ChangeData change 读取 getRowIndex()、getNewValue()、getOldValue()；字段标识从 e.getProperty() 获取。
-     * - 只有已确认集合恰含一条时才可使用 changeSet[0]；批量联动需覆盖完整集合。
-     * 典型用途: 字段联动、级联更新、计算字段。
-     * 建议: 简单联动优先用公式；复杂逻辑才在此处理；保持轻量以避免重查询。
-     */
+    /** 模型更新后按字段处理联动。批量变更须遍历 e.getChangeSet()，逐项核对行号及新旧值。简单联动优先用公式。 */
     @Override
     public void propertyChanged(PropertyChangedArgs e) {
         super.propertyChanged(e);
@@ -381,13 +369,7 @@ public class FormPluginTemplate extends AbstractFormPluginExt {
 
     // ===== 回调/弹框事件 =====
 
-    /**
-     * 触发时机: 用户在确认框（showConfirm）中选择 Yes 或 No 时。
-     * - MessageBoxClosedEvent evt: 消息框关闭事件参数。
-     * - evt.getCallBackId(): 获取回调 ID。
-     * - evt.getResult(): 获取用户选择结果（Yes/No）。
-     * 典型用途: 处理确认框的用户选择结果。
-     */
+    /** 按回调 ID 区分确认框，读取用户选择。 */
     @Override
     public void confirmCallBack(MessageBoxClosedEvent evt) {
         super.confirmCallBack(evt);
@@ -399,13 +381,7 @@ public class FormPluginTemplate extends AbstractFormPluginExt {
         }
     }
 
-    /**
-     * 触发时机: 子表单/列表页面关闭时（被 showForm 打开的页面关闭）。
-     * - ClosedCallBackEvent e: 关闭回调事件参数。
-     * - e.getActionId(): 获取回调 ID。
-     * - e.getReturnData(): 获取子页面返回的数据。
-     * 典型用途: 处理子页面关闭后的逻辑，获取子页面返回的数据。
-     */
+    /** 子页面关闭后按动作标识读取返回数据。 */
     @Override
     public void closedCallBack(ClosedCallBackEvent e) {
         super.closedCallBack(e);
@@ -425,13 +401,7 @@ public class FormPluginTemplate extends AbstractFormPluginExt {
 
     // ===== F7 过滤事件 =====
 
-    /**
-     * 触发时机: 用户点击基础资料 F7（基础资料/引用数据选择控件）下拉选择前。
-     * - BeforeF7SelectEvent e: F7（基础资料/引用数据选择控件）选择前事件参数。
-     * - e.getProperty().getName(): 获取字段标识。
-     * - e.getCustomQFilters(): 获取自定义过滤条件列表，可添加新的过滤。
-     * 典型用途: 为 F7（基础资料/引用数据选择控件）下拉添加过滤条件（如按部门、组织过滤）。
-     */
+    /** 基础资料选择前按字段向 getCustomQFilters() 追加过滤。 */
     @Override
     public void beforeF7Select(BeforeF7SelectEvent e) {
         super.beforeF7Select(e);
@@ -448,14 +418,7 @@ public class FormPluginTemplate extends AbstractFormPluginExt {
 
     // ===== 分录增删改事件 =====
 
-    /**
-     * 触发时机: 用户新增分录行后。
-     * - AfterAddRowEventArgs e: 新增行后事件参数。
-     * - e.getEntryProp(): 获取分录属性对象。
-     * - e.getRowDataEntities(): 获取本次实际新增行集合，逐行用 getRowIndex() 初始化。
-     * - e.getInsertRow(): 插入位置上下文，普通追加/批量事件可为 -1，不作为新增行号。
-     * 典型用途: 新增行后的初始化逻辑（如设置默认值）。
-     */
+    /** 新增分录按 getRowDataEntities() 中的实际行号初始化。getInsertRow() 可能为 -1。 */
     @Override
     public void afterAddRow(AfterAddRowEventArgs e) {
         super.afterAddRow(e);
@@ -466,12 +429,7 @@ public class FormPluginTemplate extends AbstractFormPluginExt {
         }
     }
 
-    /**
-     * 触发时机: 用户删除分录行后。
-     * - AfterDeleteRowEventArgs e: 删除行后事件参数。
-     * - e.getRowIndexs(): 获取被删分录行的索引集合（int[]）。
-     * 典型用途: 删除行后的清理逻辑（如重新计算合计）。
-     */
+    /** 删除行后按 getRowIndexs() 返回的行号处理清理与汇总。 */
     @Override
     public void afterDeleteRow(AfterDeleteRowEventArgs e) {
         super.afterDeleteRow(e);
@@ -482,12 +440,7 @@ public class FormPluginTemplate extends AbstractFormPluginExt {
         ));
     }
 
-    /**
-     * 触发时机: 用户清空分录所有行后。
-     * - AfterDeleteEntryEventArgs e: 清空分录后事件参数。
-     * - e.getEntryKey(): 获取分录标识。
-     * 典型用途: 清空分录后的处理逻辑。
-     */
+    /** 清空分录后按 getEntryKey() 确认受影响的分录。 */
     @Override
     public void afterDeleteEntry(AfterDeleteEntryEventArgs e) {
         super.afterDeleteEntry(e);

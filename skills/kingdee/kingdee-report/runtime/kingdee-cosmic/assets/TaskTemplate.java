@@ -12,6 +12,7 @@ import java.util.Map;
  * 无额外业务参数的最小骨架；生成后实现已确认的业务并替换资源标识。
  */
 public class TaskTemplate extends AbstractTask {
+    // 后台任务提示的多语言资源应用。
     private static final String RES_APP_ID = "kd-cd-common-template";
 
     /**

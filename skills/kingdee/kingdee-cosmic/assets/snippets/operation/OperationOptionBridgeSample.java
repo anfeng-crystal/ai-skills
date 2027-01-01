@@ -38,16 +38,37 @@ import java.util.List;
 import java.util.Map;
 
 public class OperationOptionBridgeSample {
+    // 触发复核的提交操作。
     public static final String OP_SUBMIT = "submit";
+
+    // 提交前打开的复核表单。
     public static final String REVIEW_FORM_ID = "xxxx_submitreview";
+
+    // 匹配复核表单关闭事件。
     public static final String REVIEW_CALLBACK_ID = "submit_review";
+
+    // 界面传给操作插件的自定义参数。
     public static final String OPTION_CUSTOM_ITEM = "customItem";
+
+    // 确认后仅本次提交跳过重复复核。
     public static final String OPTION_SKIP_SUBMIT_REVIEW = "skipSubmitReview";
+
+    // 随本次操作传递的复核意见。
     public static final String OPTION_REVIEW_COMMENT = "reviewComment";
+
+    // 操作结果返回的单据编号集合。
     public static final String OPTION_ALL_BILL_NO = "allBillNo";
+
+    // 操作结果返回的警告摘要。
     public static final String OPTION_WARNING_SUMMARY = "warningSummary";
+
+    // 单据是否需要风险提示。
     public static final String FIELD_RISK_FLAG = "xxxx_riskflag";
+
+    // 单据中保存的复核意见。
     public static final String FIELD_REVIEW_COMMENT = "xxxx_reviewcomment";
+
+    // 单据中记录的自定义标记。
     public static final String FIELD_CUSTOM_TAG = "xxxx_customtag";
 
     /**

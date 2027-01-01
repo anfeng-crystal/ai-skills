@@ -15,9 +15,16 @@ import java.util.Map;
  */
 public class BatchImportPluginTemplate extends BatchImportPlugin {
 
+    // 每批导入的最大记录数。
     private static final int BATCH_SIZE = 200;
+
+    // 导入单据的业务状态。
     private static final String FIELD_BILL_STATUS = "billstatus";
+
+    // 导入行的单据编号。
     private static final String FIELD_BILL_NO = "billno";
+
+    // 导入记录的名称。
     private static final String FIELD_NAME = "name";
 
     // ===== 核心事件 =====

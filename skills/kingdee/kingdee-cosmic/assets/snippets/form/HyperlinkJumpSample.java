@@ -36,9 +36,16 @@ public class HyperlinkJumpSample {
      * 控件/字段 key 请替换为你的实际配置。
      */
     public static class EntryHyperlinkFormPlugin extends AbstractFormPluginExt implements HyperLinkClickListener {
+        // 单据链接所在的分录。
         private static final String ENTRY_KEY = "entryentity";
+
+        // 点击后按单号定位目标的分录列。
         private static final String ENTRY_LINK_FIELD = "billno";
+
+        // 分录供应商的基础资料主键。
         private static final String ENTRY_BASEDATA_FIELD_ID = "supplier_id";
+
+        // 分录链接打开的目标单据。
         private static final String TARGET_FORM_ID = "your_bill_form_id";
 
         @Override
@@ -80,8 +87,13 @@ public class HyperlinkJumpSample {
      * 控件/字段 key 请替换为你的实际配置。
      */
     public static class ReportHyperlinkFormPlugin extends AbstractReportFormPlugin implements HyperLinkClickListener {
+        // 报表链接所在的列表控件。
         private static final String REPORT_LIST_KEY = "reportlistap";
+
+        // 点击后按单号定位目标的报表列。
         private static final String REPORT_LINK_FIELD = "billno";
+
+        // 报表穿透打开的目标单据。
         private static final String TARGET_FORM_ID = "your_bill_form_id";
 
         @Override

@@ -38,8 +38,10 @@ public class WriteBackPlugInTemplate extends AbstractWriteBackPlugIn {
         // this.setContext(null, null, null);
     }
 
-    // 占位常量：复制模板后请统一替换为业务真实 key。
+    // 目标单据参与反写的金额字段。
     private static final String FIELD_TGT_AMOUNT = "writeback_amount";
+
+    // 反写时从源单读取的合计金额。
     private static final String FIELD_SRC_TOTAL = "totalamount";
 
     // ===== 反写预处理阶段 =====

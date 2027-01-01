@@ -29,8 +29,13 @@ public class IWorkflowPluginTemplate implements IWorkflowPlugin {
         // 参与人由 calcUserIds 返回 List<Long>，不调用上下文 setter。
     }
 
+    // 流程变量中的业务金额。
     private static final String VAR_AMOUNT = "amount";
+
+    // 流程发起人的用户主键。
     private static final String VAR_START_USER = "startUserId";
+
+    // 流程变量中记录的上个节点名称。
     private static final String VAR_LAST_NODE = "lastNodeName";
 
     /**

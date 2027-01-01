@@ -1,0 +1,67 @@
+// 常规构建按工程配置执行。附加诊断只重编本轮文件，产物与正式输出隔离。
+gradle.projectsEvaluated {
+    def main = gradle.rootProject.tasks.getByPath(System.getProperty('cosmic.check.task'))
+    if (!(main instanceof JavaCompile)) {
+        throw new GradleException('目标任务不是 JavaCompile，需按工程实际编译入口验证。')
+    }
+    def work = new File(System.getProperty('cosmic.check.dir'))
+    def requested = new File(work, 'sources').readLines('UTF-8').collect { new File(it).canonicalFile }.toSet()
+    def declared = main.source.files.collect { it.canonicalFile }.toSet()
+    if (!requested || !declared.containsAll(requested)) {
+        throw new GradleException('文件未全部属于选定主源集，请按模块分别传入本轮修改的 Java 文件。')
+    }
+    def original = main.options
+    def args = original.allCompilerArgs
+    if (!original.warnings || args.any { arg ->
+        arg == '-nowarn' || (arg.startsWith('-Xlint:') &&
+            arg.substring(7).split(',').any { it in ['none', '-deprecation', '-removal'] })
+    }) {
+        throw new GradleException('工程压制了弃用诊断，无法验证。')
+    }
+
+    main.project.tasks.register('cosmicCheckJava', JavaCompile) { check ->
+        check.dependsOn(main)
+        check.setSource(requested)
+        check.classpath = main.project.files(main.destinationDirectory) + main.classpath
+        check.destinationDirectory.set(new File(work, 'classes'))
+        check.outputs.upToDateWhen { false }
+        check.outputs.doNotCacheIf('需要本轮编译诊断') { true }
+        check.sourceCompatibility = main.sourceCompatibility
+        check.targetCompatibility = main.targetCompatibility
+        check.javaCompiler.set(main.javaCompiler)
+        def opts = check.options
+        opts.encoding = original.encoding
+        opts.incremental = false
+        opts.bootstrapClasspath = original.bootstrapClasspath
+        opts.annotationProcessorPath = original.annotationProcessorPath
+        opts.compilerArgs = new ArrayList(args)
+        opts.compilerArgs.addAll(['-Xlint:deprecation', '-Xmaxwarns', '2147483647'])
+
+        def compiler = main.javaCompiler.orNull?.metadata?.languageVersion?.asInt()
+        if (!compiler && original.fork && (original.forkOptions.executable || original.forkOptions.javaHome)) {
+            throw new GradleException('外部编译器版本不明，请用工程实际 javac 对指定文件验证。')
+        }
+        compiler = compiler ?: (JavaVersion.current().majorVersion as int)
+        def source = JavaVersion.toVersion(main.sourceCompatibility).majorVersion as int
+        def target = JavaVersion.toVersion(main.targetCompatibility).majorVersion as int
+        def release = original.release.orNull
+        def flag = args.find { it == '--release' || it.startsWith('--release=') }
+        // 显式 release 和引导类路径优先。高版编译器只设 source/target 仍能误用新 API。
+        if (!release && !flag && compiler > target && !original.bootstrapClasspath) {
+            if (compiler < 9 || source != target) {
+                throw new GradleException('无法推定目标 API，请用项目实际 JDK 或引导类路径验证。')
+            }
+            release = target
+        }
+        if (release) {
+            opts.release.set(release)
+        }
+        check.doFirst {
+            if (check.source.files.collect { it.canonicalFile }.toSet() != requested) {
+                throw new GradleException('诊断源文件与指定清单不一致。')
+            }
+            logger.lifecycle("Gradle JVM=${JavaVersion.current().majorVersion} javac=${compiler} source=${source} target=${target} release=${release ?: flag ?: '-'}")
+            logger.lifecycle("COSMIC_DEPRECATION ${check.path} ${requested.size()}")
+        }
+    }
+}

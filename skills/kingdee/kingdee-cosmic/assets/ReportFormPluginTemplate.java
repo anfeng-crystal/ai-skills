@@ -32,6 +32,7 @@ import java.util.List;
  * 该类仅用于示例写法，生成后请按实际业务删除无用事件并替换占位常量。
  */
 public class ReportFormPluginTemplate extends AbstractReportFormPlugin {
+    // 记录报表交互的日志。
     private static final Log LOG = LogFactory.getLog(ReportFormPluginTemplate.class);
 
     /**
@@ -47,9 +48,16 @@ public class ReportFormPluginTemplate extends AbstractReportFormPlugin {
         // this.getQueryParam();
     }
 
+    // 承载报表行的列表控件。
     private static final String GRID_KEY = "reportlistap";
+
+    // 报表查询的组织条件。
     private static final String FILTER_ORG = "org";
+
+    // 报表查询的单据状态条件。
     private static final String FILTER_BILL_STATUS = "billstatus";
+
+    // 报表提示的多语言资源应用。
     private static final String RES_APP_ID = "kd-cd-common-template";
 
     // ===== 核心事件 =====

@@ -41,18 +41,43 @@ import java.util.List;
 import java.util.Map;
 
 public class BeforeOperationConfirmSample extends AbstractFormPluginExt {
+    // 校验前保存单据的操作标识。
     private static final String OP_SAVE = "save";
+
+    // 确认后继续提交的操作标识。
     private static final String OP_SUBMIT = "submit";
+
+    // 展示提交警告的确认页。
     private static final String CHECK_WARNING_FORM_ID = "xxxx_billcheckresult";
+
+    // 匹配警告确认页的关闭事件。
     private static final String CHECK_WARNING_CALLBACK_ID = "bill_check_warning";
+
+    // 展示已保存校验结果的明细页。
     private static final String CHECK_RESULT_FORM_ID = "xxxx_billcheckdetail";
+
+    // 匹配校验明细页的关闭事件。
     private static final String CHECK_RESULT_CALLBACK_ID = "bill_check_detail";
+
+    // 确认后仅本次提交跳过重复确认。
     private static final String OPTION_CONTINUE = "ContinueToSubmit";
+
+    // 本次保存成功后再查询校验结果。
     private static final String OPTION_SAVE_THEN_CHECK = "SaveThenCheck";
+
+    // 提交校验读取的单据分录。
     private static final String ENTRY_KEY = "billentry";
+
+    // 参与提交校验的供应商。
     private static final String FIELD_SUPPLIER = "supplier";
+
+    // 参与校验的分录数量。
     private static final String FIELD_QTY = "qty";
+
+    // 参与校验的分录税额。
     private static final String FIELD_TAX_AMOUNT = "taxamount";
+
+    // 校验提示的多语言资源应用。
     private static final String RES_APP_ID = "kd-cd-common-snippets";
 
     @Override

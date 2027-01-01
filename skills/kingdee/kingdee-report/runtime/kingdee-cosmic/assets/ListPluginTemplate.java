@@ -39,16 +39,34 @@ public class ListPluginTemplate extends AbstractListPluginExt {
     }
 
 
-    // 占位常量：复制模板后请统一替换为业务真实 key。
+    // 列表菜单监听使用的工具栏。
     private static final String TOOLBAR_KEY = "toolbar";
+
+    // 批量审核选中单据的按钮。
     private static final String BTN_BATCH_AUDIT = "btn_batchaudit";
+
+    // 触发自定义列表操作的按钮。
     private static final String BTN_CUSTOM_OP = "btn_customop";
+
+    // 执行批量操作的单据实体。
     private static final String ENTITY_ID = "entityid";
+
+    // 审核选中单据的操作标识。
     private static final String OP_KEY_AUDIT = "audit";
+
+    // 删除选中单据的操作标识。
     private static final String OP_KEY_DELETE = "delete";
+
+    // 列表行的单据状态。
     private static final String FIELD_STATUS = "billstatus";
+
+    // 列表行的单据编号。
     private static final String FIELD_BILL_NO = "billno";
+
+    // 需要提醒用户的行背景色。
     private static final String COLOR_WARNING = "#FFF1B8";
+
+    // 列表提示的多语言资源应用。
     private static final String RES_APP_ID = "kd-cd-common-template";
 
     // ===== 生命周期事件 =====

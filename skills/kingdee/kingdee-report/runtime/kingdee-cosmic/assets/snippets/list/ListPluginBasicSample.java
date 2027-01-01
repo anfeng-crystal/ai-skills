@@ -43,10 +43,19 @@ import java.util.List;
 import java.util.Objects;
 
 public class ListPluginBasicSample extends AbstractListPluginExt {
+    // 展示接口日志的目标列表。
     private static final String LOG_FORM_ID = "outapilog";
+
+    // 打开选中记录的日志操作。
     private static final String SHOW_LOG_OP = "showlog";
+
+    // 行审核状态，C 表示已审核。
     private static final String STATUS = "status";
+
+    // 行启用状态，1 表示启用。
     private static final String ENABLE = "enable";
+
+    // 从当前页缓存恢复模糊查询条件的键。
     private static final String FUZZY_CACHE_KEY = "fuzzyfilterkey";
 
     // --- setFilter: 列表加载时追加过滤条件 ---
