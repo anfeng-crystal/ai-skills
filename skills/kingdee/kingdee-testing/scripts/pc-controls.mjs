@@ -207,12 +207,116 @@ export function pcForm(page, formId, timeout = 6000) {
     };
 }
 
+async function removeTemporaryDownload(download) {
+    if (typeof download?.delete !== "function") return;
+    try { await download.delete(); }
+    catch { process.emitWarning("本次浏览器下载临时文件未清理，请检查原任务，不要重导"); }
+}
+
+// 原生页面会把 openUrl 交给浏览器下载。直接处理同次表单动作的回执，只取一个原包。
+export async function exportApplicationPackage(page, file, timeout = 30000) {
+    const {isAbsolute, join} = await import("node:path");
+    const {lstat, mkdir, open, copyFile, constants, rm} = await import("node:fs/promises");
+    if (typeof file !== "string" || !isAbsolute(file) || !Number.isFinite(timeout) || timeout <= 0)
+        throw new Error("请传入新文件的绝对路径和有效时限");
+
+    const formId = "bos_devp_madeapppack_inh1";
+    const form = pcForm(page, formId);
+    const root = '[data-form-id="' + formId + '"]';
+    const finish = root + ' a[data-btn-key="infoconfirm"]';
+    const origin = new URL(await page.url()).origin;
+    async function review() {
+        const info = await form.read(["pkversion", "pacckdescription"]);
+        const state = await page.evaluate(selector => {
+            const buttons = [...document.querySelectorAll(selector)].filter(n => n.getClientRects().length);
+            const button = buttons[0];
+            const wizard = button?.closest("[data-form-id]");
+            const pageId = wizard?.dataset.pageId;
+            const check = wizard?.querySelector('[data-page-id$="_checkiterator"] input[type="checkbox"]');
+            if (buttons.length !== 1 || !pageId || button.dataset.pageId !== pageId + "_infoconfirm" ||
+                button.closest('[disabled],[aria-disabled="true"],[inert]') || !check)
+                throw new Error("请核对唯一可用的应用制作向导及完成按钮");
+            return {pageId, checked: check.checked};
+        }, finish);
+        return {...state, ...info};
+    }
+
+    const tmp = file + ".part";
+    await mkdir(tmp, {mode: 0o700});
+    try {
+        if (await lstat(file).catch(e => { if (e.code !== "ENOENT") throw e; }))
+            throw new Error("目标已存在，先核验原件");
+        // 描述等编辑值随翻步提交，失焦并不提交。让原生页面处理多语言值，再核对回显。
+        const before = await review();
+        const next = root + ' a[data-btn-key="nextinfo"]';
+        await page.click(root + ' a[data-btn-key="beforesource"]', {label: "回读安装包信息"});
+        await page.waitForFunction(opened, next, {timeout});
+        await page.click(next, {label: "核对待制作安装包"});
+        await page.waitForFunction(opened, finish, {timeout});
+        const after = await review();
+        if (Object.keys(before).some(key => before[key] !== after[key]) || new URL(await page.url()).origin !== origin)
+            throw new Error("向导或安装包信息已变化，未提交制作");
+
+        const params = [{key: "infoconfirm", methodName: "click", args: [], postData: [{}, []]}];
+        const body = new URLSearchParams({pageId: before.pageId, appId: "bos", params: JSON.stringify(params)});
+        const receipt = await page.fetch(origin + "/ierp/form/batchInvokeAction.do", {
+            method: "POST", body: body.toString(), timeout, redirect: "error",
+            headers: {"Content-Type": "application/x-www-form-urlencoded; charset=UTF-8"}
+        });
+        if (!receipt.ok) throw new Error("制作回执异常，请查原任务，勿重发");
+        let result = receipt.body;
+        if (typeof result === "string") {
+            try {
+                result = JSON.parse(result);
+            } catch {
+                throw new Error("制作回执异常，请查原任务，勿重发");
+            }
+        }
+        const link = applicationPackageLink(result, origin);
+        const staged = join(tmp, "source.zip");
+        const reply = await page.fetch(link, {saveAs: staged, redirect: "error", timeout});
+        if (!reply.ok || reply.url !== link) throw new Error("原包取件异常，请核对原任务，勿重新制作");
+        const handle = await open(staged, "r");
+        try {
+            const {buffer} = await handle.read(Buffer.alloc(4));
+            if (buffer.readUInt32BE() !== 0x504b0304) throw new Error("未收到 ZIP，请核对原任务");
+            await copyFile(staged, file, constants.COPYFILE_EXCL);
+            return {bytes: (await handle.stat()).size};
+        } finally {
+            await handle.close();
+        }
+    } finally {
+        await rm(tmp, {recursive: true, force: true});
+    }
+}
+
+function applicationPackageLink(receipt, origin) {
+    const links = new Set();
+    function collect(value, inAction = false) {
+        if (value && typeof value === "object") {
+            if (value.a === "showErrMsg" || value.a === "showConfirm")
+                throw new Error("制作报错或需要确认，请查原任务，勿重发");
+            const download = inAction || ["openUrl", "openURL", "download"].includes(value.a);
+            for (const item of Object.values(value)) collect(item, download);
+        } else if (inAction && typeof value === "string" && value.includes("download.do")) {
+            const url = new URL(value, origin + "/ierp/");
+            if (url.origin !== origin || url.pathname !== "/ierp/tempfile/download.do" || url.username || url.password)
+                throw new Error("应用包地址不符，请核对原任务");
+            links.add(url.href);
+        }
+    }
+    collect(receipt);
+    if (links.size !== 1) throw new Error("未取得唯一应用包链接，请查原任务，勿重新制作");
+    return [...links][0];
+}
+
 // The caller owns the task space and the destination. Never retry an export after a lost response.
 export async function exportReport(page, formId, file, timeout = 30000) {
     const {isAbsolute, dirname, join} = await import("node:path");
-    const {stat, mkdtemp, rm, copyFile, constants} = await import("node:fs/promises");
-    if (!isAbsolute(file) || !Number.isFinite(timeout) || timeout <= 0) throw new Error("请传入绝对文件名和有效时限");
-    if (await stat(file).then(() => true, e => { if (e.code !== "ENOENT") throw e; return false; }))
+    const {stat, lstat, mkdtemp, rm, copyFile, constants} = await import("node:fs/promises");
+    const discard = file === null;
+    if ((!discard && (typeof file !== "string" || !isAbsolute(file))) || !Number.isFinite(timeout) || timeout <= 0) throw new Error("请传入绝对文件名和有效时限");
+    if (!discard && await lstat(file).then(() => true, e => { if (e.code !== "ENOENT") throw e; return false; }))
         throw new Error("导出文件已存在");
     await pcForm(page, formId).describe();
     const selector = '[data-form-id="' + formId + '"] [id="exportexcel"]';
@@ -224,16 +328,22 @@ export async function exportReport(page, formId, file, timeout = 30000) {
     await page.click(selector, {label: "导出当前报表 Excel"});
     const download = await waiting;
     if (!download) throw new Error("未收到下载事件，请查看原页面的弹窗或任务，不要重复触发");
-    const tmp = await mkdtemp(join(dirname(file), ".export-"));
+    let tmp;
     try {
+        const base = discard ? (await import("node:os")).tmpdir() : dirname(file);
+        tmp = await mkdtemp(join(base, ".export-"));
         const name = join(tmp, "download");
         await download.saveAs(name);
         const bytes = (await stat(name)).size;
         if (!bytes || await download.failure()) throw new Error("原生导出文件为空或下载失败");
-        await copyFile(name, file, constants.COPYFILE_EXCL);
+        if (!discard) await copyFile(name, file, constants.COPYFILE_EXCL);
         return {bytes};
     } finally {
-        await rm(tmp, {recursive: true, force: true});
+        try {
+            if (tmp) await rm(tmp, {recursive: true, force: true});
+        } finally {
+            await removeTemporaryDownload(download);
+        }
     }
 }
 

@@ -26,6 +26,12 @@ def read_run(path):
         for key in ("environment", "scope", "dataset")
     ):
         raise ValueError("context 需给出 environment、scope、dataset")
+    limits = context.get("sql_limits")
+    if limits is None or limits == {}:
+        context.pop("sql_limits", None)
+    elif (not isinstance(limits, dict) or not limits.keys() <= {"ksql_length", "length", "parameters", "value_length"}
+          or any(type(n) is not int or n <= 0 for n in limits.values())):
+        raise ValueError("sql_limits 只接受目标环境已确认的 ksql_length、length、parameters、value_length 正整数上限")
     if not isinstance(scenarios, dict) or not scenarios:
         raise ValueError("scenarios 需要至少一个实测场景")
     for name, case in scenarios.items():
@@ -57,6 +63,15 @@ def compare(before_path, after_path):
         improved = False
         for name, old in baseline.items():
             new = candidate[name]
+            # One oversized statement fails the query even if median latency improved.
+            peaks = new.get("sql_max")
+            for key, limit in context.get("sql_limits", {}).items():
+                stage = "转译入口 KSQL" if key == "ksql_length" else "转译后 SQL"
+                measured = peaks.get(key) if isinstance(peaks, dict) else None
+                if type(measured) is not int or measured < 0:
+                    issues.append(issue(f"{name} 缺少有效的{stage}峰值 sql_max.{key}"))
+                elif measured > limit:
+                    issues.append(issue(f"{name} {stage} 超限，{key} 峰值 {measured} > {limit}"))
             if old["metric"] != new["metric"]:
                 issues.append(issue(f"{name} 的指标或单位不一致"))
                 continue

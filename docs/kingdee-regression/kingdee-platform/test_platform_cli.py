@@ -238,6 +238,47 @@ class PlatformCliTests(unittest.TestCase):
             archive.writestr(name + ".dym", f"<FormMetadata><Number>{name}</Number></FormMetadata>")
         return path
 
+    def test_release_report_binds_zip_proposal_and_environment_before_upload(self):
+        path = self.import_fixture("sample")
+        report = path.with_suffix(".json")
+        digest = cli.file_sha256(path)
+        check = dict(kind="bindings", result="PASS", issues=[], environment="prod", prefix="app.",
+                     references=[["sample","app.Form","added"]], commits=["a" * 40], blocked=[],
+                     excluded_from_proposal=[], remaining_for_review=["sample"], proposed_sha256={"sample":digest})
+        def write(**changes):
+            report.write_text(json.dumps(dict(workflow="release", result="PASS", issues=[],
+                                              checks=dict(bindings={**check, **changes}))))
+        write()
+        page = Mock(code="sample", entity={"number":"sample"}, shared=False)
+        args = cli.build_parser().parse_args(["--env","prod","metadata","import",str(path),"--release-report",str(report)])
+        with patch.object(cli, "read_for_inspection", return_value=(("app","unit"), [page], digest)) as read, \
+             patch.object(cli, "portal_context", return_value={"app_code":"app","unit_name":"unit"}), \
+             patch.object(cli, "metadata_state", return_value={"form":[]}), patch.object(cli, "emit"), \
+             patch.object(cli, "invoke_cli", return_value=[dict(step="import-completed",files=1,failed=0)]) as upload, \
+             patch.object(cli, "verify_metadata_pages", return_value=0), patch.object(cli, "invoke") as browser:
+            self.assertEqual(0, cli.metadata(args))
+            upload.assert_called_once()
+            upload.reset_mock()
+            for changes in ({"environment":"dev"}, {"result":"BLOCK"}, {"blocked":["parent"]},
+                            {"references":[]}, {"references":[None]}, {"commits":["HEAD"]}, {"prefix":"other."},
+                            {"proposed_sha256":{"sample":"0"*64}}, {"remaining_for_review":[]},
+                            {"remaining_for_review":["other"],"proposed_sha256":{"other":digest}}):
+                write(**changes)
+                for mode in ("inspect", "import"):
+                    args.mode = mode
+                    with self.subTest(changes=changes, mode=mode), self.assertRaisesRegex(ValueError,"挂载预检"):
+                        cli.metadata(args)
+            write()
+            read.return_value = (("app","unit"), [page], "b"*64)
+            with self.assertRaisesRegex(ValueError,"预检期间"):
+                cli.metadata(args)
+            report.write_text('{"result":"PASS","result":"BLOCK"}')
+            args.transport = "browser"
+            with self.assertRaisesRegex(ValueError,"重复字段"):
+                cli.metadata(args)
+            upload.assert_not_called()
+            browser.assert_not_called()
+
     def test_metadata_import_exit_status_reflects_design_readback(self):
         args = argparse.Namespace(mode="import", zip=self.import_fixture("app_page"), timeout=20, verify_timeout=5, transport="cli")
         page = Mock(code="app_page", entity={"number": "app_page"}, shared=False)
@@ -544,6 +585,42 @@ class SharedPageTests(unittest.TestCase):
         self.assertEqual(sql.count("%s"), len(args))
         self.assertEqual(args, ("sales_view", "F1", "E1", "A1", "U1"))
 
+    def test_design_read_skips_runtime_blobs_only_when_requested(self):
+        import database
+        with patch.object(database, "cursor"), patch.object(database, "read_state", return_value=[]) as read:
+            self.assertEqual(set(database.metadata_state("F1", "E1", design_only=True)), {"form", "entity"})
+            self.assertEqual([c.args[1] for c in read.call_args_list], ["t_meta_formdesign", "t_meta_entitydesign"])
+            read.reset_mock()
+            self.assertEqual(set(database.metadata_state("F1", "E1")),
+                             {"form", "entity", "runtime_form", "runtime_entity"})
+            self.assertEqual(read.call_count, 4)
+
+    def test_inspect_compares_design_without_exporting_or_claiming_a_shared_entity(self):
+        inputs = ["metadata", "inspect", str(self.path)]
+        form = dict(fid="F1", fversion=7, fdata="<FormMetadata><Id>F1</Id><Key>sales_view</Key></FormMetadata>")
+        entity = dict(fid="E1", fversion=7, fdata="<EntityMetadata/>")
+        with patch.object(cli, "portal_context", return_value=self.LOCATION), patch.object(cli, "emit") as emit, \
+                patch.object(cli, "metadata_state", return_value={"form": [form], "entity": [entity]}) as state, \
+                patch.object(cli, "export_metadata") as export:
+            self.assertEqual(cli.main(inputs), 0)
+            self.assertNotIn("design_matches", emit.call_args.args[0])
+            inputs.append("--compare-design")
+            self.assertEqual(cli.main(inputs), 0)
+            state.assert_called_with("sales_view", "sales", design_only=True)
+            self.assertEqual(emit.call_args.args[0]["design_matches"]["sales_view"], {"form": True, "entity": None})
+            self.bundle(self.MAIN.replace("</DesignMetas>", self.ENTITY + "</DesignMetas>"))
+            self.assertEqual(cli.main(inputs), 0)
+            self.assertEqual(emit.call_args.args[0]["design_matches"]["sales_view"], {"form": True, "entity": True})
+            for rows in ([], [form, form], [{**form, "fversion": 8}], [{**form, "fid": "wrong"}],
+                         [{**form, "fdata": "<FormMetadata/>"}]):
+                state.return_value = {"form": rows, "entity": [entity]}
+                self.assertEqual(cli.main(inputs), 1)
+                self.assertFalse(emit.call_args.args[0]["design_matches"]["sales_view"]["form"])
+            state.return_value = {"form": [form], "entity": []}
+            self.assertEqual(cli.main(inputs), 1)
+            self.assertFalse(emit.call_args.args[0]["design_matches"]["sales_view"]["entity"])
+            export.assert_not_called()
+
     def test_export_only_publishes_a_verified_download(self):
         from packages import file_sha256
 
@@ -567,6 +644,49 @@ class SharedPageTests(unittest.TestCase):
                 cli.metadata(args)
             args.output = None
             self.assertEqual(cli.metadata(args), 0)
+
+    def test_browser_exit_only_preserves_a_confirmed_page_download(self):
+        from packages import file_sha256
+
+        out = self.path.with_name("confirmed.zip")
+        args = argparse.Namespace(mode="export", form="sales_view", output=out, timeout=30, transport="browser")
+        verified = dict(step="download-verified", retained=True, bytes=self.path.stat().st_size,
+                        sha256=file_sha256(self.path))
+
+        def transfer(_, request, script):
+            Path(request["output"]).write_bytes(self.path.read_bytes())
+            return 1, events
+
+        with patch("metadata_export.metadata_location", return_value=self.LOCATION), \
+             patch("runner.platform_settings", return_value=({}, "https://dev.example.test", "22")), \
+             patch("runner.browser_executable", return_value="browser"), \
+             patch("runner.known_browser_user", return_value="202"), \
+             patch("runner.read_operation_routes", return_value={}), \
+             patch("runner.run_native_process", side_effect=transfer) as run, redirect_stdout(io.StringIO()):
+            for events in ([], [{"step": "opened"}], [{"error": "other"}, verified],
+                           [verified, verified], [verified, {"step": "other"}],
+                           [dict(verified, retained=False)], [dict(verified, bytes=1)],
+                           [dict(verified, sha256="0" * 64)]):
+                with self.subTest(events=events), self.assertRaises(ValueError):
+                    cli.metadata(args)
+                self.assertFalse(out.exists())
+            events = [verified]
+            args.output = None
+            with self.assertRaises(ValueError):
+                cli.metadata(args)
+            args.output = out
+            args.form = "other"
+            with self.assertRaises(ValueError):
+                cli.metadata(args)
+            self.assertFalse(out.exists())
+            args.form = "sales_view"
+            run.reset_mock()
+            with self.assertRaisesRegex(ValueError, "原包已核验并保留"):
+                cli.metadata(args)
+            self.assertEqual(out.read_bytes(), self.path.read_bytes())
+            with self.assertRaises(ValueError):
+                cli.metadata(args)
+            run.assert_called_once()
 
     def test_no_unambiguous_external_owner(self):
         for codes in ([], ["sales", "sales"], [None], [""], ["sales_view"], ["SALES_VIEW"]):

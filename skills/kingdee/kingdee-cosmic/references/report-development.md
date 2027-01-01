@@ -1,22 +1,22 @@
 # 苍穹 Java 报表开发
 
-表格、树节点、过滤交互和导出先按 kingdee-report（`kingdee-report`） 确认实际入口。只需查 Java 挂载时直接选下列资料。
+表格、树节点、过滤交互和导出先按[报表入口](mental-model.md)确认实际入口。只需查 Java 挂载时直接选下列资料。
 
 | 需求 | 入口 |
 | --- | --- |
 | 调整查询区、表头筛选、列格式或导出 | [报表界面插件](base/plugin/plugin-report-form.md) |
 | 取数、动态列、左树选中对象 | [报表取数插件](base/plugin/plugin-report-data.md)和[原生模板](../assets/ReportListDataPluginTemplate.java) |
-| 实体取数、关联、聚合、逐行转换或项目已有 AlgoX 作业 | 架构选型（`kingdee-report/references/architecture-patterns.md`） |
-| FilterInfo 单选、多选、日期、通用筛选项，QFilter、RowMeta、字段类型和 import | 报表 API（`kingdee-report/references/algo-api.md`） |
+| 实体取数、关联、聚合、逐行转换或项目已有 AlgoX 作业 | [架构选型](architecture-patterns.md) |
+| FilterInfo 单选、多选、日期、通用筛选项，QFilter、RowMeta、字段类型和 import | [报表 API](algo-api.md) |
 | HashJoin、缓存、排序、分支消费和释放 | [Algo 示例](base/sdk/sdk-algo.md)和[项目封装](adv/query-dataset.md) |
-| 多源金额、空值和粒度 | 计算约定（`kingdee-report/references/mental-model.md`）和[订单与发票示例](../assets/snippets/query/DataSetQueryStatSample.java) |
-| 交付 | 报表验收（`kingdee-report/references/codegen-checklist.md`）和[读写门禁](../rules/post-check.md#读写性能) |
+| 多源金额、空值和粒度 | [计算约定](mental-model.md)和[订单与发票示例](../assets/snippets/query/DataSetQueryStatSample.java) |
+| 交付 | [报表验收](codegen-checklist.md)和[读写门禁](../rules/post-check.md#读写性能) |
 
 ## 从筛选到结果
 
 查询保持只读。需求不涉及写操作时，报表查询链不得调用保存、提交或审核。把本次筛选值、关联表和 DataSet 留在调用内，静态常量只放不可变值。
 
-- 先核实字段和挂载（`kingdee-metadata-analyzer`）。从 `FilterInfo` 取值时区分缺少筛选项、未选和已选空集。基础资料按字段类型传主键或编码。保留原组织、项目和数据权限，未授权范围不能因缺省条件而放开。
+- 先核实[字段和挂载](analysis.md)。从 `FilterInfo` 取值时区分缺少筛选项、未选和已选空集。基础资料按字段类型传主键或编码。保留原组织、项目和数据权限，未授权范围不能因缺省条件而放开。
 - 将固定和可选条件合并为各来源的 `QFilter[]`，按[平台查询](query-dataset.md)投影必要字段。各查询用独立 `algoKey`。两个来源按同一粒度计算，例如按供应商汇总订单和发票分别求和再关联，避免逐订单重复扣减发票。
 - 金额使用 `BigDecimal`，按业务口径决定空值、精度和舍入。数值转换失败要保留错误。只有需要再次消费时才提前复制，返回给引擎的 DataSet 保持可读。
 

@@ -14,11 +14,27 @@ import environment
 SKILL_ROOT = Path(__file__).resolve().parents[2]
 
 
+class RoutedDatabase(str):
+    """Keep the logical route when two clusters share a database name."""
+
+    def __new__(cls, name, route):
+        value = super().__new__(cls, name)
+        value.route = route
+        return value
+
+
 def route_database(route):
-    routes = environment.profile().get("dbRoutes", {})
+    profile = environment.profile()
+    routes = profile.get("dbRoutes", {})
     dbname = routes.get(route) if isinstance(routes, dict) else None
     if not isinstance(dbname, str) or not dbname.strip():
         raise ValueError(f"项目 config/kingdee-cli.{environment.selected}.json 缺少已核实的库路由 {route}")
+    dedicated = profile.get("dbRoutesWithHosts")
+    if dedicated is not None and (not isinstance(dedicated, list) or not all(
+            isinstance(key, str) and re.fullmatch(r"[a-zA-Z0-9_]+", key) for key in dedicated)):
+        raise ValueError("dbRoutesWithHosts 须为独立连接的路由标识数组")
+    if dedicated and route in dedicated:
+        return RoutedDatabase(dbname, route)
     return dbname
 
 
@@ -150,7 +166,27 @@ def connect_database(dbname=None):
     if dbname is not None:
         database["dbname"] = dbname
     check_environment(config)
-    connection = helper.connect_metadata_db(config, path)
+    if isinstance(dbname, RoutedDatabase):
+        route = dbname.route
+        if environment.profile()["dbRoutes"].get(route) != dbname:
+            raise ValueError("当前环境的数据库路由不匹配")
+        key = environment.setting_name(route.upper() + "_DB_HOSTS")
+        local = helper.read_dotenv(environment.PROJECT_ROOT / ".env")
+        hosts = [host.strip() for host in (local.get(key) or "").split(",")]
+        if not all(hosts):
+            raise ValueError(f"请在当前工程 .env 配置 {key}，不回退到元数据库节点")
+        database["dbname"] = str(dbname)
+        for host in hosts:
+            database["host"] = host
+            check_environment(config)
+        database["host"] = ",".join(hosts)
+    from db_connection import MetadataDbConnectionError
+    try:
+        connection = helper.connect_metadata_db(config, path)
+    except MetadataDbConnectionError:
+        if not isinstance(dbname, RoutedDatabase):
+            raise
+        raise ValueError(f"{environment.selected.upper()} 路由 {dbname.route} 独立数据库连接失败，未回退到元数据库") from None
     try:
         connection.set_session(readonly=True)
     except Exception:
@@ -195,7 +231,7 @@ def portal_context(app_id, unit_id):
     }
 
 
-def metadata_state(form, entity):
+def metadata_state(form, entity, *, design_only=False):
     with cursor() as query:
         return {
             key: read_state(query, table, number, design)
@@ -204,7 +240,7 @@ def metadata_state(form, entity):
                 ("entity", "t_meta_entitydesign", entity, True),
                 ("runtime_form", "t_meta_form", form, False),
                 ("runtime_entity", "t_meta_entity", entity, False),
-            )
+            ) if design or not design_only
         }
 
 

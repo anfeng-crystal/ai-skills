@@ -8,7 +8,7 @@
 | 左树节点 | `AbstractReportTreeDataPlugin.query(ReportQueryParam, String)` 返回 `List<TreeNode>` |
 | 选择条件、表头、列事件、导出 | AbstractReportFormPlugin（[plugin-report-form](../runtime/kingdee-cosmic/references/base/plugin/plugin-report-form.md)） 的相应事件 |
 
-表格与树的签名已核对本地 7.0 依赖。节点参数、右表选中对象、首查时机和挂载按目标版本确认。构建左树时保留既有右表，右表过滤问题从选中对象的传递查起。普通单据树形列表用 `kingdee-cosmic`。
+表格与树的签名已核对本地 7.0 依赖。节点参数、右表选中对象、首查时机和挂载按目标版本确认。构建左树时保留既有右表，右表过滤问题从选中对象的传递查起。普通单据树形列表用[Java 入口](../runtime/kingdee-cosmic/guide.md)。
 
 表头菜单和查询区过滤容器各有事件。先核对用户实际操作的控件及筛选方案，已确认正常的条件保留原行为。穿透沿用原生列超链接和现有监听，按点击行的实际业务主键打开目标详情，核对无效行和重复注册。
 

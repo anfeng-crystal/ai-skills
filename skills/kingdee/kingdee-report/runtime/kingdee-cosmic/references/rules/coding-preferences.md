@@ -19,6 +19,8 @@
 
 ### 工具类与实现风格
 
+同一手机号格式校验在编辑和提交时共用，空值是否放行、何时提示或脱敏仍归各入口。两个不同业务字段恰好使用同一正则时，先查是否一起变化。按[差异验收](../../rules/post-check.md#差异验收)复核新增抽象和静态调用。
+
 - **[B1.5]** 需要汇总错误且项目已采用相应封装时，可用 `OpUtils.addErrorMessage(...)`、`OpUtils.getCompleteFailMsg(...)`、`PushResult.failThenThrow()`。
 - **[B1.6]** 区分 null、空串和纯空白。项目已有且语义匹配时复用 `CharSequenceUtils` 等工具，保留原来的比较、空值和返回约定。
 - **[B1.7]** 集合判空可复用现有 `CollectionUtils`。一处简单判断可直接写，不专门引入依赖、工具类或包装方法。

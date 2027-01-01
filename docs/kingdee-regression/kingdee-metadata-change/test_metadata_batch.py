@@ -108,6 +108,93 @@ class ReviewBatchTest(unittest.TestCase):
         self.assertEqual(proc.returncode, code, (proc.stdout, proc.stderr))
         return json.loads(proc.stdout), json.loads(self.report.read_text())['payload']
 
+    def test_inspect_required_reads_separate_packages_without_a_candidate_or_report(self):
+        one = self.before / "supplier.zip"
+        layout = self.candidate / "dependent.zip"
+        make_package(one, "supplier", "101", """
+          <TextField><Key>owner</Key><MustInput>true</MustInput><MustInputCondition action="reset"/></TextField>
+          <TextField><Key>other</Key><MustInputCondition>{"RuleCondition":"type = 2"}</MustInputCondition></TextField>
+          <Operation oid="O" action="edit"><Validations><MustInputValidation oid="V" action="edit">
+           <PreCondition><PreCondition><RuleCondition>kind &lt;&gt; 2</RuleCondition></PreCondition></PreCondition>
+           <Enabled>false</Enabled></MustInputValidation></Validations></Operation>
+          <Operation><Key>submit</Key><Validations><MustInputValidation>
+           <Enabled>true</Enabled><SkipMustInput/></MustInputValidation></Validations></Operation>""")
+        make_package(layout, "dependent", "202", """
+          <ParentId>101</ParentId><BarItemAp><Key>next</Key><OperationKey>saveandnew</OperationKey></BarItemAp>
+          <BarItemAp action="edit" oid="B"><CommitValidate>false</CommitValidate></BarItemAp>""")
+        files = {p: p.read_bytes() for p in self.before.parent.rglob("*.zip")}
+        output = subprocess.check_output([sys.executable, GUARD, "inspect-required", one, layout], text=True)
+        first, second = json.loads(output)["packages"]
+        import hashlib
+        self.assertEqual(first["sha256"], hashlib.sha256(files[one]).hexdigest())
+        single = first["members"][0]
+        self.assertEqual(single["fields"][0]["MustInputCondition"], {"action": "reset", "value": ""})
+        self.assertEqual(single["fields"][1]["MustInputCondition"], "type = 2")
+        draft, publish = single["operations"]
+        self.assertEqual(draft["oid"], "O")
+        self.assertEqual(draft["localChecks"][0]["conditions"], ["kind <> 2"])
+        self.assertEqual(draft["localChecks"][0]["Enabled"], "false")
+        self.assertEqual(publish["localChecks"][0]["SkipMustInput"], "")
+        derived = second["members"][0]
+        self.assertEqual(derived["designs"][0]["ParentId"], "101")
+        self.assertEqual(derived["operations"], [])
+        self.assertNotIn("CommitValidate", derived["buttons"][0])
+        self.assertEqual(derived["buttons"][1]["CommitValidate"], "false")
+        self.assertEqual(files, {p: p.read_bytes() for p in self.before.parent.rglob("*") if p.is_file()})
+        one.write_bytes(b"broken")
+        failed = subprocess.run([sys.executable, GUARD, "inspect-required", layout, one], capture_output=True)
+        self.assertEqual(failed.returncode, 2)
+        self.assertIn("error", json.loads(failed.stdout))
+
+    def test_inspect_required_does_not_substitute_a_different_environment(self):
+        root = self.before.parent
+        catalog = root / "dev-current"
+        catalog.mkdir()
+        (catalog / "manifest.json").write_text('{"source":{"environment":"prod"}}')
+        import os
+        result = subprocess.run([sys.executable, GUARD, "inspect-required", self.before / "supplier.zip",
+                                 "--knowledge", "@dev"], env={**os.environ, "KINGDEE_KNOWLEDGE_HOME": str(root)},
+                                capture_output=True)
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("dev", json.loads(result.stdout)["error"])
+
+    def test_required_checks_are_per_operation_and_keep_empty_overrides(self):
+        for folder, flag in ((self.before, '<Enabled>false</Enabled>'),
+                             (self.candidate, '<SkipMustInput>true</SkipMustInput>')):
+            make_package(folder / 'supplier.zip', 'supplier', '101', f"""
+              <TextField><Key>owner</Key><MustInput>true</MustInput><MustInputCondition action="reset"/></TextField>
+              <BarItemAp><Key>temp</Key><OperationKey>save</OperationKey><CommitValidate>false</CommitValidate></BarItemAp>
+              <Operations><Operation oid="S" action="edit"><Validations>
+                <MustInputValidation oid="V" action="edit">{flag}</MustInputValidation>
+                <MustInputValidation oid="other" action="delete"/>
+              </Validations></Operation><Operation><Key>submit</Key><Validations>
+                <MustInputValidation><Enabled>true</Enabled><SkipMustInput/></MustInputValidation>
+              </Validations></Operation></Operations>""")
+        self.assertNotIn("required", self.run_batch(0)[0])
+        flags = ("--review-required", "--control-key", "temp")
+        compact, report = self.run_batch(0, "--brief", *flags)
+        pair = compact["required"]["supplier"]
+        self.assertEqual("false", pair["before"]["operations"][0]["validation"]["Enabled"])
+        draft, deleted, submit = pair["candidate"]["operations"]
+        self.assertEqual(3, pair["candidate"]["operationCount"])
+        self.assertNotIn("member", draft)
+        self.assertEqual("S", draft["operation"]["oid"])
+        self.assertNotIn("Enabled", draft["validation"])
+        self.assertEqual("true", draft["validation"]["SkipMustInput"])
+        self.assertEqual("delete", deleted["validation"]["action"])
+        self.assertEqual("submit", submit["operation"]["Key"])
+        self.assertEqual("", submit["validation"]["SkipMustInput"])
+        full, _ = self.run_batch(0, *flags)
+        self.assertEqual(0, full["checks"]["inventoryChecked"])
+        items = report["rows"]["supplier"]["required"]["candidate"]
+        self.assertEqual(full["required"]["supplier"]["candidate"], items)
+        self.assertEqual("reset", items[0]["field"]["MustInputCondition"]["action"])
+        self.assertEqual("false", items[1]["button"]["CommitValidate"])
+        self.assertEqual(1, compact["controlCount"])
+        plain, _ = self.run_batch(0)
+        self.assertNotIn("required", plain)
+        self.assertEqual(0, plain["checks"]["localChecked"])
+
     def test_selected_controls_keep_each_view_and_do_not_reuse_another_selection(self):
         for folder, states in [(self.before, "new"), (self.candidate, "new,edit")]:
             make_package(folder / 'supplier.zip', 'supplier', '101', f"""

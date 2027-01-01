@@ -26,6 +26,7 @@ import kd.cd.common.plugin.AbstractFormPluginExt;
 import kd.cd.common.util.DynamicObjectUtils;
 import kd.cd.core.util.CollectionUtils;
 
+import java.math.BigDecimal;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Date;
@@ -114,7 +115,7 @@ public class BaseDataQuerySample extends AbstractFormPluginExt {
      * @param taxRates 税率值集合（如 6, 9, 13）
      * @return 税率值 -> 税率档案对象
      */
-    public Map<java.math.BigDecimal, DynamicObject> loadTaxRateByValues(Collection<java.math.BigDecimal> taxRates) {
+    public Map<BigDecimal, DynamicObject> loadTaxRateByValues(Collection<BigDecimal> taxRates) {
         if (CollectionUtils.isEmpty(taxRates)) {
             return Collections.emptyMap();
         }

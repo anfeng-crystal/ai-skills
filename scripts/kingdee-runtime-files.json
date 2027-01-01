@@ -182,7 +182,22 @@
     "scripts/scan/scan_java_static.py",
     "scripts/scan/scan_rules.py",
     "scripts/scan/update_check.py",
-    "scripts/script_utils.py"
+    "scripts/script_utils.py",
+    "references/algo-api.md",
+    "references/analysis.md",
+    "references/architecture-patterns.md",
+    "references/codegen-checklist.md",
+    "references/delivery-evidence.md",
+    "references/entity-runtime-monitor.md",
+    "references/insert-with-platform-id.md",
+    "references/mental-model.md",
+    "references/native-design.md",
+    "references/native-numbering.md",
+    "references/official-report-support.md",
+    "references/platform-cli-manual.md",
+    "references/platform-cli.md",
+    "references/ui-testing.md",
+    "references/unit-test-generation.md"
   ],
   "cosmic-login": [
     "README.md",
@@ -217,7 +232,9 @@
     "scripts/metadata_contract.py",
     "scripts/quick-query.py",
     "scripts/resolve-business-db.py",
-    "scripts/run-metadata-analyzer.sh"
+    "scripts/run-metadata-analyzer.sh",
+    "references/ui-testing.md",
+    "scripts/kingdee-accept.py"
   ],
   "metadata-change": [
     "SKILL.md",
@@ -280,7 +297,11 @@
     "scripts/metadata_package_guard.py",
     "scripts/metadata_references.py",
     "scripts/metadata_schema.py",
-    "scripts/metadata_storage.py"
+    "scripts/metadata_storage.py",
+    "references/dialog-entry-contract.md",
+    "references/native-storage.md",
+    "references/ui-testing.md",
+    "scripts/kingdee-accept.py"
   ],
   "openapi-client": [
     "SKILL.md",
@@ -292,7 +313,8 @@
     "scripts/inspect_api_catalog.py",
     "scripts/kingdee_openapi.py",
     "scripts/kingdee_tls.py",
-    "scripts/query_check.py"
+    "scripts/query_check.py",
+    "references/platform-cli-manual.md"
   ],
   "observability": [
     "SKILL.md",
@@ -413,6 +435,7 @@
     "scripts/kingdee_dev/webapi_category.py",
     "scripts/kingdee_dev/webapi_history.py",
     "scripts/kingdee_dev/webapi_lifecycle.py",
-    "scripts/kingdee_dev/webapi_transfer.py"
+    "scripts/kingdee_dev/webapi_transfer.py",
+    "scripts/pc-controls.mjs"
   ]
 }

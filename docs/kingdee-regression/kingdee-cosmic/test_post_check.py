@@ -175,6 +175,104 @@ public class Demo extends AbstractFormPlugin implements ClickListener {
             self.assertIn("SCENE-005", rule_ids)
             self.assertIn("SCENE-011", rule_ids)
 
+    def test_static_review_separates_forwarding_and_state_from_real_work(self):
+        source = """class Form {
+    static int hidden;
+    final static int LIMIT = 10;
+    static int forward(int id) { return Other.load(id); }
+    static void pass(int a, int b) { Other.send(a, b); }
+    static int adapted(int id) { return Other.load(id + 1); }
+    static void swapped(int a, int b) { Other.send(b, a); }
+    static void clear() { return; }
+    static boolean valid(String s) { return s != null && !s.isEmpty(); }
+    void callback(int id) { Other.load(id); }
+    static class ExportJob { public int row, total; }
+    static class Validator {
+        private int invocation;
+        final int index = 1;
+        boolean test(int row) { return row == index; }
+    }
+    class Local { public int count; }
+    static boolean included(int key) { return Allowed.values(1, 2).contains(key); }
+    static long operator() { return Context.current().userId(); }
+    static int value(Object key) { return key.hashCode(); }
+}
+"""
+        with tempfile.TemporaryDirectory() as temp:
+            target = Path(temp) / "Form.java"
+            target.write_text(source, encoding="utf-8")
+            result = subprocess.run([sys.executable, str(SKILL_ROOT / "scripts/cosmic-post-lint.py"), str(target), "--json", "--strict"],
+                                    capture_output=True, text=True)
+            self.assertEqual(0, result.returncode, result.stderr + result.stdout)
+            findings = [(i["rule_id"], i["line"], i["severity"]) for i in json.loads(result.stdout)["issues"]
+                        if i["rule_id"] in {"STYLE-033", "STYLE-034"}]
+            self.assertEqual([("STYLE-033", 4, "WARNING"), ("STYLE-033", 5, "WARNING"),
+                              ("STYLE-034", 2, "WARNING"), ("STYLE-034", 11, "WARNING")], sorted(findings))
+
+    def test_java_imports_are_checked_in_code_only(self):
+        source = """
+import java.util.Date;
+import static java.util.Collections.emptyList;
+class Demo {
+    String name = "kd.example.FullyQualified";
+    // kd.bos.orm.query.QFilter
+    java.sql.Date other;
+    void onEvent(
+            kd.bos.form.control.events.BaseDataColumnDependFieldSetEvent e) {
+        java.util.List<java.math.BigDecimal> values = emptyList();
+        use(kd.bos.orm.query.QCP.equals, java.time.YearMonth.now());
+        if (e instanceof a.b.Outer.Inner) use((a.b.Outer.Inner) e);
+    }
+}
+"""
+        with tempfile.TemporaryDirectory() as temp:
+            target = Path(temp) / "Demo.java"
+            target.write_text(source, encoding="utf-8")
+            check = [sys.executable, str(SKILL_ROOT / "scripts/cosmic-post-lint.py"), str(target), "--json"]
+            result = subprocess.run(check, capture_output=True, text=True)
+            self.assertEqual(0, result.returncode, result.stderr)
+            self.assertIn("STYLE-030", result.stdout)
+            check.append("--strict")
+            result = subprocess.run(check, capture_output=True, text=True)
+            self.assertEqual(1, result.returncode, result.stderr)
+            issues = json.loads(result.stdout)["issues"]
+            self.assertEqual([9, 10, 10, 11, 11, 12, 12], [
+                i["line"] for i in issues if i["rule_id"] == "STYLE-030"])
+            clean = """package org.example;
+import kd.bos.form.control.events.BaseDataColumnDependFieldSetEvent;
+import static com.acme.TeamData.*;
+import java.util.Date;
+class Demo {
+    java.sql.Date other;
+    String fqcn = "kd.example.FullyQualified";
+    /* kd.bos.SomeType */
+    static final class Input { String value; }
+    static boolean valid(String n) { return n.matches("[0-9]+"); }
+    void edit(String n, String a, String b) {
+        if (n.matches("[0-9]+")) use(n);
+        if (a.matches("x+") && b.matches("x+")) use(a, b);
+    }
+    void onEvent(BaseDataColumnDependFieldSetEvent e, Bean obj) {
+        use(obj.col.Status, Outer.Inner.class, Col.TYPE);
+        new PushArgs();
+        new DrawArgs();
+        AttachmentServiceHelper.load();
+        OperationServiceHelper.save(row);
+        row.get("a.b.c");
+    }
+}
+"""
+            target.write_text(clean, encoding="utf-8")
+            result = subprocess.run(check, capture_output=True, text=True)
+            self.assertEqual(0, result.returncode, result.stderr + result.stdout)
+            issues = json.loads(result.stdout)["issues"]
+            self.assertEqual(["STYLE-031", "STYLE-032", "STYLE-034"], [
+                i["rule_id"] for i in issues if i["rule_id"].startswith("STYLE-03")])
+            hints = [i["fix_hint"] for i in issues if i["rule_id"] in {
+                "STYLE-003", "STYLE-004", "STYLE-005", "STYLE-006", "STYLE-007"}]
+            self.assertEqual(5, len(hints))
+            self.assertNotRegex(" ".join(hints), "OpUtils|OperateChain|BotpUtils|AttachmentUtils|DynamicObjectUtils")
+
     def test_bundled_assets_have_no_error_level_findings(self):
         process = self.run_post_check(ASSETS, "--json")
 
@@ -305,6 +403,78 @@ class Demo {
             self.assertEqual([10, 11, 13, 15], [
                 issue["line"] for issue in issues if issue["rule_id"] == "STYLE-015"
             ])
+
+    def test_chunking_an_accumulated_filter_does_not_bound_the_statement(self):
+        source = """import kd.bos.orm.query.QFilter;
+class Example {
+    void build(List<Long> ids) {
+        QFilter combined = initial();
+        for (int i = 0; i < ids.size(); i += STEP) {
+            List<Long> part = ids.subList(i, Math.min(i + STEP, ids.size()));
+            combined = combined.or(in("id", part));
+            QFilter local = initial();
+            local = local.or(in("id", part));
+            run(local);
+        }
+        for (List<Long> batch : partition(ids, STEP)) {
+            combined = combined.or(new QFilter("id", QCP.in, batch));
+            run(new QFilter("id", QCP.in, batch));
+        }
+        combined = combined.or(eq("active", true));
+        // combined = combined.or(in("id", batch));
+    }
+}"""
+        with tempfile.TemporaryDirectory() as folder:
+            java = Path(folder) / "Example.java"
+            for owner, expected in (("kd.bos.orm.query.QFilter", [7, 13]), ("demo.other.QFilter", [])):
+                java.write_text(source.replace("kd.bos.orm.query.QFilter", owner), encoding="utf-8")
+                result = self.run_post_check(java, "--json")
+                self.assertEqual(0, result.returncode, result.stderr)
+                findings = [x for x in json.loads(result.stdout)["issues"] if x["rule_id"] == "DATA-003"]
+                self.assertEqual(expected, [x["line"] for x in findings])
+                self.assertTrue(all(x["severity"] == "WARNING" for x in findings))
+
+    def test_statement_peaks_are_independent_of_elapsed_time_and_result_equality(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            java = root / "Demo.java"
+            java.write_text("class Demo {}", encoding="utf-8")
+            limits = {"ksql_length": 90, "length": 120, "parameters": 4, "value_length": 16}
+            def record(name, maximum, bounds):
+                context = {"environment": "fixture", "scope": "same", "dataset": "snapshot"}
+                if bounds != "omit":
+                    context["sql_limits"] = bounds
+                (root / (name + ".csv")).write_text("id,value\n1,ok\n", encoding="utf-8")
+                case = {"metric": "elapsed_ms", "samples": [90 if name == "before" else 10],
+                        "result": name + ".csv"}
+                if maximum is not None:
+                    case["sql_max"] = maximum
+                path = root / (name + ".json")
+                path.write_text(json.dumps({"context": context, "scenarios": {"page": case}}), encoding="utf-8")
+                return str(path)
+
+            def compare(before, after, peak, code):
+                process = self.run_post_check(java, "--json", "--compare-performance",
+                                              record("before", None, before), record("after", peak, after))
+                self.assertEqual(code, process.returncode, process.stdout)
+                return [issue["message"] for issue in json.loads(process.stdout)["issues"]
+                        if issue["rule_id"] == "PERF-001"]
+
+            for empty in ("omit", None, {}):
+                self.assertFalse(compare("omit", empty, None, 0))
+            self.assertFalse(compare(limits, limits, limits, 0))
+            self.assertFalse(compare({"length": 120}, {"length": 120}, {"length": 115}, 0))
+            self.assertFalse(compare({"ksql_length": 90}, {"ksql_length": 90}, {"ksql_length": 90}, 0))
+            self.assertIn("ksql_length", compare(limits, limits, {"length": 100, "parameters": 3, "value_length": 8}, 1)[0])
+            for key, limit in limits.items():
+                errors = compare(limits, limits, {**limits, key: limit + 1}, 1)
+                self.assertEqual(1, len(errors))
+                self.assertIn(key, errors[0])
+            for missing in (None, {}, {"length": True}, {"length": -1}, {"length": "120"}):
+                self.assertTrue(compare(limits, limits, missing, 1))
+            for invalid in (0, [], {"length": 0}, {"parameters": False}, {"unknown": 1}):
+                self.assertTrue(compare(invalid, invalid, None, 1))
+            self.assertTrue(compare(limits, None, None, 1))
 
     def test_keyset_page_query_is_allowed_but_uncursored_loop_query_fails(self):
         safe_source = """\

@@ -106,17 +106,25 @@ def export_metadata(args):
         raise ValueError("请指定存在的目录和未被占用的 ZIP 文件名")
     with TemporaryDirectory(dir=output.parent if output else None) as staging:
         archive = Path(staging) / "export.zip"
+        receipt = {}
         if args.transport == "cli":
             export_cli(location, args.timeout, archive)
         else:
-            invoke("metadata-export", args.timeout, context=location, output=str(archive),
-                   discardAfterVerify=not output, taskSpaceId=getattr(args, "task_space", None))
+            events = invoke("metadata-export", args.timeout, context=location, output=str(archive),
+                            discardAfterVerify=not output, taskSpaceId=getattr(args, "task_space", None))
+            if events:
+                receipt = events[-1]
         scope, pages, digest = read_for_inspection(archive, location)
         if (scope != (location["app_id"], location["unit_id"]) or len(pages) != 1 or
                 (pages[0].code, pages[0].design["id"]) != (args.form, location["form_id"])):
             raise ValueError("原生 ZIP 回读的页面、应用或分组与请求不一致")
+        if receipt.get("browserExit") and (receipt.get("sha256") != digest or
+                                           receipt.get("bytes") != archive.stat().st_size):
+            raise ValueError("下载回执与页面原包不符，未保留文件，请核对原任务")
         if output:
             os.link(archive, output)
+            if receipt.get("browserExit"):
+                raise ValueError(f"浏览器异常退出，原包已核验并保留到 {output}，SHA-256 {digest}。请检查原任务空间，勿重复导出")
     print(json.dumps({"step": "metadata-export-verified", "transport": args.transport,
                       "form": args.form, "app": location["app_code"],
                       "unit": location["unit_name"], "sha256": digest, "output": str(output) if output else None},

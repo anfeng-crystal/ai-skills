@@ -4,7 +4,7 @@
 
 ## 只读计划
 
-从目标业务工程运行。`--env` 与契约、历史映射和平台回读环境一致。`route` 必须在该工程环境中映射到同一物理库。`form` 填表单编码，`entityCode` 填实体编码。整实体撤销用 `retire` 填原实体 ID，保留实体只删字段时用 `candidate` 指定同实体回导包。`mapping`/`readback` 使用 review-storage 合同（`kingdee-metadata-change/references/field-change-rules.md`）。文件路径相对契约，引用记录可审计。示例编码及路径为占位。
+从目标业务工程运行。`--env` 与契约、历史映射和平台回读环境一致。`route` 必须在该工程环境中映射到同一物理库。`form` 填表单编码，`entityCode` 填实体编码。整实体撤销用 `retire` 填原实体 ID，保留实体只删字段时用 `candidate` 指定同实体回导包。`mapping`/`readback` 使用 [review-storage 合同](../runtime/kingdee-metadata-change/references/field-change-rules.md#物理存储核对)。文件路径相对契约，引用记录可审计。示例编码及路径为占位。
 
 ```json
 {

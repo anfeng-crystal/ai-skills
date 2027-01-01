@@ -871,6 +871,9 @@ def main() -> int:
             result, code = review_page(args.package, args.sdk_jar,
                                       check_formulas=args.check_formulas or bool(args.function_registry),
                                       registry=review_registry(args.function_registry))
+        elif args.command == "inspect-required":
+            from metadata_batch import inspect_required
+            result, code = inspect_required(args.packages, args.knowledge), 0
         elif args.command == "review-batch":
             from metadata_batch import review_batch
             result, code = review_batch(args)
@@ -887,7 +890,7 @@ def main() -> int:
     except (OSError, ValueError, RuntimeError) as exc:
         result = {"error": str(exc) if isinstance(exc, ValueError) else "unreadable input or invalid snapshot"}
         code = 2
-    json.dump(result, sys.stdout, ensure_ascii=False, indent=2)
+    json.dump(result, sys.stdout, ensure_ascii=False, indent=None if args.command == "inspect-required" else 2)
     sys.stdout.write("\n")
     return code
 

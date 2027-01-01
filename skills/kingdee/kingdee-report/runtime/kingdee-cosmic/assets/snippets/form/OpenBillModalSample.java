@@ -37,6 +37,7 @@ import kd.cd.core.util.CharSequenceUtils;
 import kd.cd.core.util.CollectionUtils;
 
 import java.util.LinkedHashSet;
+import java.util.Map;
 import java.util.Set;
 
 public class OpenBillModalSample extends AbstractFormPluginExt {
@@ -130,7 +131,7 @@ public class OpenBillModalSample extends AbstractFormPluginExt {
             handleSupplierSelected((ListSelectedRowCollection) returnData);
         } else if (CALLBACK_SELECT_BUDGET.equals(actionId)) {
             @SuppressWarnings("unchecked")
-            java.util.Map<String, String> selectedBudget = (java.util.Map<String, String>) returnData;
+            Map<String, String> selectedBudget = (Map<String, String>) returnData;
             handleBudgetSelected(selectedBudget);
         }
     }
@@ -170,7 +171,7 @@ public class OpenBillModalSample extends AbstractFormPluginExt {
         ));
     }
 
-    private void handleBudgetSelected(java.util.Map<String, String> selectedBudget) {
+    private void handleBudgetSelected(Map<String, String> selectedBudget) {
         int rowIndex = resolveBudgetRowIndex();
         if (!isValidEntryRow(rowIndex)) {
             getView().showTipNotification(ResManager.loadKDString("目标分录行已不存在，请重新选择预算", "OpenBillModalSample_4", RES_APP_ID));

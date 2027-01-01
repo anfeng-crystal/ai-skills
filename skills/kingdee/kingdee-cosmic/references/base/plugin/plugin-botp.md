@@ -3,7 +3,7 @@
 ## TL;DR
 - 适用：BOTP 转换插件本体，处理源单取数、目标单建单、字段映射和分单合单。
 - 先抓：`AbstractConvertPlugIn` 和转换事件顺序，先区分“业务调用”还是“转换规则扩展”。
-- 跳转：如果只是执行下推/追踪来源，优先读 `adv/botp-convert.md` 的 `BotpUtils`。
+- 跳转：如果只是执行下推/追踪来源，优先读 [botp-convert.md](../../adv/botp-convert.md) 的 `BotpUtils`。
 - 继续读全文：当你要改转换规则、选单逻辑或目标单数据填充时。
 
 ## 概述

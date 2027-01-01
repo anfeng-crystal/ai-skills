@@ -50,7 +50,7 @@ def verify(work):
             assert '--template' in py('kingdee-platform.py', 'metadata', 'review-formulas', '--help')
             if name == 'kingdee-testing':
                 assert 'regression' in py('kingdee-accept.py', '--help')
-                # Simulate a partial migration with an empty runtime and a complete sibling.
+                # A broken local copy must not execute commands from a sibling skill.
                 with tempfile.TemporaryDirectory(dir=work) as td:
                     layout = Path(td)
                     copy = layout / name
@@ -60,7 +60,9 @@ def verify(work):
                     for cmd in ('kingdee-menu.py', 'kingdee-platform.py'):
                         path = copy / 'scripts' / cmd
                         shutil.copyfile(scripts / cmd, path)
-                        assert 'usage' in run(sys.executable, '-B', path, '--help').lower()
+                        broken = subprocess.run([sys.executable, '-B', path, '--help'], cwd=cwd, env=env,
+                                                capture_output=True, encoding='utf-8', timeout=15)
+                        assert broken.returncode == 1 and '缺少平台运行文件' in broken.stderr
                 assert '--datacenter-id' in py('resolve-business-db.py', '--help')
         elif name == 'kingdee-metadata-analyzer':
             assert 'usage' in py('audit_dym.py', '--help').lower()

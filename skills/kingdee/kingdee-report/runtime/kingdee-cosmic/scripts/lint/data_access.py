@@ -161,6 +161,31 @@ def bound_batch(loop, args, declarations):
     return any(consumes(arg, set()) for arg in args)
 
 
+def accumulates_filter(node, receiver, args, declarations):
+    """A loop can slice its inputs yet build one predicate for all chunks."""
+    assignment = node.parent
+    if (node.type != "method_invocation" or assignment.type != "assignment_expression"
+            or text(assignment.child_by_field_name("left")) != receiver):
+        return False
+    loop = next(loop_context(node), None)
+    if loop is None or not bound_batch(loop, args, declarations):
+        return False
+    # Only warn about a QFilter that survives this iteration. A filter created
+    # inside the loop may legitimately combine several conditions for one call.
+    scope = loop.parent
+    while scope is not None and scope.type not in FUNCTION_TYPES:
+        if scope.type == "block":
+            for decl in scope.named_children:
+                if decl.start_byte >= loop.start_byte:
+                    break
+                if decl.type == "local_variable_declaration" and any(
+                        var.type == "variable_declarator" and text(var.child_by_field_name("name")) == receiver
+                        for var in decl.named_children):
+                    return text(decl.child_by_field_name("type")).split(".")[-1] == "QFilter"
+        scope = scope.parent
+    return False
+
+
 def qualified_owner(receiver, method, names, statics):
     receiver = re.sub(r"\s+", "", receiver)
     if not receiver:
@@ -364,6 +389,11 @@ def check_tree(filepath, lines, tree):
                 row = node.start_point[0]
                 issues.append(LintIssue(filepath, row + 1, severity, rule, message, hint, lines[row].strip()))
 
+            if (method == "or" and names.get("QFilter", "QFilter") == "QFilter"
+                    and accumulates_filter(node, receiver, args, declarations)):
+                add("DATA-003", "分批条件通过 OR 累积到同一 QFilter，转译后单条 SQL 仍可能超限",
+                    "检查最终 SQL 峰值、参数个数与单值长度。核实能否用原生关联或每批独立取数，保留权限、全局排序和分页。",
+                    Severity.WARNING)
             if physical:
                 # A reason and a trace/SDK reference apply only to the call immediately before the comment.
                 row, col = node.end_point

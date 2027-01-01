@@ -49,7 +49,7 @@ CLI 保留 `SESSION_VALID=True/False`，退出码分别为 `0/1`；原始 Cookie
 
 `reuse()` 用 `pc_main_console` 核对用户 ID、数据中心、表单、页面和 CSRF。验证通过后才保存轮换的 Cookie，若已有缓存被其他进程替换则拒绝覆盖。控制台校验 401，或明确失败且同时有 `error_code=100` 和“会话缓存丢失”时，`acquire()` 才把已有会话视为过期。重新登录的用户必须与原绑定一致。有登录响应用户 ID 时还要与控制台核对。403、网络报错和重定向均不能触发重登。普通动作不进入此恢复流程，传输异常后需要先回读业务状态，再重新打开表单。
 
-验证码挑战沿用平台原流程和 `KINGDEE_CAPTCHA_PYTHON` 指定的项目解释器，需配套 `kingdee-observability`。其他设备占用时，CLI 不自动挤下已有会话。一次恢复流程可能包含多个平台请求，不能把鉴权重试套到业务动作上。
+验证码挑战沿用平台原流程和 `KINGDEE_CAPTCHA_PYTHON` 指定的项目解释器，使用[随包观测组件](runtime/kingdee-observability/guide.md)的辅助文件。其他设备占用时，CLI 不自动挤下已有会话。一次恢复流程可能包含多个平台请求，不能把鉴权重试套到业务动作上。
 
 ## CLI 输出
 

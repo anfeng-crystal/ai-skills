@@ -17,6 +17,8 @@ import kd.bos.lang.Lang;
 import kd.bos.logging.Log;
 import kd.bos.logging.LogFactory;
 import kd.bos.list.column.ListOperationColumnDesc;
+import kd.bos.orm.query.QCP;
+import kd.bos.orm.query.QFilter;
 import kd.bos.report.ReportList;
 import kd.bos.report.events.CreateColumnEvent;
 import kd.bos.report.plugin.AbstractReportFormPlugin;
@@ -87,7 +89,7 @@ public class ReportFormPluginTemplate extends AbstractReportFormPlugin {
     @Override
     public void filterContainerBeforeF7Select(BeforeFilterF7SelectEvent args) {
         super.filterContainerBeforeF7Select(args);
-        args.addCustomQFilter(new kd.bos.orm.query.QFilter("enable", kd.bos.orm.query.QCP.equals, true));
+        args.addCustomQFilter(new QFilter("enable", QCP.equals, true));
     }
 
     /**

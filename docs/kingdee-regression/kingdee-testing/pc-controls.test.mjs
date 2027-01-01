@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import {after, before, beforeEach, test} from "node:test";
 import {chromium} from "playwright";
-import {pcForm} from "../../../skills/kingdee/kingdee-testing/scripts/pc-controls.mjs";
+import {access, mkdtemp, readFile, readdir, rm, symlink, writeFile} from "node:fs/promises";
+import {tmpdir} from "node:os";
+import {join} from "node:path";
+import {exportApplicationPackage, exportReport, pcForm} from "../../../skills/kingdee/kingdee-testing/scripts/pc-controls.mjs";
 
 let browser, page, ui;
 const editor = `
@@ -89,4 +92,113 @@ test("an empty placeholder element cannot stand in for an icon, and a disabled i
     assert.deepEqual(await ui.assertState({
         "#pick": {visible: false}, "#title input": {editable: false, enabled: false}
     }), {checked: 2});
+});
+
+test("native export saves one copy or verifies only, without clicking again for occupied paths", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "report-check-"));
+    const saved = join(dir, "checked.xlsx");
+    const seen = [];
+    const track = download => seen.push(download.path());
+    page.on("download", track);
+    try {
+        await page.setContent(`<section data-form-id="demo"><a id="exportexcel" download="demo.xlsx"
+            href="data:application/octet-stream;base64,YWJj">Export</a></section>`);
+        assert.deepEqual(await exportReport(page, "demo", saved), {bytes: 3});
+        await assert.rejects(exportReport(page, "demo", saved), /已存在/);
+        await assert.rejects(exportReport(page, "demo"), /绝对文件名/);
+        if (process.platform !== "win32") {
+            const link = join(dir, "occupied.xlsx");
+            await symlink(join(dir, "missing"), link);
+            await assert.rejects(exportReport(page, "demo", link), /已存在/);
+            await rm(link);
+        }
+        assert.equal(seen.length, 1);
+        assert.deepEqual(await exportReport(page, "demo", null), {bytes: 3});
+        assert.equal(seen.length, 2);
+        await page.locator("#exportexcel").evaluate(a => { a.href = "data:application/octet-stream;base64,"; });
+        await assert.rejects(exportReport(page, "demo", join(dir, "empty.xlsx")), /为空|下载失败/);
+        assert.equal(seen.length, 3);
+        for (const path of await Promise.all(seen)) await assert.rejects(access(path), {code: "ENOENT"});
+        assert.equal(await readFile(saved, "utf8"), "abc");
+        assert.deepEqual(await readdir(dir), ["checked.xlsx"]);
+    } finally {
+        page.off("download", track);
+        await rm(dir, {recursive: true, force: true});
+    }
+});
+
+test("application wizard submits once and fetches its original without browser downloads", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "package-test-"));
+    const file = join(dir, "app.zip");
+    const base = "https://dev.example/ierp/";
+    const route = base + "tempfile/download.do?id=1";
+    const clicks = [];
+    let submissions = 0, reads = 0, changed = false, invalid = false, refused = false;
+    let links = [route];
+    // Deliberately no browser download, popup or network-interception API.
+    const wizard = {
+        url: async () => base,
+        evaluate: async (_, arg) => typeof arg === "string" ? {pageId: "wizard", checked: true} :
+            {pkversion: "1.2.3", pacckdescription: changed && clicks.at(-1) === "nextinfo" ? "" : "test"},
+        waitForFunction: async () => {},
+        click: async selector => {
+            const key = selector.match(/data-btn-key="(\w+)"/)[1];
+            assert.ok(["beforesource", "nextinfo"].includes(key));
+            clicks.push(key);
+        },
+        async fetch(url, opts) {
+            assert.equal(opts.redirect, "error");
+            if (opts.method === "POST") {
+                assert.equal(url, base + "form/batchInvokeAction.do");
+                const form = new URLSearchParams(opts.body);
+                assert.equal(form.get("pageId"), "wizard");
+                assert.equal(form.get("appId"), "bos");
+                assert.deepEqual(JSON.parse(form.get("params")),
+                    [{key: "infoconfirm", methodName: "click", args: [], postData: [{}, []]}]);
+                submissions++;
+                if (refused) throw new Error("lost receipt");
+                if (!links) return {ok: true, url, body: "<html>login</html>"};
+                const data = links.map(href => ({a: "openUrl", p: [{url: href}]}));
+                return {ok: true, url, body: JSON.stringify([{a: "closeWindow"}, {actions: data}])};
+            }
+            assert.equal(url, route);
+            reads++;
+            await writeFile(opts.saveAs, invalid ? "login" : "PK\x03\x04mock");
+            return {url, ok: true};
+        },
+    };
+    try {
+        const attempts = await Promise.allSettled([
+            exportApplicationPackage(wizard, file),
+            exportApplicationPackage(wizard, file),
+        ]);
+        const saved = attempts.filter(item => item.status === "fulfilled");
+        assert.equal(saved.length, 1);
+        assert.equal(saved[0].value.bytes, 8);
+        assert.deepEqual(clicks, ["beforesource", "nextinfo"]);
+        await assert.rejects(exportApplicationPackage(wizard, file), /已存在/);
+        assert.deepEqual([submissions, reads], [1, 1]);
+        const other = join(dir, "other.zip");
+        changed = true;
+        clicks.length = 0;
+        await assert.rejects(exportApplicationPackage(wizard, other), /未提交/);
+        assert.equal(submissions, 1);
+        changed = false;
+        invalid = true;
+        await assert.rejects(exportApplicationPackage(wizard, other), /ZIP/);
+        links = [route, route + "2"];
+        await assert.rejects(exportApplicationPackage(wizard, other), /唯一/);
+        links = [route, "https://wrong.example/ierp/tempfile/download.do"];
+        await assert.rejects(exportApplicationPackage(wizard, other), /不符/);
+        links = [];
+        await assert.rejects(exportApplicationPackage(wizard, other), /唯一/);
+        links = null;
+        await assert.rejects(exportApplicationPackage(wizard, other), /回执异常/);
+        refused = true;
+        await assert.rejects(exportApplicationPackage(wizard, other), /lost receipt/);
+        assert.deepEqual([submissions, reads], [7, 2]);
+        assert.deepEqual(await readdir(dir), ["app.zip"]);
+    } finally {
+        await rm(dir, {recursive: true, force: true});
+    }
 });

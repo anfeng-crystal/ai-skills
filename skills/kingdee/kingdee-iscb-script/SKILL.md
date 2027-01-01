@@ -13,7 +13,7 @@ metadata:
 
 ## 按脚本位置选择路由与模式
 
-联调前逐向核对两端环境、映射、授权范围与恢复条件。只读准备不触发测试。叫停后保留未发布草稿，按已有证据交接条件原文和未核项，分别核实业务消息是否投递、交接材料是否送达。
+联调前逐向核对环境、映射、授权和恢复条件。已有定义先按环境、版本和摘要逐份核对，只补缺失或不符项。字段变更沿表列、元数据、集成对象追到流程及发布版本，保留各环境数据源。只读准备不触发测试。叫停后保留未发布草稿，按已有证据交接条件原文和未核项，分别核实业务消息是否投递、交接材料是否送达。
 
 查同步先区分源端写库、事件发出与订阅命中。按同一业务键和方向追到原实例，核实实际分支和最终状态，再逐字段回读两端库值。连接成功、创建实例、执行到写入节点都不足以证明同步完成。查实例及获准执行用 `kingdee-platform`，逐笔核值用 `kingdee-sql-and-data`。
 
@@ -64,4 +64,4 @@ python3 scripts/analyze_service_flow.py "原包.dts" --flow "流程编码" --for
 
 - 修改普通脚本保留无关改动。仅在要求本地交付或已有写入授权和路径时保存。只给目录用 `generated-script.iscb`，新文件避开同名目标。见[保存和校验边界](references/context-routing.md)。
 - `offline` 不外调，`validate` 按上表。线上只读 `run-readonly` 核对授权、环境、资源、对象、过滤和上限。写入 `run-approved` 还要核对范围、最大影响行数、预检和恢复方案。复用完整授权，缺项标记 `contract_incomplete`，只阻塞相关动作。日志、文件和答复隐去凭据、内部地址与连接串。
-- 在线操作查平台命令索引（`kingdee-platform/references/platform-cli.md`），按对象选导出和回导命令。超时先回读原任务或实例，避免重复执行。维护或分发本 Skill 才读[回归与 Java 基线](references/maintenance.md)。
+- 在线操作查[平台命令索引](references/platform-cli.md)，核对启停或发布状态用 `service-flow show 流程编码 --db-only`。仅查状态不取包。超时先核原任务或实例。维护或分发本 Skill 才读[回归与 Java 基线](references/maintenance.md)。

@@ -29,6 +29,7 @@ import kd.cd.common.util.DynamicObjectUtils;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Date;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -566,7 +567,7 @@ public class SampleReportListDataPlugin extends AbstractReportListDataPlugin {
 
             // 11.3 基于现有 DataSet 的 RowMeta 动态添加空字段
             DataSet sumDs = ds.copy().groupBy().sum("monthdepre").finish();
-            Set<String> allFields = new java.util.LinkedHashSet<>();
+            Set<String> allFields = new LinkedHashSet<>();
             for (Field field : ds.getRowMeta().getFields()) {
                 allFields.add(field.getAlias().toLowerCase());
             }

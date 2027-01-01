@@ -6,10 +6,10 @@ from pathlib import Path
 
 
 def companion(name):
-    """Resolve internal dependencies in a standalone install or the original sibling layout."""
+    """A platform embedded in testing already lives inside its private runtime."""
     root = Path(__file__).resolve().parents[2]
-    runtime = root / "runtime"
-    return (runtime if (runtime / name).is_dir() else root.parent) / name
+    runtime = root.parent if root.parent.name == "runtime" and (root / "guide.md").is_file() else root / "runtime"
+    return runtime / name
 
 
 def project_root():

@@ -6,7 +6,7 @@
 ## TL;DR
 - 适用：左树右表列表插件，处理树初始化、节点选择和树表联动。
 - 先抓：`AbstractTreeListPlugin` 和树模型事件，先分清树模板类型。
-- 跳转：标准列表无树场景先读 `plugin-list.md`；Ext 通用能力回 `adv/plugin-base.md`。
+- 跳转：标准列表无树场景先读 `plugin-list.md`；Ext 通用能力回 [plugin-base.md](../../adv/plugin-base.md)。
 - 继续读全文：当你要改树筛选、节点点击、列表联动或特殊扩展点时。
 
 ## 概述

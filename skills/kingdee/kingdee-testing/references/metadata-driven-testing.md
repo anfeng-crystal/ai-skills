@@ -4,10 +4,10 @@ Use this reference when tests depend on Kingdee entity fields, PC/mobile form bi
 
 ## Input
 
-Prefer the `kingdee-metadata-analyzer` contract:
+Use the bundled [metadata contract](../runtime/kingdee-metadata-analyzer/scripts/metadata_contract.py) from the testing Skill root:
 
 ```bash
-python3 <metadata-skill>/scripts/metadata_contract.py --inventory <inventory.json> --quick-cache <entity-cache.json> --environment dev --output metadata-contract.json
+python3 runtime/kingdee-metadata-analyzer/scripts/metadata_contract.py --inventory <inventory.json> --quick-cache <entity-cache.json> --environment dev --output metadata-contract.json
 ```
 
 ## Rules

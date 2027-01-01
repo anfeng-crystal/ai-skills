@@ -61,4 +61,4 @@ python3 scripts/kingdee-platform.py --env dev reconcile run --contract report-co
 
 ## 用现有授权报表接口取实值
 
-先按 OpenAPI 只读查询（`kingdee-openapi-client/references/query-and-probe.md`） 核对目标环境实际登记、授权、筛选、当前运行版本和全部页。用既有获准客户端保存当前报告的完整 JSON 响应，或由获准导出的报表结果转换为同一 JSON 明细契约，再传 `--actual`。`rowsPath` 指向行数组，`columns` 将每个复算字段映射到报表字段。对状态、筛选或数据范围可用 `require` 检查实际响应字段。提供行数的接口用 `totalPath` 验证全量，分页时先保留同一条件的全量行。只有一页的情况下要按该页的明确范围对账，不能用一页冒充全量。此命令不会发起平台登录、接口请求或权限变更。真实报表调用、身份和导出链路的验收仍以现场报告或已有授权客户端回执为准。
+先按 [OpenAPI 只读查询](../runtime/kingdee-openapi-client/references/query-and-probe.md#联机核验一页业务数据) 核对目标环境实际登记、授权、筛选、当前运行版本和全部页。用既有获准客户端保存当前报告的完整 JSON 响应，或由获准导出的报表结果转换为同一 JSON 明细契约，再传 `--actual`。`rowsPath` 指向行数组，`columns` 将每个复算字段映射到报表字段。对状态、筛选或数据范围可用 `require` 检查实际响应字段。提供行数的接口用 `totalPath` 验证全量，分页时先保留同一条件的全量行。只有一页的情况下要按该页的明确范围对账，不能用一页冒充全量。此命令不会发起平台登录、接口请求或权限变更。真实报表调用、身份和导出链路的验收仍以现场报告或已有授权客户端回执为准。

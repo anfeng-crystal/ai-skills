@@ -12,7 +12,7 @@
 | 租户维护/导入 | 只能维护自建服务，不能修改内置服务或借 YAML/DTS 导入标准内置服务 | 候选包和目标的服务来源/归属，不把导入文件当权限绕行方式 |
 | DTS 跨环境迁移 | 不支持跨开发商标识同步 | 源与目标标识及服务关联；“跨环境”不代表可跨开发商或跨租户暴露 |
 
-把工具发现、第三方应用 API 授权、业务用户操作权限分层审阅，后两者沿用 [OpenAPI 审计](openapi-audit.md)。客户端 Token/账套及 `inputSchema` 来源问题按需读 MCP 发现参考（`kingdee-openapi-client/references/mcp-discovery.md`），不复制或推测鉴权协议。
+把工具发现、第三方应用 API 授权、业务用户操作权限分层审阅，后两者沿用 [OpenAPI 审计](openapi-audit.md)。客户端 Token/账套及 `inputSchema` 来源问题按需读 [MCP 发现参考](mcp-discovery.md)，不复制或推测鉴权协议。
 
 ## 注册状态与验证
 

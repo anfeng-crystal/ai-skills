@@ -1,6 +1,6 @@
 # 苍穹平台命令索引
 
-命令已移到 [kingdee-platform](../runtime/kingdee-platform/references/platform-cli.md)。原 `kingdee-testing/scripts/` 下的 Python 命令仍可用，配置、参数和工作目录不变。
+命令见[内置平台指南](../runtime/kingdee-platform/references/platform-cli.md)。本目录 `scripts/` 下的 Python 命令仍可用，配置、参数和工作目录不变。
 
 ## 运行与取证
 

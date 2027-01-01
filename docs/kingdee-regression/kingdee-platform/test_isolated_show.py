@@ -1,6 +1,7 @@
 """The opt-in flow reader cannot fall back to a personal browser or shared cache."""
 import argparse
-from contextlib import nullcontext
+from contextlib import nullcontext, redirect_stderr
+from io import StringIO
 import json
 import os
 from pathlib import Path
@@ -17,6 +18,30 @@ import serviceflows
 
 
 class IsolatedFlowTests(unittest.TestCase):
+    def test_status_matches_only_the_current_release_and_never_starts_a_browser(self):
+        parser = argparse.ArgumentParser()
+        serviceflows.add_service_flow_command(parser.add_subparsers(dest="command"))
+        flow = dict(fid=9, fversion=2, fenable="0", fis_released="1", resources=[], parameters=["hidden"])
+        for command in (["service-flow", "show"], ["service-flow-check"]):
+            with self.assertRaises(SystemExit), redirect_stderr(StringIO()):
+                parser.parse_args([*command, "order", "--db-only", "--isolated-browser"])
+            args = parser.parse_args([*command, "order", "--db-only"])
+            for ids, status in (([], "missing"), ([11], "unique"), ([11, 12], "ambiguous")):
+                with self.subTest(command=command, ids=ids), patch.object(serviceflows, "invoke") as invoke, \
+                     patch.object(serviceflows, "emit_flow") as emit, patch.object(serviceflows, "service_flow", return_value=flow), \
+                     patch.object(serviceflows, "release_ids", return_value=ids) as releases:
+                    self.assertEqual(0, args.handler(args))
+                    invoke.assert_not_called()
+                    releases.assert_called_once_with(9, 2)
+                    row = emit.call_args.args[0]
+                    self.assertEqual((True, False, status), (row["released"], row["enabled"], row["releaseMatch"]))
+                    self.assertEqual("11" if len(ids) == 1 else None, row["releaseId"])
+                    self.assertNotIn("parameters", row)
+                    with patch.dict(flow, fenable=None, fis_released=""):
+                        self.assertEqual(0, args.handler(args))
+                        self.assertIsNone(emit.call_args.args[0]["enabled"])
+                        self.assertIsNone(emit.call_args.args[0]["released"])
+
     def test_legacy_check_uses_the_same_show_gate_and_handler_with_its_original_timeout(self):
         parser = argparse.ArgumentParser()
         parser.add_argument("--env")

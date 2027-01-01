@@ -8,6 +8,7 @@ import re
 import subprocess
 import sys
 from decimal import Decimal
+from io import BytesIO
 from itertools import zip_longest
 from datetime import datetime
 from pathlib import Path
@@ -44,7 +45,8 @@ def records(items):
 def package(path):
     # Also accept a layout-only .dym for dependency inspection, never for entity checks.
     require(path.is_file() and path.suffix.lower() == ".zip" and path.stat().st_size <= 50*1024**2, "ZIP 不存在或过大")
-    with ZipFile(path) as z:
+    content = path.read_bytes()
+    with ZipFile(BytesIO(content)) as z:
         members = [i for i in z.infolist() if i.filename.lower().endswith(".dym")]
         require(len(members) == 1 and members[0].file_size <= 20*1024**2, "需要一个普通 .dym 主包")
         raw = z.read(members[0])
@@ -60,7 +62,25 @@ def package(path):
     values = [(s.text or "").strip().lower() for n in nodes
               if n.tag in ("BaseEntity", "BillEntity") and n.findtext("Key") == key
               for s in n.findall("./BusinessControl/BusinessControl/CodeNumber")]
-    return dict(id=key, versions=versions, switches=values, sha256=hashlib.sha256(path.read_bytes()).hexdigest(),
+    identities, dependencies = set(), set()
+    for unit in designs:
+        if unit.tag not in ("DesignFormMeta", "DesignEntityMeta"):
+            continue
+        kind = unit.tag
+        for header in (unit, *unit.findall("DataXml/*")):
+            if ident := header.findtext("Id"):
+                identities.add((kind, ident))
+            ancestors = header.findtext("InheritPath", "").split(",")
+            ancestors.append(header.findtext("ParentId", ""))
+            parent = header.findtext("ParentId", "").strip()
+            for ancestor in ancestors:
+                if key_id := ancestor.strip():
+                    dependencies.add((kind, key_id, "ParentId" if key_id == parent else "InheritPath"))
+            if entity := header.findtext("EntityId"):
+                dependencies.add(("DesignEntityMeta", entity.strip(), "EntityId"))
+    return dict(id=key, versions=versions, switches=values, sha256=hashlib.sha256(content).hexdigest(),
+                identities=identities, dependencies=dependencies,
+                field_refs={(n.tag, n.text.strip()) for n in root.iter() if n.tag in {"BaseEntityId", "BillEntityId"} and n.text},
                 classes=sorted({n.text.strip() for n in root.iter("ClassName") if n.text and n.text.strip()}))
 
 
@@ -309,6 +329,37 @@ def sources(base, repositories):
     return available, sorted(commits)
 
 
+def dependent_risks(packages, blocked):
+    """Trace only in-batch inheritance and shared entity references, not ordinary field links."""
+    owners = unique((key, name) for name, pkg in packages.items() for key in pkg["identities"])
+    parents = {name: set() for name in packages}
+    links = set()
+    for name, package in packages.items():
+        for kind, target, relation in package["dependencies"]:
+            owner = owners.get((kind, target))
+            if owner and owner != name:
+                parents[name].add(owner)
+                links.add((name, relation, target, owner))
+    risks = {}
+    for name, direct in parents.items():
+        seen, pending = {name}, list(direct)
+        while pending:
+            parent = pending.pop()
+            if parent not in seen:
+                seen.add(parent)
+                pending.extend(parents[parent])
+        if affected := (seen - {name}) & blocked:
+            risks[name] = sorted(affected)
+    affected = blocked | risks.keys()
+    links = {link for link in links if link[3] in affected}
+    for name, package in packages.items():
+        for relation, target in package["field_refs"]:
+            owner = owners.get(("DesignEntityMeta", target))
+            if owner in affected and owner != name:
+                links.add((name, relation, target, owner))
+    return risks, sorted(links)
+
+
 def bindings(data, base):
     strings(data, "prefix")
     require(data["prefix"].endswith("."), "命名空间须以点结尾")
@@ -366,10 +417,21 @@ def bindings(data, base):
     blocked = {entry[0] for entry in issues}
     if "batch" in blocked:
         blocked = set(candidate)
+    risks, links = dependent_risks(effective, blocked)
+    blocked.update(risks)
     proposed = set(data.get("proposal", list(candidate)))
-    return issues, {"commits": commits, "references": changed, "restored": restored,
-                    "blocked": sorted(blocked), "excluded_from_proposal": sorted(proposed & blocked),
-                    "remaining_for_review": sorted(proposed - blocked)}
+    details = {"commits": commits, "references": changed, "restored": restored,
+               "blocked": sorted(blocked), "excluded_from_proposal": sorted(proposed & blocked),
+               "remaining_for_review": sorted(proposed - blocked)}
+    if risks:
+        details["dependency_risks"] = risks
+    if links and "restore" not in data:
+        details["dependency_links"] = links
+    if not issues and data.get("environment") and "proposal" in data and "restore" not in data:
+        strings(data, "environment")
+        details.update(environment=data["environment"], prefix=data["prefix"],
+                       proposed_sha256={key: candidate[key]["sha256"] for key in sorted(proposed)})
+    return issues, details
 
 
 def delta(data, base, *, show_values=False):

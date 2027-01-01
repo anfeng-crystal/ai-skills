@@ -17,7 +17,7 @@ from environment import check_operation, companion, profile, task_space
 from bills import bill_context, bill_rows, check_bill_numbers, workbook_keys
 from bill_native import invoke_bill_cli
 from packages import canonical, file_sha256
-from runner import invoke, monitor_logs, verify_page
+from runner import design_matches, invoke, monitor_logs, verify_page
 from templates import FORMS, configure_context, template_details, template_matches, template_rows
 from resources import (PLATFORM_FORMS, SOURCES, conversion_rule, junit_result, read_resource, schedule_program,
                        workflow_model)
@@ -77,13 +77,57 @@ def review_formula_packages(packages, registry=None, templates=(), review_layout
     return code, result["blocked"]
 
 
+def reviewed_candidate(path, env, digest):
+    """Match a trusted local release check to one proposed ZIP before opening a portal session."""
+    def unique_fields(pairs):
+        fields = dict(pairs)
+        if len(fields) != len(pairs):
+            raise ValueError("预检报告含重复字段")
+        return fields
+
+    report = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=unique_fields)
+    try:
+        check = report["checks"]["bindings"]
+        if (report["workflow"] != "release" or check["kind"] != "bindings" or check["environment"] != env
+                or report["result"] != "PASS" or check["result"] != "PASS" or report["issues"] != []
+                or any(check[k] != [] for k in ("issues", "blocked", "excluded_from_proposal"))):
+            raise ValueError("挂载预检未通过或与目标环境不符")
+
+        commits, prefix, refs = check["commits"], check["prefix"], check["references"]
+        if not (isinstance(commits, list) and commits and all(
+                re.fullmatch("[0-9a-f]{40}|[0-9a-f]{64}", c) for c in commits)):
+            raise ValueError("挂载预检缺少有效目标提交")
+        if not (isinstance(prefix, str) and prefix.endswith(".") and isinstance(refs, list) and refs):
+            raise ValueError("挂载预检未命中项目类")
+        for ref in refs:
+            if (not isinstance(ref, list) or len(ref) != 3 or not isinstance(ref[1], str)
+                    or not ref[1].startswith(prefix) or ref[2] not in ("added", "existing")):
+                raise ValueError("挂载预检中的项目类记录无效")
+
+        proposed = check["proposed_sha256"]
+        if not isinstance(proposed, dict) or sorted(proposed) != check["remaining_for_review"]:
+            raise ValueError("挂载预检与拟导入清单不符")
+        if not all(name and re.fullmatch("[0-9a-f]{64}", value) for name, value in proposed.items()):
+            raise ValueError("挂载预检中的 ZIP 摘要无效")
+        matches = [name for name, value in proposed.items() if value == digest]
+        if len(matches) != 1:
+            raise ValueError("挂载预检未唯一匹配本次 ZIP 摘要")
+        return matches[0]
+    except (KeyError, TypeError) as exc:
+        raise ValueError("挂载预检报告缺少必要字段或格式不符") from exc
+
+
 def metadata(args):
     if args.mode == "review-formulas":
         return review_formula_packages(args.packages, args.function_registry, args.template, args.review_layout,
                                        getattr(args, "runtime_entity", ()))[0]
-    if args.mode == "import":
+    report = getattr(args, "release_report", None)
+    if args.mode == "import" or report:
         package = args.zip.resolve()
         digest_before = file_sha256(package)
+        if report:
+            reviewed = reviewed_candidate(report, args.env, digest_before)
+    if args.mode == "import":
         if review_formula_packages([package], getattr(args, "function_registry", None))[1]:
             raise ValueError("包或函数注册依据待核，未发起导入。请核对目标版本并重新审查")
 
@@ -100,14 +144,24 @@ def metadata(args):
         return export_metadata(args)
     package = args.zip.resolve()
     (app_id, unit_id), pages, digest = read_for_inspection(package)
-    if args.mode == "import" and digest != digest_before:
+    if (args.mode == "import" or report) and digest != digest_before:
         raise ValueError("元数据包在预检期间发生变化，未发起导入")
+    if report and [page.code for page in pages] != [reviewed]:
+        raise ValueError("挂载预检对象与 ZIP 内页面不符")
     context = portal_context(app_id, unit_id)
     design_present = {}
+    matches = {}
     checked_pages = []
+    compare_design = getattr(args, "compare_design", False)
+    read_options = {"design_only": True} if compare_design else {}
     for page in pages:
-        current = metadata_state(page.code, page.entity["number"])
+        current = metadata_state(page.code, page.entity["number"], **read_options)
         design_present[page.code] = bool(current["form"])
+        if compare_design:
+            matches[page.code] = {
+                "form": design_matches(page.design, current["form"]),
+                "entity": None if page.shared else design_matches(page.entity, current["entity"]),
+            }
         if args.mode == "import" and page.shared:
             entity = current["entity"]
             if (len(current["form"]) != 1 or current["form"][0]["fid"] != page.design["id"] or
@@ -120,9 +174,10 @@ def metadata(args):
         "step": "package-verified", "sha256": digest, "app": context["app_code"],
         "unit": context["unit_name"], "pages": [page.code for page in pages],
         "design_present": design_present,
+        **({"design_matches": matches} if matches else {}),
     })
     if args.mode == "inspect":
-        return 0
+        return int(any(False in fields.values() for fields in matches.values()))
     if args.transport == "cli":
         events = invoke_cli(args.mode, args.timeout, context=context, path=package, sha256_digest=digest,
                             expected_files=len(pages), emit=emit)
@@ -415,6 +470,9 @@ def conversion_check(args):
 def build_parser():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--env", choices=("dev", "prod"), default="dev", help="选择当前工程环境，默认 dev，生产须显式指定 prod")
+    parser.add_argument("--export-snapshot", help="明确已核实的版本、组织及数据范围，保存导出时返回本地复用回执")
+    parser.add_argument("--export-log", type=Path, help="同任务共用的私有 SQLite 清单，配合 --export-snapshot 自动核对并返回首份原件")
+    parser.add_argument("--reuse-export", help="按本次快照和原回执核对已有输出，不调用平台或重导")
     commands = parser.add_subparsers(dest="command", required=True)
     meta = commands.add_parser("metadata", help="检查、原生导出或导入普通页面元数据 ZIP 并回读")
     metadata_modes = meta.add_subparsers(dest="mode", required=True)
@@ -437,6 +495,10 @@ def build_parser():
         else:
             command.add_argument("--verify-timeout", type=int, default=20)
             command.add_argument("zip", type=Path)
+        if mode == "inspect":
+            command.add_argument("--compare-design", action="store_true", help="比对包内表单和实体的设计 ID、版本、XML，差异返回 1")
+        if mode in ("inspect", "import"):
+            command.add_argument("--release-report", type=Path, help="按 release 预检报告核对目标环境、对象和 ZIP 摘要")
         if mode == "import":
             command.add_argument("--function-registry", type=Path, help="目标版本同一引擎的函数注册依据 JSON")
         if mode != "inspect":
@@ -599,6 +661,124 @@ def build_parser():
     return parser
 
 
+def tracked_export(log, key, output, transfer, receipt):
+    """Commit the reservation before contacting the platform. Never reclaim an uncertain request."""
+    import os
+    import sqlite3
+    from contextlib import closing
+
+    log = log.absolute()
+    if log == output or log.is_symlink() or (log.exists() and not log.is_file()):
+        raise ValueError("请在本次任务的私有目录单独指定导出清单")
+    try:
+        fd = os.open(log, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    except FileExistsError:
+        pass
+    else:
+        os.close(fd)
+    try:
+        with closing(sqlite3.connect(log)) as db:
+            with db:
+                db.execute("BEGIN IMMEDIATE")
+                tables = db.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()
+                if tables and tables != [("kingdee_exports",)]:
+                    raise ValueError("指定文件不是本任务的导出清单")
+                db.execute("CREATE TABLE IF NOT EXISTS kingdee_exports ("
+                           "request TEXT PRIMARY KEY, path TEXT UNIQUE NOT NULL, receipt TEXT)")
+                row = db.execute("SELECT path, receipt FROM kingdee_exports WHERE request=?", (key,)).fetchone()
+                if row:
+                    first, stamp = Path(row[0]), row[1]
+                    if not stamp:
+                        raise ValueError("相同请求在途或结果未明，先查原任务和落盘文件，未重导")
+                    if first != output and os.path.lexists(output):
+                        raise ValueError("另一个输出目标已存在，先核对原件，未重导")
+                    if not first.is_absolute() or receipt(first) != stamp:
+                        raise ValueError("原件与导出清单不符，未重导")
+                    emit({"step": "export-reused", "receipt": stamp, "output": str(first)})
+                    return 0
+                if os.path.lexists(output):
+                    raise ValueError("导出目标已存在，未重导")
+                db.execute("INSERT INTO kingdee_exports(request,path) VALUES (?,?)", (key, str(output)))
+
+            result = transfer()
+            if result != 0:
+                return result
+            stamp = receipt(output)
+            with db:
+                updated = db.execute("UPDATE kingdee_exports SET receipt=? WHERE request=? AND path=? "
+                                     "AND receipt IS NULL", (stamp, key, str(output)))
+                if updated.rowcount != 1:
+                    raise ValueError("导出后清单发生变化，核对原件，勿重试")
+    except sqlite3.Error as exc:
+        raise ValueError("导出清单冲突、锁定或不可用，先核对原任务及原件，勿重导") from exc
+    emit({"step": "export-receipt", "receipt": stamp, "output": str(output)})
+    return 0
+
+
+def scoped_export(args):
+    """Reuse a specific, caller-verified snapshot. Never cache files, infer freshness or replay an export."""
+    from hashlib import sha256
+    import os
+    import environment
+    from database import platform_settings
+    from platform_auth import platform_credentials
+
+    if (getattr(args, "mode", None) not in {"export", "export-zip", "trigger-export", "export-print",
+                                           "download", "document", "preview"}
+            or not getattr(args, "output", None) or getattr(args, "expect_dts", None)):
+        raise ValueError("复用仅支持有 --output 的导出或下载。核验原生动作请按原命令执行")
+    if not (args.export_snapshot or "").strip():
+        raise ValueError("请用 --export-snapshot 指定已核实的版本及业务范围")
+    output = args.output.absolute()
+    reuse = args.reuse_export
+    if output.is_symlink() or (reuse is not None and not output.is_file()):
+        raise ValueError("缺少原导出文件或路径为链接，未重导")
+    if args.export_log is not None and reuse is not None:
+        raise ValueError("导出清单与显式回执不能同时指定")
+    if args.export_log is None and reuse is None and output.exists():
+        raise ValueError("导出目标已存在，请先核对原回执及文件，未重导")
+    _, origin, account = platform_settings()
+    username = os.environ.get(environment.setting_name("USERNAME"), "").strip()
+    if not username:
+        username, _ = platform_credentials()
+    # Freeze arguments before transport selection changes the namespace.
+    options = {key: value for key, value in vars(args).items()
+               if key not in {"handler", "timeout", "verify_timeout", "output", "reuse_export", "export_log"}}
+    if "task_space" in options and options.get("transport") != "cli":
+        options["task_space"] = task_space(options["task_space"])
+    context = [str(environment.PROJECT_ROOT), origin, account, username, options, output.suffix.lower(),
+               profile().get("billExportFilters", {}).get(args.form, []) if args.command == "bill" else None]
+    def receipt(path):
+        if path.is_symlink() or not path.is_file() or not path.stat().st_size:
+            raise ValueError("导出结果缺失或为空，先检查原任务，未重试")
+        return sha256(json.dumps([context, file_sha256(path)], sort_keys=True, default=str).encode()).hexdigest()
+
+    if args.export_log is not None:
+        key = sha256(json.dumps(context, sort_keys=True, default=str).encode()).hexdigest()
+        return tracked_export(args.export_log, key, output, lambda: dispatch(args), receipt)
+    if reuse is None:
+        result = dispatch(args)
+        if result != 0:
+            return result
+    stamp = receipt(output)
+    if reuse is not None and stamp != reuse:
+        raise ValueError("导出回执与当前范围或文件内容不符，未重导")
+    emit({"step": "export-reused" if reuse is not None else "export-receipt", "receipt": stamp,
+          "output": str(output)})
+    return 0
+
+
+def dispatch(args):
+    if hasattr(args, "handler"):
+        return args.handler(args)
+    return {"metadata": metadata, "bill": bill, "template": template,
+            "resource": resource, "logs": monitor_logs, "query-template": query_template,
+            "junit": junit, "api-metadata": api_metadata,
+            "schedule-detect": schedule_detect, "workflow-check": workflow_check,
+            "conversion-check": conversion_check,
+            "integration-menu": list_integration_menu}[args.command](args)
+
+
 def main(argv=None):
     parser = build_parser()
     args = parser.parse_args(argv)
@@ -609,14 +789,9 @@ def main(argv=None):
         if args.command == "bill" and args.mode == "import" and (
                 not args.xlsx.is_file() or args.xlsx.suffix.lower() != ".xlsx"):
             parser.error("请传入已存在的 XLSX 文件")
-        if hasattr(args, "handler"):
-            return args.handler(args)
-        return {"metadata": metadata, "bill": bill, "template": template,
-                "resource": resource, "logs": monitor_logs, "query-template": query_template,
-                "junit": junit, "api-metadata": api_metadata,
-                "schedule-detect": schedule_detect, "workflow-check": workflow_check,
-                "conversion-check": conversion_check,
-                "integration-menu": list_integration_menu}[args.command](args)
+        if any(getattr(args, key, None) is not None for key in ("export_snapshot", "reuse_export", "export_log")):
+            return scoped_export(args)
+        return dispatch(args)
     except (ValueError, ImportError, OSError, BadZipFile, ParseError) as error:
         parser.exit(1, f"{error}\n")
 

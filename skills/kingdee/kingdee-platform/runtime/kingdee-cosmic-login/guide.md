@@ -34,7 +34,7 @@ python cosmic_login.py <base_url> <user> - <dc_id>
 - 检查现有 Cookie 用 `--check` 和进程变量 `KINGDEE_CLI_COOKIE`，不登录或写缓存。`text/json` 须用原 Cookie 复核控制台。`application/json` 沿用兼容检查，仍需核对部署的访客身份规则。False 表示未确认，不能据此重登。
 - 登录用 `-` 先复用站点、部署路径、数据中心和账号一致的私有会话，确需登录才读取 `KINGDEE_CLI_PASSWORD`。沿用本次任务的环境与私有配置，包括已授权的生产范围。不得从记忆、历史或无关工程搜凭据。Python 调用需共享会话时显式传 `reuse_cli_session=True`，见[同进程示例](examples.md)。
 
-已有会话复用和常规登录无需安装观测组件。只有平台要求额外验证时才查 `kingdee-observability` 的辅助文件和 `KINGDEE_CAPTCHA_PYTHON`。组件分开安装时，用 `KINGDEE_OBSERVABILITY_SKILL` 指定其根目录。缺件时说明所缺依赖，保留原身份和授权范围，不自动重登、换账号或接管其他设备。
+复用会话和常规登录不加载观测组件。只有平台要求额外验证时才检查[随包观测组件](../kingdee-observability/guide.md)的辅助文件和 `KINGDEE_CAPTCHA_PYTHON`。组件分开安装时，用 `KINGDEE_OBSERVABILITY_SKILL` 指定其根目录。缺件时说明所缺依赖，保留原身份和授权范围，不自动重登、换账号或接管其他设备。
 
 ## 失败恢复与输出
 

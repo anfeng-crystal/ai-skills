@@ -164,7 +164,9 @@ def captcha_candidate(content, project_root):
     interpreter = os.environ.get("KINGDEE_CAPTCHA_PYTHON") or str(project_root / "monitor-tools" / ".venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python"))
     # A separately installed plugin can live outside the login skill's parent.
     configured = os.environ.get("KINGDEE_OBSERVABILITY_SKILL")
-    base = SKILL_ROOT / "runtime" if (SKILL_ROOT / "runtime/kingdee-observability").is_dir() else SKILL_ROOT.parent
+    base = SKILL_ROOT / "runtime"
+    if SKILL_ROOT.parent.name == "runtime" and (SKILL_ROOT / "guide.md").is_file():
+        base = SKILL_ROOT.parent
     observation = Path(configured).expanduser() if configured else base / "kingdee-observability"
     helper = observation / "scripts" / "monitor-captcha-ocr.py"
     if not helper.is_file():

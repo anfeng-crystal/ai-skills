@@ -5,7 +5,7 @@
 ## TL;DR
 - 适用：下推、选单、来源追踪和转换结果处理。
 - 先抓：目标项目已引入并核验 `BotpUtils` / `PushResult` 时优先复用；缺少工具包时核对目标原生转换 API。
-- 跳转：只是保存/提交/审核改读 `operate-chain.md`；只是转换插件事件再读 `base/plugin/plugin-botp.md`。
+- 跳转：只是保存/提交/审核改读 [operate-chain.md](adv/operate-chain.md)；只是转换插件事件再读 `base/plugin/plugin-botp.md`。
 - 继续读全文：当你要确认上拉、链路追踪或后台自动下推模板时。
 
 ## 概述

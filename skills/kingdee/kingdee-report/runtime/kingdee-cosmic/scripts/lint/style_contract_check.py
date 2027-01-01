@@ -1,9 +1,10 @@
 # -*- coding: utf-8 -*-
-"""STYLE-024/026/027: type-sensitive suggestions must preserve business contracts."""
+"""检查取值语义与规则归属。"""
 
 import re
 from typing import List
 
+from . import data_access
 from .base import LintIssue, Severity
 
 
@@ -57,3 +58,67 @@ def check_contracts(filepath: str, lineno: int, line: str, raw_code: str) -> Lis
                 source_line=line.strip(),
             ))
     return issues
+
+
+_QUALIFIED_TYPE = re.compile(r"(?:[a-z_]\w*\s*\.\s*){2,}([A-Z]\w*)\b")
+
+
+def check_references(filepath, lines, root):
+    """从 Java 语法节点核对导入与校验归属，跳过注释、字符串与包声明。"""
+    source = data_access.text(root)
+    if "matches" not in source and "static" not in source and not _QUALIFIED_TYPE.search(source):
+        return
+    patterns = {}
+    owners, uses, variables = {}, [], set()
+    for node in data_access.walk(root):
+        kind = node.type
+        if kind == "import_declaration":
+            if any(part.type == "static" for part in node.children):
+                if any(part.type == "asterisk" for part in node.children):
+                    row = node.start_point[0]
+                    yield LintIssue(filepath, row + 1, Severity.WARNING, "STYLE-031", "静态通配导入隐藏了调用来源",
+                                    "业务方法用所属类调用，尤其是查询、鉴权、加锁和写入。常量和测试 DSL 按项目约定。", lines[row].strip())
+                continue
+            path = re.sub(r"\s+", "", data_access.text(node)[6:-1])
+            if not path.endswith(".*"):
+                owners.setdefault(path.split(".")[-1], set()).add(path)
+        elif kind in {"class_declaration", "interface_declaration", "enum_declaration", "record_declaration"}:
+            owners.setdefault(data_access.text(node.child_by_field_name("name")), set()).add("")
+        elif kind in {"formal_parameter", "variable_declarator", "enhanced_for_statement"}:
+            variables.add(data_access.text(node.child_by_field_name("name")))
+        elif kind == "method_invocation" and data_access.text(node.child_by_field_name("name")) == "matches":
+            receiver, _, args = data_access.call_parts(node)
+            if receiver and len(args) == 1 and args[0].type == "string_literal":
+                owner = node.parent
+                while owner and owner.type not in {"method_declaration", "constructor_declaration"}:
+                    owner = owner.parent
+                if owner:
+                    patterns.setdefault(args[0].text, []).append((owner.start_byte, node.start_point[0]))
+        elif kind in {"scoped_type_identifier", "field_access", "scoped_identifier"}:
+            if node.parent.type == kind or (kind == "scoped_identifier" and
+                    node.parent.type not in {"annotation", "marker_annotation"}):
+                continue
+            match = _QUALIFIED_TYPE.match(data_access.text(node))
+            if not match:
+                continue
+            short, path = match[1], re.sub(r"\s+", "", match[0])
+            if (kind == "field_access" and short.isupper() and match.end() == len(data_access.text(node))
+                    and node.parent.type not in {"method_invocation", "method_reference"}):
+                continue
+            uses.append((node, short, path))
+            owners.setdefault(short, set()).add(path)
+
+    for node, short, path in uses:
+        if len(owners[short]) > 1 or (node.type == "field_access" and path.split(".")[0] in variables):
+            continue
+        row = node.start_point[0]
+        yield LintIssue(filepath, row + 1, Severity.WARNING, "STYLE-030", f"代码中直接引用全类名 {path}",
+                        f"用短类名 {short}，按需显式 import。保留同名冲突所需的限定。", lines[row].strip())
+
+    for sites in patterns.values():
+        if len({owner for owner, _ in sites}) > 1:
+            row = sites[0][1]
+            yield LintIssue(filepath, row + 1, Severity.WARNING, "STYLE-032",
+                            "多个方法使用相同匹配表达式，行号 " + ", ".join(str(i + 1) for _, i in sites),
+                            "核对规则归属。相同规则在原职责处维护一份，保留各入口的触发时机和空值处理。",
+                            lines[row].strip())

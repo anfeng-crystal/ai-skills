@@ -6,11 +6,11 @@
 - 先抓：先看对应插件类型的生命周期图，再看“放置策略速查”。
 - 边界：本页只解决“事件先后顺序 + 适合放什么逻辑”；具体方法签名、原生事件全集仍回各插件文档确认。
 - 跳转：
-  - 表单 / 单据：`plugin-base.md`、`plugin-form.md`、`plugin-bill.md`
-  - 列表：`plugin-base.md`、`plugin-list.md`
-  - 操作：`plugin-base.md`、`plugin-operation.md`
-  - 转换：`plugin-botp.md`
-  - 反写：`plugin-writeback.md`
+  - 表单 / 单据：`plugin-base.md`、[plugin-form.md](../base/plugin/plugin-form.md)、[plugin-bill.md](../base/plugin/plugin-bill.md)
+  - 列表：`plugin-base.md`、[plugin-list.md](../base/plugin/plugin-list.md)
+  - 操作：`plugin-base.md`、[plugin-operation.md](../base/plugin/plugin-operation.md)
+  - 转换：[plugin-botp.md](../base/plugin/plugin-botp.md)
+  - 反写：[plugin-writeback.md](../base/plugin/plugin-writeback.md)
 
 ## 一页总原则
 
@@ -196,5 +196,5 @@ flowchart TD
 
 - 只是不确定“该放哪个事件”：本页足够。
 - 要确认方法签名：回 [plugin-base.md](plugin-base.md) 或对应原生插件文档。
-- 要确认具体控件/字段联动做法：回对应 `form-utils.md`、`plugin-form.md`、`plugin-bill.md`。
-- 要确认转换 / 反写事件细节：回 `plugin-botp.md`、`plugin-writeback.md`。
+- 要确认具体控件/字段联动做法：回对应 `form-utils.md`、[plugin-form.md](../base/plugin/plugin-form.md)、[plugin-bill.md](../base/plugin/plugin-bill.md)。
+- 要确认转换 / 反写事件细节：回 [plugin-botp.md](../base/plugin/plugin-botp.md)、[plugin-writeback.md](../base/plugin/plugin-writeback.md)。

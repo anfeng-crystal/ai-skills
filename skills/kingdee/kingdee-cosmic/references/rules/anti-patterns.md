@@ -55,13 +55,13 @@
 |---|---|---|---|
 | `StringUtils.*Blank/*Empty/*equals` | 替换时可能改变空白或比较语义 | 仅复用现有等价写法 | `[B层]` |
 | `!= null && !collection.isEmpty()` | 风格差异 | 有等价工具时可复用，局部判断可保留 | `[B层]` |
-| 散落调用 `OperationServiceHelper.save/submit/audit` | 缺少错误聚合 | 使用 `OpUtils` 或 `OperateChain` | `[B层]` |
-| `new PushArgs(...)` / `new DrawArgs(...)` | 手拼转换参数，重复样板多 | 使用 `BotpUtils` | `[B层]` |
+| 散落调用 `OperationServiceHelper.save/submit/audit` | 遗漏逐单失败 | 复用等价操作入口或直接核对原生返回值 | `[B层]` |
+| `new PushArgs(...)` / `new DrawArgs(...)` | 转换条件不一致 | 核对同类转换，按现有依赖复用或用公开 API | `[B层]` |
 | `BusinessDataServiceHelper.loadFromCache(...)` 以外反复查基础资料 | 容易退化成逐条查询 | 优先 `loadFromCache(...)` 或批量查询 | `[B层]` |
 | `new Thread(...)` | 绕开平台线程池，丢失统一监控、资源回收和 `RequestContext` 传递 | 使用 `kd.bos.threads.ThreadPools` | `[B层]` |
 | `Executors.*` | 直接使用 JDK 线程池，无法遵守平台线程治理约束 | 使用 `ThreadPools.new*` / `ThreadPools.executeOnce*` | `[B层]` |
 | `QueryServiceHelper.queryOne(...) != null` | 以"取一条"代替"判存在"，多做对象构造和字段读取 | 使用 `QueryServiceHelper.exists(...)` | `[B层]` |
-| `dynamicObject.get("a.b.c")` | 深链取值不安全 | 使用 `DynamicObjectUtils` 安全取值 | `[B层]` |
+| `dynamicObject.get("a.b.c")` | 混淆投影与关联，忽略空值 | 核对字段，按现有语义判空或复用安全取值 | `[B层]` |
 | 直接用 `DB` 执行物理 SQL | 绕过实体和权限边界 | 按[平台查询和例外](../query-dataset.md#底层-db-的适用条件)核对 | `[A层]` → `DATA-001` |
 | 循环或逐行回调中查主键、按日期取数、加载权限数据、保存或删除 | N+1 调用 | 按[分批条件](../query-dataset.md#平台查询入口)归集，保留权限、日期和操作语义 | `[A层]` → `STYLE-015` |
 | 循环中出现 `ORM.create(...)` | 频繁创建 ORM | 先批量组织数据，按批次处理 | `[B层]` → `STYLE-022` |

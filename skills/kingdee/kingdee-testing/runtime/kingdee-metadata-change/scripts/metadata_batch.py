@@ -19,6 +19,9 @@ REFERENCE_TAGS = {"ParentId", "InheritPath", "EntityId", "BaseEntityId", "BillEn
 
 
 def add_review_batch(subparsers):
+    inspect = subparsers.add_parser("inspect-required", help="Read local field, button and operation declarations without a candidate or report")
+    inspect.add_argument("packages", type=Path, nargs="+")
+    inspect.add_argument("--knowledge", help="Also show matching standard ancestors from @dev, @prod or a verified directory")
     batch = subparsers.add_parser("review-batch", help="Compare local metadata snapshots and review the affected ZIPs")
     batch.add_argument("before", type=Path)
     batch.add_argument("candidate", type=Path)
@@ -28,6 +31,7 @@ def add_review_batch(subparsers):
                        help="Runtime entity JSON from the target (repeatable)")
     batch.add_argument("--function-registry", type=Path)
     batch.add_argument("--review-layout", action="store_true")
+    batch.add_argument("--review-required", action="store_true", help="Compare field requirements, button checks and operation validations")
     batch.add_argument("--control-key", action="append", help="Compare local declarations for this exact control Key (repeatable)")
     batch.add_argument("--brief", action="store_true", help="Show object actions and the first discrepancies")
     batch.add_argument("--force", action="store_true", help="Repeat all local checks without using receipts")
@@ -71,6 +75,108 @@ def write_report(path, payload):
         temporary.unlink(missing_ok=True)
 
 
+def properties(node, fields):
+    item = {k: node.get(k) for k in ("oid", "action") if k in node.attrib}
+    for prop in node:
+        name = prop.tag.rsplit("}", 1)[-1]
+        if name in fields:
+            value = (prop.text or "").strip()
+            item[name] = {"action": prop.get("action"), "value": value} if prop.get("action") else value
+    return item
+
+
+def required_declarations(root):
+    """Preserve the local operation and validation identities, including inherited edits without a Key."""
+    for node in root.iter():
+        tag = node.tag.rsplit("}", 1)[-1]
+        if tag == "Operation":
+            for validation in node.findall("{*}Validations/{*}MustInputValidation"):
+                yield {"operation": properties(node, {"Key", "Name", "Id"}),
+                       "validation": properties(validation, {"Id", "Enabled", "SkipMustInput"})}
+        elif tag.endswith("Field") and any(node.find("{*}" + k) is not None for k in ("MustInput", "MustInputCondition")):
+            yield {"field": properties(node, {"Key", "Id", "MustInput", "MustInputCondition"})}
+        elif tag.endswith("Ap") and node.find("{*}CommitValidate") is not None:
+            yield {"button": properties(node, {"Key", "Id", "OperationKey", "CommitValidate"})}
+
+
+def snapshot_requirements(root):
+    """Local declarations, including unnamed inherited overrides. Missing is not false."""
+    designs = [root] if root.tag.rsplit("}", 1)[-1] in DESIGN_TAGS else root.findall("{*}DesignMetas/*")
+    units = [{"kind": unit.tag.rsplit("}", 1)[-1],
+              **properties(unit, {"Id", "Number", "Version", "ParentId", "InheritPath", "EntityId"})}
+             for unit in designs if unit.tag.rsplit("}", 1)[-1] in DESIGN_TAGS]
+    fields, buttons, operations = [], [], []
+    for node in root.iter():
+        tag = node.tag.rsplit("}", 1)[-1]
+        if tag == "Operation":
+            item = properties(node, {"Key", "Name", "Id", "OperationType"})
+            checks = []
+            for validation in node.findall("{*}Validations/{*}MustInputValidation"):
+                rule = properties(validation, {"Id", "Enabled", "SkipMustInput", "PreCondition"})
+                conditions = [c.text for c in validation.findall(".//{*}RuleCondition") if c.text]
+                if conditions:
+                    if rule.get("PreCondition") == "":
+                        del rule["PreCondition"]
+                    rule["conditions"] = conditions
+                checks.append(rule)
+            if item or checks:
+                operations.append({**item, "localChecks": checks})
+        elif tag.endswith("Field"):
+            item = properties(node, {"Key", "Id", "MustInput", "MustInputCondition"})
+            if "MustInput" in item or "MustInputCondition" in item:
+                raw = item.get("MustInputCondition")
+                if isinstance(raw, str) and raw.startswith("{"):
+                    try:
+                        parsed = json.loads(raw)
+                    except ValueError:
+                        parsed = None
+                    if isinstance(parsed, dict) and parsed.get("RuleCondition"):
+                        item["MustInputCondition"] = parsed["RuleCondition"]
+                fields.append(item)
+        elif tag.endswith("Ap"):
+            item = properties(node, {"Key", "Id", "OperationKey", "CommitValidate", "Visible", "Invisible", "Text", "Name", "ShowStatus"})
+            if "OperationKey" in item or "CommitValidate" in item or (tag == "BarItemAp" and item.get("oid")):
+                buttons.append(item)
+    return {"designs": units, "fields": fields, "buttons": buttons, "operations": operations}
+
+
+def inspect_required(paths, knowledge=None):
+    result = []
+    ancestors = {}
+    if knowledge:
+        from metadata_author import Knowledge, expand_units
+        from metadata_knowledge import ContractError, knowledge_path
+        try:
+            catalog = Knowledge(knowledge_path(knowledge))
+        except ContractError as exc:
+            raise ValueError(str(exc)) from exc
+
+    def collect(root):
+        if knowledge:
+            for unit in expand_units(root, ""):
+                for parent, record in catalog.resolve_standard_chain(unit):
+                    key = (unit["kind"], record["fid"])
+                    if key not in ancestors:
+                        ancestors[key] = {"kind": key[0], "id": key[1], "number": record.get("fnumber"),
+                                          "version": record.get("fversion"), **snapshot_requirements(parent)}
+        return snapshot_requirements(root)
+
+    for path in paths:
+        data = guard.inspect_package(path, read_input(path), xml_details=collect)
+        if not guard.valid(data):
+            raise ValueError(f"invalid archive or XML: {path.name}")
+        members = [item for item in data["xml"] if item["designs"]]
+        if not members:
+            raise ValueError(f"no form or entity design: {path.name}")
+        result.append({"package": str(path), "sha256": data["sha256"], "members": members})
+    output = {"packages": result}
+    if knowledge:
+        source = catalog.manifest["source"]
+        output["knowledge"] = {"environment": catalog.environment, "capturedAt": source.get("snapshot_captured_at_utc"),
+                               "ancestors": list(ancestors.values())}
+    return output
+
+
 def selected_controls(root, keys):
     """Keep all matches, including icons and duplicate keys in nested views. Do not infer runtime state."""
     views = {"ListMeta": "list", "MobMeta": "mobile", "MobListMeta": "cards"}
@@ -88,19 +194,10 @@ def selected_controls(root, keys):
         key = (props["Key"].text or "").strip() if "Key" in props else ""
         if key not in keys:
             continue
-        item = {"view": view, "tag": tag, "key": key}
-        for name in ("oid", "action"):
-            if name in node.attrib:
-                item[name] = node.get(name)
-        for name, prop in props.items():
-            if name not in fields:
-                continue
-            value = (prop.text or "").strip()
-            item[name] = {"action": prop.get("action"), "value": value} if prop.get("action") else value
-        yield item
+        yield {"view": view, "tag": tag, "key": key, **properties(node, fields)}
 
 
-def xml_details(root, control_keys=()):
+def xml_details(root, control_keys=(), required=False):
     def tag(node):
         return node.tag.rsplit("}", 1)[-1]
 
@@ -125,12 +222,13 @@ def xml_details(root, control_keys=()):
     declared = [guard.child_text(node, "Number") for group in root if tag(group) == "DesignMetas" for node in group]
     return {"packageId": guard.child_text(root, "Id"), "packageVersion": guard.child_text(root, "Version"),
             "controls": list(selected_controls(root, control_keys)) if control_keys else [],
+            "required": list(required_declarations(root)) if required else [],
             "declared": declared,
             "logicalNames": sorted(names), "identities": sorted(identities), "references": sorted(references)}
 
 
-def inventory(path, raw, control_keys=()):
-    info = guard.inspect_package(path, raw, xml_details=lambda root: xml_details(root, control_keys))
+def inventory(path, raw, control_keys=(), required=False):
+    info = guard.inspect_package(path, raw, xml_details=lambda root: xml_details(root, control_keys, required))
     if not guard.valid(info):
         raise ValueError("invalid archive or XML")
     # A language member identifies its owner by object, root ID and version.
@@ -156,11 +254,13 @@ def inventory(path, raw, control_keys=()):
             selected[ctrl["key"]].append({"member": item["entry"], **ctrl})
     return {"names": names, "members": guard.member_hashes(path, info),
             **({"controls": dict(selected)} if control_keys else {}),
+            **({"required": [{"member": item["entry"], **decl} for item in info["xml"]
+                             for decl in item["required"]]} if required else {}),
             "identities": sorted({key for item in info["xml"] for key in item["identities"]}),
             "references": sorted({key for item in info["xml"] for key in item["references"]})}
 
 
-def snapshot(root, side, prior, current, issues, counts, control_keys=()):
+def snapshot(root, side, prior, current, issues, counts, control_keys=(), required=False):
     indexed = {}
     for relative, path in sorted(guard.batch_files(root).items()):
         try:
@@ -169,7 +269,7 @@ def snapshot(root, side, prior, current, issues, counts, control_keys=()):
             item = current.get(fingerprint) or prior.get(fingerprint)
             if item is None:
                 counts["inventoryChecked"] += 1
-                item = inventory(path, raw, control_keys)
+                item = inventory(path, raw, control_keys, required)
             else:
                 counts["inventoryReused"] += 1
         except (OSError, ValueError, RuntimeError) as exc:
@@ -262,10 +362,12 @@ def review_batch(args):
     keys = set(getattr(args, "control_key", None) or ())
     if any(not key.strip() or key.strip() != key for key in keys):
         raise ValueError("control keys must be nonempty without surrounding whitespace")
-    # Only the inventory projection depends on the selected keys. Keep successful formula checks.
-    cached = prior["inventory"] if prior.get("controlKeys", []) == sorted(keys) else {}
-    before = snapshot(before_root, "before", cached, inventories, issues, counts, keys)
-    candidate = snapshot(candidate_root, "candidate", cached, inventories, issues, counts, keys)
+    # Rebuild a changed projection without discarding successful formula checks.
+    required = getattr(args, "review_required", False)
+    same = prior.get("controlKeys", []) == sorted(keys) and prior.get("reviewRequired", False) == required
+    cached = prior["inventory"] if same else {}
+    before = snapshot(before_root, "before", cached, inventories, issues, counts, keys, required)
+    candidate = snapshot(candidate_root, "candidate", cached, inventories, issues, counts, keys, required)
     incomplete = {item["side"] for item in issues}
     if not before and not candidate:
         issues.append({"code": "empty-batch"})
@@ -273,6 +375,10 @@ def review_batch(args):
     _, edges = associations(candidate, "candidate", issues, owners)
     names = sorted(before.keys() | candidate.keys())
     rows = {name: difference(before.get(name), candidate.get(name)) for name in names}
+    if required:
+        for name, row in rows.items():
+            row["required"] = {"before": before.get(name, {}).get("required", []),
+                               "candidate": candidate.get(name, {}).get("required", [])}
     controls = []
     if keys:
         for name, row in rows.items():
@@ -331,6 +437,7 @@ def review_batch(args):
         summary["unresolvedReferences"] = len(refs)
         summary["firstReference"] = refs[0]
     write_report(output, {"checker": checker, "rules": rules, "summary": summary, "rows": rows,
+                          **({"reviewRequired": True} if required else {}),
                           **({"controlKeys": sorted(keys)} if keys else {}),
                           "issues": issues, "inventory": inventories, "passed": passed})
     if getattr(args, "brief", False):
@@ -340,4 +447,15 @@ def review_batch(args):
         summary["controls"] = controls[:10] if getattr(args, "brief", False) else controls
         summary["controlCount"] = len(controls)
         summary["unmatchedControlKeys"] = sorted(keys - {c["key"] for c in controls})
+    if required:
+        def project(entries):
+            if not getattr(args, "brief", False):
+                return entries
+            ops = [e for e in entries if "operation" in e]
+            return {"fields": sum("field" in e for e in entries), "buttons": sum("button" in e for e in entries),
+                    "operationCount": len(ops),
+                    "operations": [{"operation": e["operation"], "validation": e["validation"]} for e in ops[:10]]}
+        summary["required"] = {name: {side: project(entries) for side, entries in rows[name]["required"].items()}
+                               for name in (names[:10] if getattr(args, "brief", False) else names)}
+        summary["requiredObjectCount"] = len(names)
     return summary, 2 if issues else 0

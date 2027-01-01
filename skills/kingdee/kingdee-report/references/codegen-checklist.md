@@ -15,8 +15,8 @@
 ## 实现和验收
 
 - Java 表格查询覆盖 `AbstractReportListDataPlugin.query`，按类型读取 `FilterInfo`，将适用条件和必要列传到各来源。按[架构选型](architecture-patterns.md)决定聚合、关联和派生顺序。只引入实际使用的包、常量和辅助方法，异常按项目规范记录并保留原因。
-- 使用项目构建及模块测试。单测组装时可隔离远端查询，按实际投影和别名供值，断言最终行列、类型、遍历和关闭。改 Algo 运算须在项目支持的受管线程与上下文实跑，见离线执行（`kingdee-testing/references/unit-test-generation.md`）。AlgoX 分别验证输入、输出、提交及结果读取。
-- KingScript（`kingdee-kingscript/references/official-report-support.md`）复用报表字段和数据检查，按目标 `.d.ts` 与脚本验证入口执行。
+- 使用项目构建及模块测试。单测组装时可隔离远端查询，按实际投影和别名供值，断言最终行列、类型、遍历和关闭。改 Algo 运算须在项目支持的受管线程与上下文实跑，见[离线执行](unit-test-generation.md)。AlgoX 分别验证输入、输出、提交及结果读取。
+- [KingScript](official-report-support.md)复用报表字段和数据检查，按目标 `.d.ts` 与脚本验证入口执行。
 
 ## 导出与接口对账
 

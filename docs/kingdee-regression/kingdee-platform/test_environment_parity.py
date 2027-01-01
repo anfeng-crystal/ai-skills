@@ -92,6 +92,131 @@ class EnvironmentParityTests(unittest.TestCase):
         environment.config_path(label).write_text(json.dumps(config))
         return config
 
+    def test_export_receipt_reuses_only_the_checked_snapshot(self):
+        parser = cli.build_parser()
+        os.environ.update(KINGDEE_DEV_USERNAME="one", KINGDEE_PROD_USERNAME="one")
+        flags = ["--env", "dev", "--export-snapshot", "org1/role1/v3"]
+        dest = self.project / "item.zip"
+        modes = {"export", "export-zip", "trigger-export", "export-print", "download", "document", "preview"}
+        routes = set()
+
+        def transfer(args):
+            args.output.write_bytes(b"checked")
+            return 0
+
+        def rejected(argv):
+            with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as error:
+                cli.main(argv)
+            self.assertEqual(error.exception.code, 1)
+
+        with patch.object(cli, "build_parser", return_value=parser), patch.object(cli, "emit") as emit, \
+                patch.object(cli, "dispatch", side_effect=transfer) as send:
+            for argv in parser_cases(parser, self.project / "file.xlsx"):
+                args = parser.parse_args(argv)
+                if getattr(args, "mode", None) not in modes or not hasattr(args, "output"):
+                    continue
+                if "--output" in argv:
+                    argv = argv[:argv.index("--output")]
+                argv += ["--output", str(dest)]
+                with self.subTest(command=args.command, mode=args.mode):
+                    routes.add((args.command, args.mode))
+                    send.reset_mock()
+                    self.assertEqual(cli.main(flags + argv), 0)
+                    self.assertEqual(emit.call_args.args[0]["step"], "export-receipt")
+                    reuse = ["--reuse-export", emit.call_args.args[0]["receipt"]]
+                    self.assertEqual(cli.main(flags + reuse + argv), 0)
+                    self.assertEqual(emit.call_args.args[0]["step"], "export-reused")
+                    rejected(flags + argv)
+                    rejected(flags[:-1] + ["org2/role1/v3"] + reuse + argv)
+                    rejected(flags[:-1] + ["org1/role1/v4"] + reuse + argv)
+                    dest.write_bytes(b"changed")
+                    rejected(flags + reuse + argv)
+                    dest.unlink()
+                    rejected(flags + reuse + argv)
+                    send.assert_called_once()
+            self.assertGreaterEqual(len(routes), 22)
+            print(f"Export receipt routes: {len(routes)}")
+            send.reset_mock()
+            bill = ["bill", "export", "form1", "doc1", "--template", "T1", "--output", str(dest)]
+            self.assertEqual(cli.main(flags + bill), 0)
+            reuse = ["--reuse-export", emit.call_args.args[0]["receipt"]]
+            rejected(flags[:2] + reuse + bill)
+            rejected(flags + reuse + bill[:-2])
+            rejected(flags + reuse + ["metadata", "export", "form1", "--discard"])
+            rejected(flags + reuse + ["service-flow", "export", "A", "--expect-dts", "a.dts", *bill[-2:]])
+            rejected(flags + reuse + ["bill", "export", "form1", "doc2", *bill[4:]])
+            rejected(flags + reuse + [*bill[:5], "T2", *bill[-2:]])
+            rejected(["--env", "prod", *flags[2:], *reuse, *bill])
+            with patch.dict(os.environ, KINGDEE_DEV_USERNAME="two"):
+                rejected(flags + reuse + bill)
+            self.write_site("dev", account="111")
+            rejected(flags + reuse + bill)
+            self.write_site("dev", origin="https://other.invalid")
+            rejected(flags + reuse + bill)
+            self.write_site("dev")
+            with patch.object(cli, "profile", return_value={"billExportFilters": {"form1": ["other"]}}):
+                rejected(flags + reuse + bill)
+            self.assertEqual(cli.main(flags + reuse + bill), 0)
+            dest.write_bytes(b"")
+            rejected(flags + reuse + bill)
+            dest.unlink()
+            if os.name != "nt":
+                dest.symlink_to(self.project / "missing")
+                rejected(flags + bill)
+                self.assertFalse(dest.exists())
+            send.assert_called_once()
+
+    def test_export_log_reuse_scopes_failures_and_inflight(self):
+        os.environ["KINGDEE_DEV_USERNAME"] = "one"
+        parser = cli.build_parser()
+        log, target, alt = (self.project / name for name in ("exports.sqlite", "a.zip", "b.zip"))
+        flags = ["--env", "dev", "--export-log", str(log), "--export-snapshot", "role1-v1"]
+        first = ["metadata", "export", "main", "--output", str(target)]
+        rename = [*first[:-1], str(alt)]
+
+        def rejected(argv):
+            with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as error:
+                cli.main(argv)
+            self.assertEqual(error.exception.code, 1)
+
+        def transfer(args):
+            rejected(flags + rename)
+            args.output.write_bytes(b"checked")
+            return 0
+
+        with patch.object(cli, "build_parser", return_value=parser), patch.object(cli, "emit") as emit, \
+                patch.object(cli, "dispatch", side_effect=transfer) as send:
+            rejected(flags[:-2] + first)
+            rejected(flags + ["--reuse-export", "token"] + first)
+            rejected(flags + ["metadata", "export", "main", "--discard"])
+            rejected(flags + ["service-flow", "export", "item", "--expect-dts", "sample.dts", "--output", "n.dts"])
+            self.assertFalse(log.exists())
+            self.assertEqual(cli.main(flags + first), 0)
+            stamp = emit.call_args.args[0]["receipt"]
+            for args in [first, rename]:
+                self.assertEqual(cli.main(flags + args), 0)
+                self.assertEqual(emit.call_args.args[0], {"step": "export-reused", "receipt": stamp,
+                                                         "output": str(target)})
+            self.assertFalse(alt.exists())
+            self.assertEqual(cli.main(flags[:2] + flags[-2:] + ["--reuse-export", stamp] + first), 0)
+            with patch.dict(os.environ, KINGDEE_DEV_USERNAME="two"):
+                rejected(flags + first)
+            alt.write_bytes(b"other")
+            rejected(flags + rename)
+            self.assertEqual(alt.read_bytes(), b"other")
+            alt.unlink()
+            target.write_bytes(b"modified")
+            rejected(flags + rename)
+            target.unlink()
+            rejected(flags + rename)
+            self.assertEqual(send.call_count, 1)
+            send.side_effect = None
+            send.return_value = 1
+            v2 = [*flags[:-1], "role1-v2"]
+            self.assertEqual(cli.main(v2 + rename), 1)
+            rejected(v2 + rename)
+            self.assertEqual(send.call_count, 2)
+
     def test_each_real_argparse_leaf_dispatches_after_environment_selection(self):
         parser = cli.build_parser()
         xlsx = self.project / "candidate.xlsx"
@@ -237,6 +362,36 @@ class EnvironmentParityTests(unittest.TestCase):
                             database.check_environment(config)
                     else:
                         database.check_environment(config)
+
+    def test_dedicated_route_keeps_same_named_databases_distinct(self):
+        for label in LABELS:
+            environment.select(label)
+            profile = environment.profile()
+            profile["dbRoutes"] = {"eip": "shared", "other": "shared"}
+            for empty in (None, []):
+                profile["dbRoutesWithHosts"] = empty
+                self.assertIs(type(database.route_database("eip")), str)
+            for invalid in ("other_eip", {"eip":True}, [None], ["!"]):
+                profile["dbRoutesWithHosts"] = invalid
+                with self.assertRaisesRegex(ValueError, "dbRoutesWithHosts"):
+                    database.route_database("eip")
+            profile["dbRoutesWithHosts"] = ["eip"]
+            self.assertIs(type(database.route_database("other")), str)
+            route = database.route_database("eip")
+            with patch.object(database, "import_module") as importer:
+                helper = importer.return_value
+                helper.validate_config.side_effect = lambda path, **kw: (json.loads(path.read_text()), [])
+                key = f"KINGDEE_{label.upper()}_EIP_DB_HOSTS"
+                for value in (None, "", "node.invalid,"):
+                    helper.read_dotenv.return_value = {key: value}
+                    with self.assertRaisesRegex(ValueError, key):
+                        database.connect_database(route)
+                helper.connect_metadata_db.assert_not_called()
+                helper.read_dotenv.return_value = {key: "a.invalid, b.invalid"}
+                conn = database.connect_database(route)
+                db = helper.connect_metadata_db.call_args.args[0]["metadataAnalyzer"]["database"]
+                self.assertEqual(("shared", "a.invalid,b.invalid"), (db["dbname"], db["host"]))
+                conn.set_session.assert_called_once_with(readonly=True)
 
     def test_same_site_distinct_data_centers_and_same_origin_collision(self):
         self.write_site("dev", origin="https://Shared.invalid:443/ierp", account="110")

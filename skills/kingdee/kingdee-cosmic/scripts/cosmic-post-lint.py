@@ -114,7 +114,7 @@ def check_file(filepath: str, strict: bool = False) -> List[LintIssue]:
         issues.extend(checker["module"].check(filepath, lines))
 
     for issue in issues:
-        if issue.rule_id in A_LAYER_RULE_IDS and issue.severity != Severity.ERROR:
+        if issue.rule_id in A_LAYER_RULE_IDS or (strict and issue.rule_id == "STYLE-030"):
             issue.severity = Severity.ERROR
 
     return issues
@@ -242,12 +242,12 @@ def main():
     parser.add_argument("--fix-hint", action="store_true", help="显示修复建议")
     parser.add_argument("--json", action="store_true", help="输出 JSON 格式（适合 CI）")
     parser.add_argument("--strict", action="store_true",
-                        help="严格模式：额外启用 C 层验证来源治理检查")
+                        help="交付检查，代码中直接使用全类名报错，并提示验证来源")
     parser.add_argument("--min-severity", choices=["error", "warning", "info"],
                         default="info", help="最低报告级别 (默认: info)")
 
     parser.add_argument("--compare-performance", nargs=2, metavar=("BEFORE.json", "AFTER.json"),
-                        help="优化验收。比较两次实测的 context、scenarios、结果 CSV 和指标中位数")
+                        help="优化验收。核对口径、结果 CSV、指标中位数和已声明的 SQL 上限")
     args = parser.parse_args()
 
     severity_filter = {

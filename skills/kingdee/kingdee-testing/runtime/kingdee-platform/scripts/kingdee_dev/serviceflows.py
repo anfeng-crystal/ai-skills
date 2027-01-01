@@ -32,8 +32,11 @@ def add_service_flow_command(commands):
         subcommand.set_defaults(verify_timeout=0, handler=run_service_flow)
         if mode == "show":
             for reader in (subcommand, legacy_show):
-                reader.add_argument("--isolated-browser", action="store_true",
+                source = reader.add_mutually_exclusive_group()
+                source.add_argument("--isolated-browser", action="store_true",
                                     help="使用临时无头 Chromium 只读核对所选环境的详情，不接管其他设备")
+                source.add_argument("--db-only", action="store_true",
+                                    help="只读流程状态、当前版本发布记录和资源别名，不打开浏览器或导出 DTS")
         if mode == "create":
             subcommand.add_argument("--name", required=True)
             subcommand.add_argument("--parameters", type=Path, help="包含有序简单值变量的 JSON 数组")
@@ -343,6 +346,18 @@ def run_service_flow(args):
         require_unused_flow_code(args.code)
         invoke("service-flow-create", args.timeout, context={"code": args.code, "name": name, "parameters": parameters})
     flow = service_flow(args.code)
+    if args.mode == "show" and getattr(args, "db_only", False):
+        version = flow["fversion"]
+        if version is None:
+            raise ValueError("服务流程缺少当前版本，无法核对发布记录")
+        ids = release_ids(flow["fid"], version)
+        match = "missing" if not ids else "unique" if len(ids) == 1 else "ambiguous"
+        flags = {"0": False, "1": True}
+        emit_flow({"step": "service-flow-state-readback", "code": args.code, "id": str(flow["fid"]),
+                   "version": version, "released": flags.get(flow["fis_released"]), "enabled": flags.get(flow["fenable"]),
+                   "releaseMatch": match, "releaseId": str(ids[0]) if len(ids) == 1 else None,
+                   "resources": flow["resources"]})
+        return 0
     if args.mode == "copy":
         return copy_flow(args, flow)
     if args.mode == "update":

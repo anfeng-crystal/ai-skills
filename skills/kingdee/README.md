@@ -1,14 +1,12 @@
 # Kingdee Cosmic Skills
 
-[苍穹 Java](kingdee-cosmic/SKILL.md#查改已有-java) 按字段和调用处读取相关分支。多入口回填用相同旧值验证覆盖与保留，优先在原有职责内维护。
-
 PC 业务验收支持按完整中文名定位运行菜单、核对常规字段和接收原生报表下载。多实体查库时，管理中心无候选可按同工程同环境的 `dbRoutes` 逐表做只读验证。详见[菜单](kingdee-platform/references/platform-cli-manual.md#查询菜单)、[字段与导出](kingdee-testing/SKILL.md#触发条件与验收输入)和[业务库定位](kingdee-metadata-analyzer/references/database-routing.md#同工程已配置的路由)。
 
 已知中文名称，可用 `kingdee-menu.py --lookup` 定位实际菜单，或用 `numbering inspect --app 应用编码 --names 名称甲 名称乙` 核对同一应用的多项编码规则。脱敏对账的 `delta --values` 同时列出未变化表的覆盖范围与各异常的预期和实值。
 
 原生 `record new` 可回报新增页收到的编码初值 `initialNumber`。清理已核实的草稿时，列表无法定位可用 `record delete --detail` 按主键预检。只有明确加 `--apply` 才执行。
 
-按当前交付结果选择一个主责入口。查口径先找业务实现，执行指定平台动作找 `kingdee-platform`，判断业务能否使用找 `kingdee-testing`。安装依赖只保证文件可用，按缺失证据再查其他入口。
+按当前交付结果选择一个主责入口。查口径先找业务实现，执行指定平台动作找 `kingdee-platform`，判断业务能否使用找 `kingdee-testing`。各入口自带所需的参考资料和脚本，不从相邻 Skill 读取。
 
 - 同一任务、对象与版本，先查已有记录和差异，再读相关章节、方法、节点或日志片段。证据冲突、继承或共用逻辑受影响时扩查。独立任务按需重新取证。
 - 局部修改优先给出变更差异、影响和验证结果。要求完整文件、候选包或正式交付时保留完整产物。权限、整批预检、恢复和业务验收按原范围执行。
@@ -37,7 +35,13 @@ macOS、Linux 和 Windows 上可完整复制任一 `kingdee-*` 目录。测试�
 
 ## 批次变更与验收
 
-在元数据变更入口用 `review-batch --control-key` 核对同键控件的原件和候选声明。暂存、发布或撤销后先检查当前页，再重开核实。PC 脚本用 `ui.assertState` 比对按钮、占位符、锁定和可见性，回归清单用 `requiredCases` 检查缺项。已有查询响应时可在 OpenAPI 客户端用 `query_check.py` 离线对账，不会重新调用接口。
+用 `review-batch --control-key` 比对同键控件，暂存和发布的必录差异用 `--review-required` 查字段、按钮和操作校验。暂存、发布或撤销后先检查当前页，再重开核实。PC 脚本用 `ui.assertState` 比对按钮、占位符、锁定和可见性，回归清单用 `requiredCases` 检查缺项。已有查询响应时可在 OpenAPI 客户端用 `query_check.py` 离线对账，不会重新调用接口。
+
+导入前用[挂载检查](kingdee-testing/references/backend-checks.md#发布依赖与局部回退)核对目标提交、已部署 JAR 和父子布局。用 `--release-report` 将合格报告与本次 ZIP 核对。只查服务流程的当前版本和启停状态时用 `service-flow show 流程编码 --db-only`。
+
+元数据、单据、模板、集成和 API 可用 `--export-snapshot` 与 `--reuse-export` 核对已有导出文件。仅核对包内设计态可用 `metadata inspect 原包.zip --compare-design`。用 `metadata_package_guard.py inspect-required 原包.zip [其他包.zip ...]` 直接检查暂存和发布必录。加 `--knowledge` 可对照同环境祖先声明。报表只验下载时可用 `exportReport(page, formId, null)`，不留副本。
+
+优化列表、F7 等查询时，用[读写性能检查](kingdee-cosmic/rules/post-check.md#读写性能)对照结果、耗时及转译后的 SQL 峰值。
 
 换机时按[离线知识库迁移](kingdee-metadata-change/references/knowledge-base.md#换机和独立安装)分别核对 DEV 和生产的标准资料。多个宿主可共用一个受控目录。独立插件需要自带脚本时，使用[单装说明](https://github.com/anfeng-crystal/kingdee-dev#单个插件与换机)。
 
@@ -92,7 +96,7 @@ macOS、Linux 和 Windows 上可完整复制任一 `kingdee-*` 目录。测试�
 
 DEV 命令可复用当前浏览器任务空间。新建单据先核原生编号和保存操作，验收记录正式单号，整数输入分开核对键入和粘贴。
 
-个人库提供 18 个入口。独立插件合并元数据分析与变更，共 17 个入口。拿到对应版本本地包后，在包所在目录运行 `npx --offline --yes --package=./kingdee-dev-0.11.1.tgz kingdee-dev install --all --target codex`。版本发布后也可通过 [npm](https://www.npmjs.com/package/kingdee-dev) 安装，执行 `npx --yes kingdee-dev@0.11.1 install --all --target codex`。
+个人库提供 18 个入口。独立插件合并元数据分析与变更，共 17 个入口。拿到对应版本本地包后，在包所在目录运行 `npx --offline --yes --package=./kingdee-dev-0.11.2.tgz kingdee-dev install --all --target codex`。版本发布后也可通过 [npm](https://www.npmjs.com/package/kingdee-dev) 安装，执行 `npx --yes kingdee-dev@0.11.2 install --all --target codex`。
 
 不要在同一宿主同时启用两份金蝶入口。两套都已安装时，按[Codex 切换说明](../../README.md#codex-中切换金蝶入口)选择来源。切换保留本地链接与插件，下一次会话核对生效项。
 

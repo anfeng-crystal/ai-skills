@@ -23,6 +23,10 @@ python3 scripts/kingdee-accept.py "<单项清单.json>"
 
 没有脚本覆盖的交付条件继续按原流程验收，包括真实运行版本、门户入口、权限、历史数据和负例。保留本次证据位置、脚本结果、未验证范围和下一步，不拿旧材料证明当前状态。
 
+单装目录自带菜单、平台、路由和验收入口。运行 `python3 scripts/kingdee-platform.py --help` 或 `python3 scripts/kingdee-menu.py --help` 查看命令。按[前置数据流程](preparation.md)区分主键和单号。
+
+上下游按业务键独立复算，核对修改、撤销、重复操作及部分失败后的合计和业务值。报表可用[独立复算](../runtime/kingdee-platform/references/native-reconcile.md)。缺失或失败逐项处理，补写不能抵扣。
+
 ## 清单约定
 
 使用 UTF-8 JSON。路径相对清单所在目录。下列例子展示结构。所有预期、标识和实际回执应由本次证据填充。不要把凭据、个人信息、页面原文或生产样本放入清单。检查只输出短标识、字段问题与状态，不在线写入。退出码 0 表示本次断言全部满足，1 表示存在拦截项，2 表示格式或材料无效。
@@ -95,12 +99,14 @@ python3 scripts/kingdee-accept.py "<单项清单.json>"
 
 ## 发布依赖与局部回退
 
-先用平台的 `metadata review-formulas` 核对最终包和同版模板。逐项核对功能权限、数据授权、界面和业务规则及其操作校验，区分原生处理与插件补充。下述挂载检查只覆盖指定命名空间的 Java 类，脚本和页面动作按实际入口另验。
+只审挂载时，直接按清单核对源码、运行包和依赖，只拆查报告未解释的关系。完整上线审核还要按同版模板核对最终包，页面包用 `metadata review-formulas`，纯实体包另审实体规则。逐项核对功能权限、数据授权、界面与业务规则、操作校验、脚本和插件。按最终差异和已确认需求选样。导入后核对回执及生效版本，需比对平台产物时重导受影响包，从真实入口复验联动和保留行为。
 
-`bindings` 按整个批次读取 ZIP 内部实体标识和命名空间内的 ClassName，兼容只有布局的包。将目标分支固定为完整 Git 提交，包含所有相关主源码仓库。运行 JAR 必须来自目标部署版本。缺证的原有类、缺源码的新增类分开列出。`proposal` 是希望放行的子集，`excluded_from_proposal` 为必须从该清单拦住的项，`remaining_for_review` 仅供其他检查继续，不能授权发布。
+`bindings` 逐包读取单个 `.dym` 的对象标识和 `prefix` 下的 `ClassName`，兼容独立布局。用各相关仓库的完整目标提交和目标实例实际部署的 JAR 比对本批候选。缺证的既有类与新增类分别列出。`dependency_links` 各行依次是引用方、关系、目标内码和受影响对象。`dependency_risks` 追溯批内 `ParentId`、`InheritPath` 和 `EntityId` 指向的受阻祖先或共享实体。字段中的 `BaseEntityId`、`BillEntityId` 只提示兼容性。批外祖先、动态调用、其他命名空间及各实例是否已加载须另核。
+
+`proposal` 指拟导入对象。`excluded_from_proposal` 为需拦截项，`remaining_for_review` 仅待复核。整批有阻断时，独立项分开核定依赖后再预检。需要把证据带入平台命令时，在清单填实际 `environment`（`dev` 或 `prod`），将 `--workflow release` 的标准输出存为新文件。仅使用命中项目类且整批通过的报告。`proposed_sha256` 绑定拟导入 ZIP。目标部署、范围或包变化后重新核实。
 
 ```json
-{"kind":"bindings","prefix":"example.","before":["original/a.zip"],"absent":["b"],
+{"kind":"bindings","environment":"prod","prefix":"example.","before":["original/a.zip"],"absent":["b"],
  "candidate":["dev/a.zip","dev/b.zip"],"proposal":["a","b"],
  "repositories":[{"path":"project","commit":"0123456789012345678901234567890123456789"}],
  "runtime_jars":["deployed/business.jar"]}

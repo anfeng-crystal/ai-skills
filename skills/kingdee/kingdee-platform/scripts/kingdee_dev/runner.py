@@ -89,6 +89,12 @@ def invoke(mode, timeout, **data):
         raise ValueError("隔离浏览器启动失败，请检查 Playwright 依赖和 Chromium 无头组件")
     if status and payload.get("taskSpaceId") and not events:
         raise ValueError("未收到任务空间回执，请核对空间归属、是否正在执行及页面状态。未另开空间或重放操作")
+    # 仅把已写入的单页 ZIP 交回导出器复核。浏览器进程失败仍须报告。
+    if status and mode == "metadata-export" and payload.get("output") and not payload.get("discardAfterVerify"):
+        downloads = [event for event in events if event.get("step") == "download-verified"]
+        if (len(downloads) == 1 and downloads[0] is events[-1] and events[-1].get("retained") is True
+                and not any("error" in event for event in events)):
+            return [*events[:-1], {**events[-1], "browserExit": status}]
     if status:
         raise ValueError(f"{environment.selected.upper()} 平台动作未确认完成。请按已输出的步骤和 TraceId 核对状态，再决定是否重试")
     if not events:

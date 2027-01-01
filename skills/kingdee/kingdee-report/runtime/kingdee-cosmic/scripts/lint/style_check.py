@@ -5,7 +5,7 @@ import re
 from typing import List
 
 from . import data_access
-from .style_contract_check import check_contracts
+from .style_contract_check import check_contracts, check_references
 
 from .base import (
     LintIssue,
@@ -40,36 +40,36 @@ STYLE_RULES = [
         "pattern": r"\bOperationServiceHelper\s*\.\s*(save|submit|audit)\b",
         "rule_id": "STYLE-003",
         "severity": Severity.WARNING,
-        "message": "不应散落调用 OperationServiceHelper，缺少错误聚合",
-        "fix_hint": "使用 OpUtils.executeOperateOrThrow() 或 OperateChain",
+        "message": "核对操作结果与失败处理",
+        "fix_hint": "核对逐单失败、事务和消息。已有等价操作入口时复用，否则直接处理公开 API 的返回值",
     },
     {
         "pattern": r"new\s+PushArgs\s*\(",
         "rule_id": "STYLE-004",
         "severity": Severity.WARNING,
-        "message": "不应手拼 PushArgs，有封装可用",
-        "fix_hint": "使用 BotpUtils 封装下推逻辑",
+        "message": "核对下推参数和转换规则",
+        "fix_hint": "沿用同一转换的已有调用。无匹配封装时按公开 API 构造 PushArgs",
     },
     {
         "pattern": r"new\s+DrawArgs\s*\(",
         "rule_id": "STYLE-005",
         "severity": Severity.WARNING,
-        "message": "不应手拼 DrawArgs，有封装可用",
-        "fix_hint": "使用 BotpUtils 封装选单逻辑",
+        "message": "核对选单参数和转换规则",
+        "fix_hint": "沿用同一转换的已有调用。无匹配封装时按公开 API 构造 DrawArgs",
     },
     {
         "pattern": r"\.\s*get\(\s*\"[\w]+\.[\w.]+\"",
         "rule_id": "STYLE-006",
         "severity": Severity.WARNING,
-        "message": "不应直接深链式 .get(\"a.b.c\")，中间节点为空时会抛异常",
-        "fix_hint": "使用 DynamicObjectUtils.nullSafeGet(dynamicObject, \"field\")",
+        "message": "核对关联取值路径和空值语义",
+        "fix_hint": "先区分带点的投影别名与层级属性。中间对象可空时沿用已有安全取值或直接判空",
     },
     {
         "pattern": r"\bAttachmentServiceHelper\s*\.",
         "rule_id": "STYLE-007",
         "severity": Severity.WARNING,
-        "message": "附件处理应优先使用 AttachmentUtils 封装",
-        "fix_hint": "使用 AttachmentUtils 和 uploader",
+        "message": "核对附件权限、归属和清理时机",
+        "fix_hint": "核对同类附件的现有处理。没有等价实现时保留公开 API，不另建转发类",
     },
     {
         "pattern": r"\bQueryServiceHelper\s*\.\s*queryOne\s*\([^)]*\)\s*(?:!=|==)\s*null",
@@ -155,15 +155,16 @@ _MAP_WRITES = {"put", "putIfAbsent", "merge"}
 _REVIEW_MARKERS = tuple(name.encode() for name in _SCOPE_FILTERS | (_MAP_WRITES - {"put"}))
 
 
-def _direct_call(statement):
+def _direct_call(statement, *, allow_return=False):
     """只认单条直接调用，不跨条件、赋值或回调推断执行顺序。"""
     if statement is not None and statement.type == "block":
         body = [n for n in statement.named_children if "comment" not in n.type]
         statement = body[0] if len(body) == 1 else None
-    if statement is None or statement.type != "expression_statement":
+    if statement is None or (statement.type != "expression_statement" and
+                             not (allow_return and statement.type == "return_statement")):
         return "", "", []
-    call = statement.named_children[0]
-    if call.type != "method_invocation":
+    call = next((c for c in statement.named_children if "comment" not in c.type), None)
+    if call is None or call.type != "method_invocation":
         return "", "", []
     return data_access.call_parts(call)
 
@@ -229,16 +230,52 @@ def _mixed_result_writes(method, imports):
                 "核对调用处能否看出覆盖、保留或合并的规则。独立变化的规则分开表达，复用相同的取数逻辑。")
 
 
+def _modifiers(node):
+    return {token.type for child in node.named_children if child.type == "modifiers" for token in child.children}
+
+
+def _static_members(declaration):
+    """只标出直接转发或可改写的状态，回调、校验器和纯计算按实际职责判断。"""
+    nested = "static" in _modifiers(declaration)
+    writable = []
+    for member in declaration.child_by_field_name("body").named_children:
+        if member.type not in {"method_declaration", "field_declaration"}:
+            continue
+        flags = _modifiers(member)
+        if member.type == "field_declaration":
+            if "final" not in flags and ("static" in flags or (nested and "private" not in flags)):
+                writable.append(member)
+            continue
+        if "static" not in flags:
+            continue
+        target, name, args = _direct_call(member.child_by_field_name("body"), allow_return=True)
+        if not target.isidentifier():
+            continue
+        params = member.child_by_field_name("parameters").named_children
+        names = [data_access.text(p.child_by_field_name("name")) for p in params if p.type == "formal_parameter"]
+        if target not in names and names == [data_access.text(a) for a in args]:
+            yield member, "STYLE-033", f"静态方法原样转发给 {target}.{name}", (
+                "核对是否已有入口。无适配且不承担公共契约的转发层应删除，保留必要的挂载及兼容入口。")
+
+    if writable:
+        rows = ", ".join(str(field.start_point[0] + 1) for field in writable)
+        yield writable[0], "STYLE-034", f"可改写的静态字段或静态内部类对外暴露的可写字段，行号 {rows}", (
+            "核对写入位置及生命周期。跨请求不得共享业务状态，已有类型可表达时不再建内部模型。")
+
+
 def _check_readability(filepath, lines, tree):
     if tree.root_node.has_error:
         return
+    yield from check_references(filepath, lines, tree.root_node)
     source = tree.root_node.text
-    if not any(marker in source for marker in _REVIEW_MARKERS):
+    if b"static" not in source and not any(marker in source for marker in _REVIEW_MARKERS):
         return
     imports = data_access.imports(tree.root_node)
     for node in data_access.walk(tree.root_node):
         if node.type == "block":
             findings = _narrowed_arguments(node)
+        elif node.type == "class_declaration":
+            findings = _static_members(node)
         elif node.type == "method_declaration":
             findings = _mixed_result_writes(node, imports)
         else:

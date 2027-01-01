@@ -33,6 +33,9 @@ def copy_checked(src, dst, write):
                 cleaned = data  # Preserve literal whitespace in the embedded source.
         data = cleaned
     if src.suffix == '.md':
+        # An embedded component shares its owner's private runtime directory.
+        if src.is_relative_to(ROOT / 'kingdee-platform') or src.is_relative_to(ROOT / 'kingdee-cosmic-login'):
+            data = data.replace(b'runtime/kingdee-', b'../kingdee-')
         data = re.sub(rb'(\]\((?:\.\.?/)*)SKILL\.md(?=[#)])', rb'\1guide.md', data)
     if dst.is_file() and data == dst.read_bytes():
         return True
@@ -61,6 +64,11 @@ def main():
                 shutil.copyfile(tls, dst)
             else:
                 failures.append(dst)
+    for name, script in [('platform', 'pc-controls.mjs'), ('metadata-change', 'kingdee-accept.py'),
+                         ('metadata-analyzer', 'kingdee-accept.py')]:
+        dst = ROOT / ('kingdee-' + name) / 'scripts' / script
+        if not copy_checked(ROOT / 'kingdee-testing/scripts' / script, dst, args.write):
+            failures.append(dst)
     sample = 'ReportTransformsTest.java'
     sample_src = ROOT.parents[1] / 'docs/kingdee-regression/kingdee-report' / sample
     sample_dst = ROOT / 'kingdee-report/assets' / sample

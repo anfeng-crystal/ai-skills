@@ -1,11 +1,13 @@
 """Run the installed read-only workflows with portable positive and negative controls."""
 from pathlib import Path
 import hashlib
+import importlib.util
 import json
 import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 from zipfile import ZipFile
 
 SCRIPT = (Path(__file__).resolve().parents[3] / "skills" / "kingdee" / "kingdee-testing") / "scripts" / "kingdee-accept.py"
@@ -241,6 +243,49 @@ class BackendWorkflowTest(unittest.TestCase):
     def test_release_cannot_substitute_for_rollback(self):
         self.run_flow("rollback", 2, bindings=dict(proposal=["a"]))
         self.run_flow("release", 2, bindings=dict(restore=["a"]))
+
+    def test_missing_class_reaches_inherited_layout_but_not_unrelated_reference(self):
+        spec = importlib.util.spec_from_file_location("accept", SCRIPT)
+        accept = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(accept)
+        def write(name, kind, body):
+            with ZipFile(self.root / (name + ".zip"), "w") as z:
+                z.writestr(name + ".dym", f"""<DeployMetadata><DesignMetas><Design{kind}Meta>
+                    <Number>{name}</Number><Id>{name}</Id><Version>1</Version>
+                    <DataXml><{kind}Metadata>{body}</{kind}Metadata></DataXml>
+                    </Design{kind}Meta></DesignMetas></DeployMetadata>""")
+        write("base", "Entity", "<ClassName>app.Save</ClassName>")
+        write("form", "Form", "<EntityId>base</EntityId>")
+        write("child", "Form", "<ParentId>form</ParentId>")
+        write("other", "Form", "<Items><BaseEntityId>base</BaseEntityId></Items>")
+        names = ["base", "form", "child", "other"]
+        data = dict(kind="bindings", prefix="app.", repositories=[], environment="prod",
+                    before=["base.zip"], absent=names[1:], candidate=[n + ".zip" for n in names],
+                    proposal=["child", "other"])
+        with patch.object(accept, "sources", return_value=({"app.Save"}, ["a"*40])):
+            result = accept.assess(data, self.root)
+            self.assertEqual([["base", "app.Save", "existing", "runtime_unknown"]], result["issues"])
+            self.assertEqual({"form": ["base"], "child": ["base"]}, result["dependency_risks"])
+            self.assertEqual({("form", "EntityId", "base", "base"), ("child", "ParentId", "form", "form"),
+                              ("other", "BaseEntityId", "base", "base")}, set(map(tuple, result["dependency_links"])))
+            self.assertEqual(["child"], result["excluded_from_proposal"])
+            self.assertEqual(["other"], result["remaining_for_review"])
+            self.assertNotIn("proposed_sha256", result)
+            # An intermediate parent may be outside this batch.
+            write("child", "Form", "<ParentId>external</ParentId><InheritPath>form,external</InheritPath>")
+            self.assertEqual(["child"], accept.assess(data, self.root)["excluded_from_proposal"])
+            with ZipFile(self.root / "runtime.jar", "w") as jar:
+                jar.writestr("app/Save.class", bytes.fromhex("cafebabe0001"))
+            data["runtime_jars"] = ["runtime.jar"]
+            passed = accept.assess(data, self.root)
+            self.assertEqual("PASS", passed["result"])
+            self.assertNotIn("dependency_risks", passed)
+            self.assertNotIn("dependency_links", passed)
+            self.assertEqual({"child", "other"}, set(passed["proposed_sha256"]))
+            self.assertEqual(hashlib.sha256((self.root / "child.zip").read_bytes()).hexdigest(),
+                             passed["proposed_sha256"]["child"])
+            for env in (None, ""):
+                self.assertNotIn("proposed_sha256", accept.assess(dict(data, environment=env), self.root))
 
     def test_report_default_settings_repeated_request_and_reviewed_export(self):
         raw = b"code,name\n01,alpha\n02,beta\n"
